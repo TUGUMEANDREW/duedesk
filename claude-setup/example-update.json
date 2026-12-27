@@ -1,0 +1,107 @@
+{
+  "app": "duedesk",
+  "version": 2,
+  "exported": "2027-01-05T07:31:00+03:00",
+  "data": {
+    "tasks": {
+      "example-T1": {
+        "title": "Example: sign and return the agreement",
+        "status": "open",
+        "kind": "action",
+        "area": "Work",
+        "cat": "Admin",
+        "priority": "High",
+        "due": "2027-01-08",
+        "who": "Dana Whitlock",
+        "source": "email",
+        "mail": [
+          "example-2027-01-05_work#1"
+        ],
+        "log": [
+          {
+            "d": "2027-01-05",
+            "t": "Created from Dana's email."
+          }
+        ]
+      },
+      "example-T2": {
+        "title": "Example: wait for the supplier's quote",
+        "status": "open",
+        "kind": "waiting",
+        "area": "Work",
+        "cat": "Projects",
+        "priority": "Normal",
+        "due": "2027-01-12",
+        "who": "Sam Perera",
+        "source": "email"
+      }
+    },
+    "mail": {
+      "example-2027-01-05_work": {
+        "box": "work",
+        "date": "2027-01-05",
+        "read_to": "2027-01-05T07:28:00+03:00",
+        "counts": {
+          "people": 1,
+          "auto": 0
+        },
+        "rows": [
+          {
+            "id": "example-2027-01-05_work#1",
+            "time": "06:52",
+            "from": "Dana Whitlock",
+            "subject": "Agreement for signature",
+            "summary": "Asks for the signed copy by Thursday.",
+            "kind": "people",
+            "dir": "in",
+            "area": "Work",
+            "priority": "High",
+            "action": "Sign and return",
+            "task": "example-T1",
+            "n": 2,
+            "att": [
+              {
+                "name": "Agreement v3.pdf",
+                "type": "pdf",
+                "read": true,
+                "summary": "Supply agreement, two years from 1 February. Page 9 needs a signature.",
+                "tasks": [
+                  "example-T1"
+                ],
+                "events": [
+                  "example-E1"
+                ],
+                "people": [
+                  {
+                    "name": "Omar Reyes",
+                    "role": "Legal counsel",
+                    "org": "Whitlock Supplies"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "meta": {
+      "review": {
+        "at": "2027-01-05T07:31:00+03:00",
+        "by": "Example file",
+        "headline": "One agreement needs your signature by Thursday.",
+        "recap": "This is an example update file. It added two tasks, one event and one mail thread with an attachment that was read."
+      }
+    },
+    "events": {
+      "example-E1": {
+        "title": "Example: supply agreement starts",
+        "date": "2027-02-01",
+        "all_day": true,
+        "ecat": "Work",
+        "area": "Work",
+        "source": "mine",
+        "who": "Dana Whitlock"
+      }
+    }
+  }
+}

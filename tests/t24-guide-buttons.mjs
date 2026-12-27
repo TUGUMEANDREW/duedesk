@@ -1,0 +1,87 @@
+// Every button, tab, field or screen name that the guide tells the reader to look for must exist in the app.
+// Names come from <b>...</b> in the PDF guide (guide/pages1.py, pages2.py) and from button labels in the in-app guide (js/70-guide.js).
+// Names that belong to Windows, Android or the package are checked against those instead.
+import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const strip = (s) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const names = new Set();
+for (const f of ['guide/pages1.py', 'guide/pages2.py']) { for (const m of rd(f).matchAll(/<b>(.*?)<\/b>/g)) names.add(strip(m[1])); for (const m of rd(f).matchAll(/(?:Press|Click|Tap|Choose|press|click|tap|choose) "([^"]{2,40})"/g)) names.add(strip(m[1])); }
+for (const m of rd('app/js/70-guide.js').matchAll(/<b>(.*?)<\/b>/g)) names.add(strip(m[1]));
+// Words the operating system shows, checked by hand against Windows 10/11 and Android 7-15 screens (see the guide pages).
+const OS = ['Extract All...', 'Extract', 'More info', 'Run anyway', 'Windows protected your PC', 'Windows Command Script', 'Allow from this source', 'Install', 'More details', 'Install anyway', 'Share', 'Add to Home Screen', 'Add to Home screen', 'Yes'];
+// Files and folders in the zip, and what the installer prints.
+const PKG = { 'DueDesk is installed': 1, 'DueDesk-3.0.zip': 1, 'DueDesk-3.0': 1, 'DueDesk for Android.apk': 1, 'Claude setup (optional)': 1, 'files': 1, 'app': 1, 'files/app': 1, 'index.html': 1, 'example-update.json': 1, 'Uninstall DueDesk from Windows': 1 };
+// Emphasis in running text and table headings: not names of anything on screen.
+const PROSE = ['1.', '2.', '3.', 'Android app', 'Automatic', 'Automatically.', 'By hand.', 'Colours.', 'Dates.', 'Dates:', 'Category:', 'Priority:', 'Space:', 'Spaces.', 'Search.', 'Settings.', 'Back button.', 'It plays fair.', 'The stones.', 'Your goal, your rules.', 'Online copy', 'From the folder', 'Windows app', 'Inside Claude', 'Version', 'Privacy', 'Works on', 'Storage'];
+// Buttons that only show when DueDesk runs inside Claude: checked in the source, next to the Claude-mode test.
+const CLAUDE_ONLY = { 'Send to Claude': 'js/57-accounts.js', 'Tell Claude': 'js/40-views.js' };
+let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log('FAIL', n, d === undefined ? '' : JSON.stringify(d)); } };
+// package names
+const zipList = process.env.ZIP_LIST ? fs.readFileSync(process.env.ZIP_LIST, 'utf8') : '';
+const ps = rd('windows/install.ps1');
+for (const n of names) if (PKG[n] && n !== 'DueDesk is installed') ok('package: ' + n, n === 'DueDesk-3.0.zip' || !zipList || zipList.includes(n.replace(/^files\/app$/, 'files/app/')) , n);
+ok('installer prints "DueDesk is installed"', ps.includes('DueDesk is installed'));
+ok('uninstall script exists', fs.existsSync(path.join(ROOT, 'windows/Uninstall DueDesk from Windows.cmd')));
+// the app
+const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
+let hay = '';
+async function grab(p) { hay += '\n' + await p.evaluate(() => { const o = [document.body.innerText, document.body.textContent]; document.querySelectorAll('[aria-label],[title],[placeholder]').forEach((e) => o.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('placeholder') || '')); document.querySelectorAll('option').forEach((e) => o.push(e.textContent)); return o.join('\n'); }); }
+const wait = (p, t) => p.waitForTimeout(t || 350);
+for (const vp of [{ width: 1400, height: 900 }, { width: 390, height: 844 }]) {
+  const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width < 700, isMobile: vp.width < 700 }); const p = await ctx.newPage();
+  await p.goto('http://127.0.0.1:8765/index.html'); await wait(p, 900);
+  for (let i = 0; i < 5; i++) { await grab(p); await p.getByRole('button', { name: 'Continue' }).click(); await wait(p, 150); }
+  await grab(p);
+  await p.getByRole('button', { name: /Explore with sample data/ }).click(); await p.locator('.ob .ckl input').uncheck();
+  await p.getByRole('button', { name: 'Open DueDesk' }).click(); await wait(p, 700); await grab(p);
+  const tabs = await p.evaluate(() => (D.TABS || ['today', 'tasks', 'events', 'mail', 'alerts', 'routines', 'insights', 'setup']).map((t) => t.id || t));
+  for (const t of ['today', 'tasks', 'events', 'mail', 'alerts', 'routines', 'insights', 'people', 'help', 'setup'].concat(tabs)) { await p.evaluate((t) => { try { D.go(t); } catch (e) {} }, t); await wait(p); await grab(p); }
+  for (const sub of ['routines', 'paused', 'suggested', 'rules']) { await p.evaluate((s) => { D.prefs.sub.routines = s; D.go('routines'); D.render(); }, sub); await wait(p); await grab(p); }
+  for (const sub of ['open', 'waiting', 'upcoming', 'done']) { await p.evaluate((s) => { D.prefs.sub.tasks = s; D.go('tasks'); D.render(); }, sub); await wait(p); await grab(p); }
+  await p.evaluate(() => { D.prefs.sub.setup = 'index'; D.go('setup'); }); await wait(p, 400);
+  const secs = await p.evaluate(() => [...document.querySelectorAll('.sidx-i[data-sec]')].map((e) => e.dataset.sec));
+  for (const s of secs) { await p.evaluate((s) => { D.closePanel && D.closePanel({ stay: 1 }); D.openSetting(s); }, s); await wait(p, 450); await grab(p); }
+  await p.evaluate(() => { D.closePanel && D.closePanel({ stay: 1 }); D.go('tasks'); }); await wait(p);
+  // task panel and its menu
+  await p.locator('#pane .row[data-type="task"]').first().click(); await wait(p, 500); await grab(p);
+  await p.evaluate(() => { const t = D.store.tasks.find((x) => x.status === 'open'); D.taskMenu(document.querySelector('#pane'), t); }); await wait(p); await grab(p);
+  await p.evaluate(() => { D.closePop(); D.ui.sel = null; D.render(); }); await wait(p);
+  // a slicer on, so Clear all and Save view show
+  await p.locator('#pane .slc-g button, #pane .slc button').first().click().catch(() => {}); await wait(p); await grab(p);
+  // list menu (export / print)
+  if (await p.locator('#btn-more').isVisible()) { await p.locator('#btn-more').click(); await wait(p); await grab(p); await p.keyboard.press('Escape'); }
+  // import a file: the Merge / Replace choice
+  await p.evaluate(() => D.openSetting('data')); await wait(p, 400);
+  const fc = p.waitForEvent('filechooser'); await p.getByRole('button', { name: 'Choose a file' }).first().click();
+  await (await fc).setFiles(path.join(ROOT, 'claude-setup/example-update.json')); await wait(p, 600); await grab(p); await p.evaluate(() => D.closeDlg()); await wait(p);
+  // backlog, save view, accounts, tour
+  await p.evaluate(() => D.backlog()); await wait(p, 500); await grab(p); await p.evaluate(() => D.closeDlg()); await wait(p);
+  await p.evaluate(() => D.saveViewDialog()); await wait(p); await grab(p); await p.evaluate(() => D.closeDlg()); await wait(p);
+  await p.evaluate(() => D.openSetting('sources')); await wait(p, 450);
+  await p.locator('#acc-add').click(); await wait(p); await grab(p);
+  await p.locator('#acc-k-personal').click(); await wait(p); await grab(p);
+  await p.locator('#acc-addr').fill('someone2@gmail.com'); await p.locator('#acc-save').click(); await wait(p, 600); await grab(p);
+  if (!(await p.locator('#acc-copy').count())) console.log('how-to dialog did not open after Add account');
+  await p.evaluate(() => D.closeDlg()); await wait(p);
+  await p.evaluate(() => D.tour()); await wait(p, 500); await grab(p);
+  for (let i = 0; i < 6; i++) { const nx = p.locator('.tour button', { hasText: /^(Next|Done|Got it)$/ }); if (!(await nx.count())) break; await nx.first().click(); await wait(p, 300); await grab(p); }
+  await p.evaluate(() => D.endTour && D.endTour()); await wait(p);
+  await p.evaluate(() => D.customise()); await wait(p, 450); await grab(p);
+  await p.locator('#spanel button', { hasText: /^On top$/ }).first().click().catch((e) => console.log('no look change', e.message.slice(0, 80))); await wait(p, 400); await grab(p);
+  await ctx.close();
+}
+await b.close();
+const norm = (s) => s.replace(/\s+/g, ' ');
+const H = norm(hay);
+const missing = [];
+for (const n of [...names].sort()) {
+  if (OS.includes(n) || PKG[n] || PROSE.includes(n)) continue;
+  if (CLAUDE_ONLY[n]) { ok('Claude-mode button: ' + n, rd('app/' + CLAUDE_ONLY[n]).includes("'" + n + "'")); continue; }
+  if (/^[A-Z]$/.test(n)) { ok('key ' + n, H.includes(n)); continue; } // a keyboard key, listed under Shortcuts
+  const parts = n.includes(', ') ? n.split(', ') : [n];
+  for (const part of parts) { const found = H.includes(part); ok('in app: ' + part, found); if (!found) missing.push(part); }
+}
+console.log('guide names checked:', names.size, '| pass', pass, 'fail', fail, missing.length ? '| missing: ' + JSON.stringify(missing) : '');
+process.exit(fail ? 1 : 0);

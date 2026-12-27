@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DueDesk</title>
+<meta name="claude:search" content="DueDesk is a task and mail tracker. It shows what is overdue and due today, tasks in a list, table, board or priority matrix with one-click slicers, a calendar of events and due dates, one-line mail summaries that still need an answer, security alerts, routines and weekly insights. Fonts, colours, layout, slicers and navigation can be customised, a built-in guide explains every screen, and it installs as an app on a computer or phone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#183DAA">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DueDesk">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app" class="app">
+  <aside id="side" class="side" aria-label="Navigation"></aside>
+  <header id="mtop" class="mtop"></header>
+  <div class="main">
+    <main id="pane" class="pane" tabindex="-1"></main>
+    <aside id="peek" class="peek" hidden></aside>
+    <div id="pscrim" class="pscrim" hidden></div>
+  </div>
+  <nav id="bnav" class="bnav" aria-label="Sections"></nav>
+</div>
+<button type="button" id="fab" class="fab" aria-label="Add" hidden><svg viewBox="0 0 24 24" aria-hidden="true" class="ic"><path d="M12 5v14M5 12h14"/></svg></button>
+<div id="layer"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px;font-family:sans-serif">DueDesk needs JavaScript. Turn it on in your browser settings and reload.</p></noscript>
+<script src="js/00-util.js"></script>
+<script src="js/10-store.js"></script>
+<script src="js/15-sample.js"></script>
+<script src="js/20-model.js"></script>
+<script src="js/25-score.js"></script>
+<script src="js/26-recur.js"></script>
+<script src="js/30-ui.js"></script>
+<script src="js/32-parts.js"></script>
+<script src="js/34-attach.js"></script>
+<script src="js/36-sky.js"></script>
+<script src="js/40-views.js"></script>
+<script src="js/42-today.js"></script>
+<script src="js/50-routines.js"></script>
+<script src="js/52-insights.js"></script>
+<script src="js/55-settings.js"></script>
+<script src="js/57-accounts.js"></script>
+<script src="js/60-dialogs.js"></script>
+<script src="js/70-guide.js"></script>
+<script src="js/90-main.js"></script>
+</body>
+</html>

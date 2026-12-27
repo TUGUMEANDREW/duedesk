@@ -1,0 +1,35 @@
+Cairn 2.2 - licence notes
+==========================
+
+Cairn
+------
+Cairn is a self-contained tracker made of plain web files (the "app" folder)
+and a small Android wrapper (the "android" folder). It contains no analytics,
+no advertising and no code that contacts a server.
+
+Bundled fonts
+-------------
+Every font in the app is in the "app/fonts" folder, so Cairn never downloads one.
+
+Figtree, Inter, Geist, Manrope, DM Sans, Plus Jakarta Sans, Source Sans 3, Nunito Sans,
+Hanken Grotesk, Instrument Sans, Public Sans, Lexend, Onest, Fraunces and Source Serif 4
+Each is licensed under the SIL Open Font License, Version 1.1.
+Copyright lines and the full licence text are in:  app/fonts/LICENSE-OFL-fonts.txt
+
+IBM Plex Sans, IBM Plex Sans Condensed, IBM Plex Serif and IBM Plex Mono
+Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex".
+Licensed under the SIL Open Font License, Version 1.1.
+The full licence text is in:  app/fonts/LICENSE-IBM-Plex.txt
+
+Android app
+-----------
+The Android app is the "app" folder inside a standard Android WebView.
+Its own code is the single file android/source/java/app/cairn/tracker/MainActivity.java.
+It includes no third-party libraries. The file under android/source/compile-only-stub
+only lets the code compile without the Android SDK and is not part of the app.
+
+Tools used to build the Android app (not included in this package)
+-------------------------------------------------------------------
+Apktool 2.9.3            Apache License 2.0
+apksig 2.3.0             Apache License 2.0
+dalvik-dx 16.0.1         Apache License 2.0

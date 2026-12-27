@@ -1,0 +1,21 @@
+{
+  "name": "DueDesk",
+  "short_name": "DueDesk",
+  "description": "Mail and tasks, in order: what is due, what is waiting, and what your inbox is asking for.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#EDF1FC",
+  "theme_color": "#183DAA",
+  "categories": ["productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Today", "url": "./index.html#today" },
+    { "name": "Tasks", "url": "./index.html#tasks" }
+  ]
+}

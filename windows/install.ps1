@@ -1,0 +1,105 @@
+# DueDesk installer for Windows.
+# It copies the app into your own profile and adds two shortcuts. It needs no administrator rights,
+# changes no system settings and installs nothing else. Run it again to update: your data is kept.
+# Earlier versions were called Cairn (2.1, 2.2) and Docket (2.0). Their data is brought across once.
+
+$ErrorActionPreference = 'Stop'
+
+$filesRoot  = Split-Path -Parent $PSScriptRoot          # the "files" folder of the zip
+$source     = Join-Path $filesRoot 'app'
+$installDir = Join-Path $env:LOCALAPPDATA 'DueDesk'
+$appDir     = Join-Path $installDir 'app'
+$dataDir    = Join-Path $installDir 'data'
+$iconFile   = Join-Path $installDir 'duedesk.ico'
+
+if (-not (Test-Path (Join-Path $source 'index.html'))) {
+    Write-Host '  The "files" folder is not next to this installer.'
+    Write-Host '  Right-click the zip, choose "Extract All...", open the extracted DueDesk folder, then run the installer again.'
+    exit 1
+}
+
+# 1. Bring data across from an earlier name, once. The old data folder is left in place as a spare copy;
+#    the old app files and shortcuts are removed so only one app shows in the Start menu.
+$broughtFrom = $null
+foreach ($old in @('Cairn', 'Docket')) {
+    $oldDir  = Join-Path $env:LOCALAPPDATA $old
+    $oldData = Join-Path $oldDir 'data'
+    if ((-not $broughtFrom) -and (Test-Path $oldData) -and (-not (Test-Path $dataDir))) {
+        New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+        try {
+            Copy-Item -Recurse -Force -Path $oldData -Destination $dataDir
+            $broughtFrom = $old
+        } catch {
+            if (Test-Path $dataDir) { Remove-Item -Recurse -Force -Path $dataDir }
+            Write-Host ('  Your ' + $old + ' data could not be copied. Close the ' + $old + ' window, then run this installer again.')
+            exit 1
+        }
+    }
+    if (Test-Path $oldDir) {
+        foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+            $oldLink = Join-Path $folder ($old + '.lnk')
+            if (Test-Path $oldLink) { Remove-Item -Force -Path $oldLink }
+        }
+        $oldApp = Join-Path $oldDir 'app'
+        if (Test-Path $oldApp) { Remove-Item -Recurse -Force -Path $oldApp }
+        Get-ChildItem -Path $oldDir -Filter '*.ico' -ErrorAction SilentlyContinue | Remove-Item -Force
+    }
+}
+
+# 2. Copy the app. The data folder is never touched, so an update keeps every task.
+New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+if (Test-Path $appDir) { Remove-Item -Recurse -Force -Path $appDir }
+Copy-Item -Recurse -Force -Path $source -Destination $appDir
+Copy-Item -Force -Path (Join-Path $PSScriptRoot 'duedesk.ico') -Destination $iconFile
+
+# 3. Find a browser that can show DueDesk in its own window. Edge is part of Windows 10 and 11.
+$bases = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
+$programs = @('Microsoft\Edge\Application\msedge.exe', 'Google\Chrome\Application\chrome.exe')
+$browser = $null
+foreach ($program in $programs) {
+    foreach ($base in $bases) {
+        $candidate = Join-Path $base $program
+        if ((-not $browser) -and (Test-Path $candidate)) { $browser = $candidate }
+    }
+}
+
+$indexFile = Join-Path $appDir 'index.html'
+$indexUrl  = ([System.Uri]$indexFile).AbsoluteUri
+$browserArgs = '--app="' + $indexUrl + '" --user-data-dir="' + $dataDir + '" --no-first-run --no-default-browser-check'
+
+# 4. Add the shortcuts: one on the desktop, one in the Start menu.
+$shell     = New-Object -ComObject WScript.Shell
+$desktop   = [Environment]::GetFolderPath('Desktop')
+$startMenu = [Environment]::GetFolderPath('Programs')
+foreach ($folder in @($desktop, $startMenu)) {
+    $shortcut = $shell.CreateShortcut((Join-Path $folder 'DueDesk.lnk'))
+    if ($browser) {
+        $shortcut.TargetPath = $browser
+        $shortcut.Arguments  = $browserArgs
+    } else {
+        $shortcut.TargetPath = $indexFile
+    }
+    $shortcut.WorkingDirectory = $installDir
+    $shortcut.IconLocation     = $iconFile + ',0'
+    $shortcut.Description      = 'DueDesk: mail and tasks, everything due on one desk'
+    $shortcut.Save()
+}
+
+Write-Host ''
+Write-Host '  DueDesk is installed.'
+Write-Host ('  App files : ' + $appDir)
+Write-Host ('  Your data : ' + $dataDir)
+if ($broughtFrom) {
+    Write-Host ('  Your tasks and settings from ' + $broughtFrom + ' were brought across. ' + $broughtFrom + ' was an earlier name of this app.')
+    Write-Host ('  A spare copy of the old data is still in ' + (Join-Path (Join-Path $env:LOCALAPPDATA $broughtFrom) 'data') + '. You can delete that folder when you are happy.')
+}
+if ($env:DUEDESK_NO_LAUNCH) { exit 0 }                 # used by the automatic test
+if ($browser) {
+    Write-Host '  Open it any time from the DueDesk icon on your desktop or in the Start menu.'
+    Start-Process -FilePath $browser -ArgumentList $browserArgs
+} else {
+    Write-Host '  Edge or Chrome was not found, so the shortcut opens DueDesk in your usual browser.'
+    Start-Process -FilePath $indexFile
+}
+exit 0

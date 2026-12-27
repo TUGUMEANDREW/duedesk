@@ -1,0 +1,23 @@
+# build output
+dist/
+android/build/
+android/proj/assets/
+android/proj/build/
+android/proj/classes.dex
+android/signer/*.class
+guide/shots/
+guide/tmp/
+guide/*.pdf
+# never commit: the signing key and the downloaded build tools
+android/signing/
+android/tools/
+*.p12
+*.jks
+*.keystore
+# never commit: tests that load real tracker data
+tests/mock-real.js
+tests/*real*.json
+node_modules/
+__pycache__/
+.DS_Store
+Thumbs.db
