@@ -254,7 +254,7 @@
         t ? h('button', { type: 'button', class: 'btn sm gh', title: 'Open the task for this mail', 'aria-label': 'Open task: ' + r.subject, on: { click: (ev) => { ev.stopPropagation(); D.open('task', t.id); } } }, ic('tasks', 'sm'), h('span', { text: 'Task' }))
           : D.outstanding(r) || r.priority === 'Critical' || r.priority === 'High' ? h('button', { type: 'button', class: 'btn sm', title: 'Create a task from this mail', 'aria-label': 'Create task: ' + r.subject, on: { click: (ev) => { ev.stopPropagation(); D.mailToTask(r); } } }, ic('plus', 'sm'), h('span', { text: 'Task' })) : null)));
   };
-  D.mailToTask = (r) => D.act.addTask({ title: clean(r.action) || r.subject, source: 'mine', area: r.area || '', who: clean(String(r.from).replace(/\(.*?\)/g, '')), mail: [r.id], priority: r.priority === 'Critical' || r.priority === 'High' ? r.priority : 'Normal', next: '' }, 'Task created from this mail').then((id) => { if (id) { D.act.patchMailRow(r, { task: id }); D.open('task', id); } });
+  D.mailToTask = (r) => D.act.addTask({ title: clean(r.action) || r.subject, source: 'mine', area: r.area || '', who: clean(String(r.from).replace(/\(.*?\)/g, '')), mail: [r.id], priority: r.priority === 'Critical' || r.priority === 'High' ? r.priority : 'Normal', next: '' }, 'Task created from this mail', () => D.act.unpatchMailRow(r, r, ['task'], '')).then((id) => { if (id) { D.act.patchMailRow(r, { task: id }); D.open('task', id); } });
   D.alertRow = function (a) {
     const sev = a.severity === 'Critical' || a.severity === 'High';
     return h('div', { class: 'row mrow' + (isSel('alert', a.id) ? ' sel' : ''), 'data-id': a.id, 'data-type': 'alert' },
@@ -310,7 +310,7 @@
         h('div', { class: 'sep' }), D.mi('Delete', () => D.askDelete(t), { icon: 'trash', danger: true }));
     }, { right: true, noFocus: true });
   };
-  D.askDelete = (t) => { const go = () => { if (ui.sel && ui.sel.id === t.id) ui.sel = null; D.act.delTask(t); }; if (P.confirmDel === false) go(); else D.ask('Delete this task?', '"' + t.title + '" will be removed. You can undo straight after.', 'Delete', go, true); };
+  D.askDelete = (t) => { const go = () => { if (ui.sel && ui.sel.id === t.id) ui.sel = null; D.act.delTask(t); }; if (P.confirmDel === false) go(); else D.ask('Delete this task?', '"' + t.title + '" will be removed, and no refresh or import brings it back. You can undo straight after.', 'Delete', go, true); };
 
   /* ---------- detail pane ---------- */
   const prop = (label, node) => [h('dt', { text: label }), h('dd', null, node)];
@@ -340,7 +340,7 @@
     const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title; setTimeout(() => autoGrow(title), 0);
     const mails = S.mailRows.filter((r) => r.task === t.id || t.mail.includes(r.id)).slice(0, 12);
     const ev = t.event && S.eventById[t.event];
-    const note = h('textarea', { class: 'in', id: 'pk-note', rows: '2', placeholder: S.mode === 'claude' ? 'Add a note. Claude reads notes at the next refresh.' : 'Add a note.', 'aria-label': 'Add a note', on: { keydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const v = e.target.value; e.target.value = ''; D.act.note(t, v); } } } });
+    const note = h('textarea', { class: 'in', id: 'pk-note', rows: '2', placeholder: S.mode === 'claude' ? 'Add a note. Claude reads it at the next refresh.' : 'Add a note. It is yours and is always kept.', 'aria-label': 'Add a note', on: { keydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const v = e.target.value; e.target.value = ''; D.act.note(t, v); } } } });
     const src = D.srcOf(t), okLink = /^https?:\/\//i.test(t.link || '');
     return [pkHead(
       t.status === 'open' ? D.btn('Mark complete', () => D.act.done(t), { cls: 'pr', icon: 'check' }) : D.btn('Reopen', () => D.act.reopen(t), { icon: 'undo' }),
@@ -459,13 +459,15 @@
     ui.filt = Object.assign(D.blankFilt(), JSON.parse(JSON.stringify(v.filt || {}))); const sub = D.viewSub(v); if (sub === 'waiting') ui.filt.kind = [];
     D.savePrefs({ group: v.group || 'due', sort: v.sort || 'smart', layout: v.layout || 'list' }); P.sub.tasks = sub; ui.view = v.id; D.go('tasks', { keepView: true });
   };
+  /* a run that stopped without saying so must not look like it is still going */
+  D.running = () => { const rf = S.refresh, t = rf && Date.parse(rf.started_at || rf.requested_at || ''); return !!rf && (rf.status === 'running' || rf.status === 'requested') && !(isFinite(t) && Date.now() - t > 3 * 36e5); };
   D.syncState = function () {
     const rf = S.refresh, rv = S.review;
-    if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'Saved in this browser' };
-    if (rf && (rf.status === 'running' || rf.status === 'requested')) return { cls: 'run', title: 'Refresh running', sub: rf.progress || 'Claude is reading your sources' };
+    if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
+    if (D.running()) return { cls: 'run', title: 'Refresh running', sub: rf.progress || 'Claude is reading your sources' };
     const src = (rv && rv.sources) || {}, bad = Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok');
     const at = rv && rv.at; const age = at ? D.diff(D.dayOf(at), D.TODAY) : 99;
-    if (!at) return { cls: '', title: 'Connected to Claude', sub: 'No refresh yet' };
+    if (!at) return { cls: '', title: 'Connected to Claude', sub: D.collecting() === 'wait' ? 'One step left' : 'Nothing collected yet' };
     return { cls: bad.length ? 'warn' : age > 1 ? 'warn' : '', title: at ? 'Read ' + (age === 0 ? 'today ' : age === 1 ? 'yesterday ' : D.shortD(D.dayOf(at)) + ' ') + D.hmOf(at) : 'Not refreshed yet', sub: bad.length ? plural(bad.length, 'source') + ' waiting' : 'All sources up to date' };
   };
   D.toggleSide = () => { if (window.innerWidth <= 760) { ui.drawer = !ui.drawer; D.render(); return; } if (slim()) { ui.sideOpen = !ui.sideOpen; D.render(); return; } D.savePrefs({ rail: !P.rail }); D.render(); };
@@ -492,7 +494,7 @@
       h('button', { type: 'button', class: 'jump', title: 'Search or run a command', on: { click: () => D.palette() } }, ic('search', 'sm'), h('span', { text: 'Search or jump' }), h('kbd', { text: 'Ctrl K' })),
       scroll,
       h('div', { class: 'side-foot' },
-        h('button', { type: 'button', class: 'sync', title: 'Sources and refresh', on: { click: () => D.syncDialog() } }, h('i', { class: 'pulse ' + st.cls }), h('span', null, h('b', { text: st.title }), st.sub)),
+        h('button', { type: 'button', class: 'sync', title: 'How tasks get in', on: { click: () => D.syncDialog() } }, h('i', { class: 'pulse ' + st.cls }), h('span', null, h('b', { text: st.title }), st.sub)),
         h('div', { class: 'foot-2' }, h('button', { type: 'button', class: 'nav-i', id: 'nav-guide', 'aria-current': ui.tab === 'guide' ? 'page' : null, title: 'Guide: how to use ' + D.APP, on: { click: () => D.go('guide') } }, ic('help'), h('span', { class: 'lb', text: 'Guide' })),
           h('button', { type: 'button', class: 'nav-i', id: 'nav-setup', 'aria-current': ui.tab === 'setup' ? 'page' : null, title: 'Settings', on: { click: () => { P.sub.setup = 'index'; D.go('setup'); } } }, ic('gear'), h('span', { class: 'lb', text: 'Settings' })))));
     const ns = el.querySelector('.side-scroll'); if (ns) ns.scrollTop = top;

@@ -5,7 +5,7 @@
    Collections and field names are the ones the refresh procedure already uses, so either home can hold either data. */
 (function () {
   'use strict';
-  const D = window.D, { arr, clean, uid } = D;
+  const D = window.D, { arr, clean, uid, plural } = D;
 
   /* ---------- per-device preferences ---------- */
   /* storage keys keep the 2.1 name (DueDesk) so nothing has to move; the app is called DueDesk from 3.0 */
@@ -112,7 +112,7 @@
     mode: 'boot', ready: false, canWrite: true, err: '',
     tasks: [], events: [], series: [], mailDocs: [], news: [], alerts: [], inbox: [],
     app: null, catsDoc: null, holidays: [], rules: [], rulesDoc: null, ws: readWs(null), wsLoaded: false, review: null, refresh: null, stats: null,
-    loaded: {}, logo: null, weather: null,
+    loaded: {}, logo: null, weather: null, deleted: null,
   });
   const subs = [];
   D.onData = (fn) => subs.push(fn);
@@ -160,16 +160,28 @@
   try { if (!COLLS.some((c) => localStorage.getItem(LS + c)) && COLLS.some((c) => localStorage.getItem(OLD_LS + c))) for (const c of COLLS) { const v = localStorage.getItem(OLD_LS + c); if (v) localStorage.setItem(LS + c, v); } } catch (e) { /* storage off */ }
   const local = {
     data: {},
-    load() { for (const c of COLLS) { try { this.data[c] = JSON.parse(localStorage.getItem(LS + c) || '{}') || {}; } catch (e) { this.data[c] = {}; } } },
-    save(c) { try { localStorage.setItem(LS + c, JSON.stringify(this.data[c] || {})); return true; } catch (e) { D.toast && D.toast('This device is out of storage space. Export a backup, then clear old mail in Settings.', null, true); return false; } },
+    /* text that cannot be read is put aside under another name before anything is written over it */
+    load() { for (const c of COLLS) { let raw = null; try { raw = localStorage.getItem(LS + c); this.data[c] = JSON.parse(raw || '{}') || {}; } catch (e) { this.data[c] = {}; if (raw) { try { localStorage.setItem('cairn.broken.' + c, raw); } catch (e2) { /* no room for the copy */ } } } } },
     split(path) { const i = path.indexOf('/'); return [path.slice(0, i), path.slice(i + 1)]; },
-    async set(path, doc) { const [c, id] = this.split(path); (this.data[c] = this.data[c] || {})[id] = JSON.parse(JSON.stringify(doc)); this.save(c); pull(); },
-    async update(path, patch) { const [c, id] = this.split(path); const cur = (this.data[c] = this.data[c] || {})[id]; if (!cur) throw new Error('missing ' + path); this.data[c][id] = Object.assign({}, cur, JSON.parse(JSON.stringify(patch))); this.save(c); pull(); },
-    async del(path) { const [c, id] = this.split(path); if (this.data[c]) delete this.data[c][id]; this.save(c); pull(); },
+    /* A change is stored whole or not at all. When the device refuses it (storage full or turned off) the change is taken back,
+       so the screen never shows something that would be gone at the next start. edit() may replace documents, not change them in place. */
+    write(cols, edit) {
+      const old = {}, done = []; for (const c of cols) { old[c] = this.data[c] || {}; this.data[c] = Object.assign({}, old[c]); }
+      try { edit(this.data); for (const c of cols) { localStorage.setItem(LS + c, JSON.stringify(this.data[c] || {})); done.push(c); } } catch (e) {
+        for (const c of cols) this.data[c] = old[c]; for (const c of done) { try { localStorage.setItem(LS + c, JSON.stringify(old[c])); } catch (e2) { /* the old text fitted before, so it fits again */ } }
+        pull(); const err = new Error('This device did not store the change'); err.code = 'full'; throw err;
+      }
+      pull();
+    },
+    async set(path, doc) { const [c, id] = this.split(path); this.write([c], (d) => { d[c][id] = JSON.parse(JSON.stringify(doc)); }); },
+    async update(path, patch) { const [c, id] = this.split(path); if (!(this.data[c] || {})[id]) throw new Error('missing ' + path); this.write([c], (d) => { d[c][id] = Object.assign({}, d[c][id], JSON.parse(JSON.stringify(patch))); }); },
+    async del(path) { const [c, id] = this.split(path); if ((this.data[c] || {})[id]) this.write([c], (d) => { delete d[c][id]; }); },
     async all() { return JSON.parse(JSON.stringify(this.data)); },
-    /* many small changes, one save per collection */
-    async many(list) { const hit = {}; for (const [path, patch] of list) { const [c, id] = this.split(path), cur = (this.data[c] = this.data[c] || {})[id]; if (!cur) continue; this.data[c][id] = Object.assign({}, cur, JSON.parse(JSON.stringify(patch))); hit[c] = 1; } for (const c in hit) this.save(c); pull(); },
+    /* many small changes, stored together */
+    async many(list) { const hit = {}; for (const [path] of list) hit[this.split(path)[0]] = 1; this.write(Object.keys(hit), (d) => { for (const [path, patch] of list) { const [c, id] = this.split(path); if (d[c][id]) d[c][id] = Object.assign({}, d[c][id], JSON.parse(JSON.stringify(patch))); } }); },
   };
+  /* a second window on the same device: what one saves, the other picks up at once, so neither writes over the other */
+  window.addEventListener('storage', (ev) => { if (S.mode !== 'local') return; if (ev.key === null) { local.load(); pull(); return; } const c = String(ev.key).indexOf(LS) === 0 ? ev.key.slice(LS.length) : ''; if (!COLLS.includes(c)) return; try { local.data[c] = JSON.parse(ev.newValue || '{}') || {}; } catch (e) { return; } pull(); });
   function pull() { /* local home -> state */
     const g = (c) => local.data[c] || {}, list = (c) => Object.keys(g(c)).map((id) => ({ id, data: g(c)[id] || {} }));
     S.tasks = list('tasks').map((x) => normTask(x.id, x.data));
@@ -182,7 +194,7 @@
     const cfg = g('config'), meta = g('meta');
     S.app = cfg.app || null; S.catsDoc = cfg.categories || null; S.rulesDoc = cfg.rules || null; S.rules = arr(cfg.rules && cfg.rules.items);
     S.holidays = arr(cfg.holidays && cfg.holidays.items); S.ws = readWs(cfg.workspace); S.wsLoaded = true; S.logo = cfg.logo || null; S.weather = meta.weather || null;
-    S.review = meta.review || null; S.weather = meta.weather || null; S.refresh = meta.refresh || null; S.stats = g('stats').weeks || null;
+    S.review = meta.review || null; S.deleted = meta.deleted || null; S.refresh = meta.refresh || null; S.stats = g('stats').weeks || null;
     emit();
   }
 
@@ -210,7 +222,7 @@
     one('config/holidays', (d) => { S.holidays = arr(d && d.items); });
     one('config/workspace', (d) => { S.ws = readWs(d); S.wsLoaded = true; });
     one('config/logo', (d) => { S.logo = d; });
-    one('meta/weather', (d) => { S.weather = d; });
+    one('meta/deleted', (d) => { S.deleted = d; });
     one('stats/weeks', (d) => { S.stats = d; });
     one('meta/refresh', (d) => { S.refresh = d; });
     one('meta/weather', (d) => { S.weather = d; });
@@ -220,6 +232,8 @@
   const home = () => (S.mode === 'claude' ? remote : local);
   D.db = {
     set: (path, doc) => home().set(path, doc), update: (path, patch) => home().update(path, patch), del: (path) => home().del(path), all: () => home().all(), many: (list) => home().many(list),
+    /* only when it is not there: what this page shows may be older than what another device saved a moment ago */
+    create: async (path, doc) => { if (S.mode === 'claude') { if ((await cdb.doc(path).get()).exists) return false; } else { const [c, id] = local.split(path); if ((local.data[c] || {})[id]) return false; } await home().set(path, doc); return true; },
   };
 
   D.boot = async function () {
@@ -240,65 +254,92 @@
       S.err = db === undefined ? 'The tracker database did not answer.' : 'This view is not signed in to the tracker database.';
     }
     local.load(); S.mode = 'local'; S.ready = true; pull();
+    /* mail summaries are kept 30 days and newsletters 7, the same as in Claude; mail that an open task points at stays */
+    try { const old = D.merge.stale(local.data, D.TODAY); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); } catch (e) { /* it is tried again at the next start */ }
   };
 
   /* ---------- writes, each with undo ---------- */
+  const M = D.merge;
   const guard = () => { if (!S.canWrite) { D.toast('You can view this tracker but not change it.', null, true); return false; } return true; };
+  const failed = (e) => { console.error(e); D.toast(e && e.code === 'full' ? 'That change was not saved: the storage of this device is full or turned off. Settings, Data and backup shows how to free some space.' : 'That change was not saved. Check the connection and try again.', null, true); return false; };
   async function save(fn, okMsg, undo) {
     if (!guard()) return false;
-    try { await fn(); if (okMsg) D.toast(okMsg, undo || null); return true; } catch (e) { console.error(e); D.toast('That change was not saved. Check the connection and try again.', null, true); return false; }
+    try { await fn(); if (okMsg) D.toast(okMsg, undo || null); return true; } catch (e) { return failed(e); }
   }
-  const stamp = (p) => Object.assign({}, p, { me_at: D.nowISO() });
+  /* Every change made here is the owner's word: the time goes on the document and on each field, and no refresh or import writes over it (05-merge). */
+  const stamp = (doc, p) => { const at = D.nowISO(); return Object.assign({}, p, { me_at: at, mine: M.mark(doc, Object.keys(p), at) }); };
+  /* Undo puts the values back and the marks with them, so a change taken back leaves no claim on the field. */
+  const back = (doc, keys) => { const p = { me_at: doc.me_at || '', mine: M.mark(doc, [], '') }; for (const k of keys) p[k] = doc[k] === undefined ? '' : doc[k]; return p; };
   const bare = (o) => { const c = Object.assign({}, o); delete c.id; return c; };
+  const own = (doc) => { const at = D.nowISO(), f = Object.keys(doc).filter((k) => { const v = doc[k]; return v !== '' && v != null && v !== false && !(Array.isArray(v) && !v.length); }); return { me_at: at, mine: M.mark({}, f, at) }; };
+  /* What the owner deletes or renames is remembered in meta/deleted, so neither a refresh nor an old file brings it back. */
+  const readDel = async () => { if (S.mode === 'claude') { try { const s = await cdb.doc('meta/deleted').get(); return s.exists ? s.data() : {}; } catch (e) { return S.deleted || {}; } } return (local.data.meta || {}).deleted || {}; };
+  const editDel = async (fn) => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); };
+  const bury = (paths) => { const L = paths.filter((p) => p.indexOf('/demo-') < 0); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
+  const unbury = (paths) => editDel((d) => M.unbury(d, paths));
   const A = (D.act = {});
   /* the first due date is remembered when a date is pushed back, so the score cannot be improved by moving dates */
   const keepDue = (t, patch) => (patch.due !== undefined && t.due && !t.due0 && (!patch.due || patch.due > t.due) ? Object.assign({ due0: t.due }, patch) : patch);
   /* one change to many tasks, one message, one undo */
   A.patchMany = async (ts, patch, msg) => {
     if (!guard() || !ts.length) return false;
-    const prev = ts.map((t) => { const p = {}; for (const k in keepDue(t, patch)) p[k] = t[k] === undefined ? '' : t[k]; return [t.id, p]; });
-    try { if (patch.status === 'done' && D.scoreBefore) D.scoreBefore(); for (const t of ts) await D.db.update('tasks/' + t.id, stamp(keepDue(t, patch))); if (patch.status === 'done') msg = await cheer(msg); D.toast(msg, async () => { try { for (const [id, p] of prev) await D.db.update('tasks/' + id, stamp(p)); D.toast('Undone'); } catch (e) { D.toast('The undo did not finish. Check the tasks.', null, true); } }); return true; }
-    catch (e) { console.error(e); D.toast('Some of those changes were not saved. Check the connection and try again.', null, true); return false; }
+    const next = ts.map((t) => ['tasks/' + t.id, stamp(t, keepDue(t, patch))]), prev = ts.map((t) => ['tasks/' + t.id, back(t, Object.keys(keepDue(t, patch)))]);
+    try { if (patch.status === 'done' && D.scoreBefore) D.scoreBefore(); await D.db.many(next); if (patch.status === 'done') msg = await cheer(msg); D.toast(msg, async () => { try { await D.db.many(prev); D.toast('Undone'); } catch (e) { D.toast('The undo did not finish. Check the tasks.', null, true); } }); return true; }
+    catch (e) { if (e && e.code === 'full') return failed(e); console.error(e); D.toast('Some of those changes were not saved. Check the connection and try again.', null, true); return false; }
   };
-  A.patchTask = (t, patch, msg, noUndo) => { patch = noUndo ? patch : keepDue(t, patch); const prev = {}; for (const k in patch) prev[k] = t[k] === undefined ? '' : t[k]; return save(() => D.db.update('tasks/' + t.id, stamp(patch)), msg, noUndo ? null : () => A.patchTask(t, prev, 'Undone', true)); };
+  /* put fields of a document back as they were in an older copy of it */
+  A.putBack = (coll, was, keys, msg) => save(() => D.db.update(coll + '/' + was.id, back(was, keys)), msg);
+  A.patchTask = (t, patch, msg, noUndo) => { patch = noUndo ? patch : keepDue(t, patch); return save(() => D.db.update('tasks/' + t.id, stamp(t, patch)), msg, noUndo ? null : () => A.putBack('tasks', t, Object.keys(patch), 'Undone')); };
   /* finishing a task says what it did for the score, in the same small message */
   const cheer = async (msg) => { await Promise.resolve(); const x = D.cheerText ? D.cheerText() : ''; return x ? (msg === 'Marked complete' ? 'Done. ' : msg + '. ') + x : msg; };
   A.done = async (t) => {
     if (D.guideDone) D.guideDone('done'); if (D.scoreBefore) D.scoreBefore();
-    const prev = { status: t.status, closed: t.closed, closed_by: t.closed_by, snooze: t.snooze, hint: t.hint }, ok = await save(() => D.db.update('tasks/' + t.id, stamp({ status: 'done', closed: D.TODAY, closed_by: 'me', snooze: '', hint: '' })), '');
-    if (ok) { const live = S.tasks.find((x) => x.id === t.id); if (live && live.status !== 'done') { live.status = 'done'; live.closed = D.TODAY; } D.toast(await cheer('Marked complete'), () => A.patchTask(t, prev, 'Undone', true)); }
+    const patch = { status: 'done', closed: D.TODAY, closed_by: 'me', snooze: '', hint: '' }, was = Object.assign({}, t), ok = await save(() => D.db.update('tasks/' + t.id, stamp(t, patch)), '');
+    if (ok) { const live = S.tasks.find((x) => x.id === t.id); if (live && live.status !== 'done') { live.status = 'done'; live.closed = D.TODAY; } D.toast(await cheer('Marked complete'), () => A.putBack('tasks', was, Object.keys(patch), 'Undone')); }
     return ok;
   };
   A.reopen = (t) => A.patchTask(t, { status: 'open', closed: '', closed_by: '' }, 'Reopened');
   A.snooze = (t, date) => A.patchTask(t, { snooze: date || '' }, date ? 'Snoozed until ' + D.pretty(date) : 'Snooze cleared');
-  A.note = (t, text) => { text = clean(text); if (!text) return Promise.resolve(false); return A.patchTask(t, { log: t.log.concat([{ d: D.nowISO(), t: text, by: 'me' }]).slice(-30) }, 'Note added'); };
+  /* the owner's notes are all kept; only very old automatic lines make room */
+  A.note = (t, text) => { text = clean(text); if (!text) return Promise.resolve(false); return A.patchTask(t, { log: M.trimLog(t.log.concat([{ d: D.nowISO(), t: text, by: 'me' }])) }, 'Note added'); };
+  /* a task that came from mail, a routine, a return or an event keeps a closed record; one the owner typed goes, and is remembered as deleted */
+  D.keepsRecord = (t) => t.source !== 'mine' || !!clean(t.series) || !!clean(t.event) || arr(t.mail).length > 0 || S.mailRows.some((r) => r.task === t.id);
   A.delTask = (t) => {
-    /* routine and return tasks keep a closed record, otherwise the next refresh would create them again */
-    if (t.source === 'routine' || t.source === 'return' || clean(t.series)) return A.patchTask(t, { status: 'dropped', closed: D.TODAY, closed_by: 'me', snooze: '', hint: '' }, 'Task removed');
-    const prev = bare(t);
-    return save(() => D.db.del('tasks/' + t.id), 'Task deleted', () => save(() => D.db.set('tasks/' + t.id, stamp(prev)), 'Task restored'));
+    if (D.keepsRecord(t)) return A.patchTask(t, { status: 'dropped', closed: D.TODAY, closed_by: 'me', snooze: '', hint: '' }, 'Task removed. It will not come back.');
+    const was = bare(t), path = 'tasks/' + t.id;
+    return save(async () => { await bury([path]); await D.db.del(path); }, 'Task deleted', () => save(async () => { await D.db.set(path, was); await unbury([path]); }, 'Task restored'));
   };
-  A.addTask = (f, msg) => {
-    const id = uid('M');
-    const doc = Object.assign({ title: '', source: 'mine', area: D.ui && D.ui.space !== 'All' ? D.ui.space : (S.spaces[0] && S.spaces[0].id) || '', kind: 'action', status: 'open', priority: D.PR[prefs.newPri] != null ? prefs.newPri : 'Normal', opens: '', due: prefs.newDue === 'today' ? D.TODAY : prefs.newDue === 'tomorrow' ? D.addDays(D.TODAY, 1) : '', deadline: '', period: '', series: '', key: '', who: '', next: '', log: [], mail: [], subs: [], link: '', pin: false, opened: D.TODAY, closed: '', closed_by: '', snooze: '', hint: '', cat: '', quad: '', bin: '', event: '', claude_at: '' }, f, { me_at: D.nowISO() });
+  A.addTask = (f, msg, onUndo) => {
+    const id = uid('M'), path = 'tasks/' + id;
+    const doc = Object.assign({ title: '', source: 'mine', area: D.ui && D.ui.space !== 'All' ? D.ui.space : (S.spaces[0] && S.spaces[0].id) || '', kind: 'action', status: 'open', priority: D.PR[prefs.newPri] != null ? prefs.newPri : 'Normal', opens: '', due: prefs.newDue === 'today' ? D.TODAY : prefs.newDue === 'tomorrow' ? D.addDays(D.TODAY, 1) : '', deadline: '', period: '', series: '', key: '', who: '', next: '', log: [], mail: [], subs: [], link: '', pin: false, opened: D.TODAY, closed: '', closed_by: '', snooze: '', hint: '', cat: '', quad: '', bin: '', event: '', claude_at: '' }, f, own(f));
     if (!doc.cat) doc.cat = D.guessCat ? D.guessCat(doc.title) : '';
     if (!doc.key) doc.key = 'm-' + D.lc(doc.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
     if (D.guideDone) D.guideDone('add');
-    return save(() => D.db.set('tasks/' + id, doc), msg || 'Task added', () => save(() => D.db.del('tasks/' + id), 'Removed')).then((ok) => (ok ? id : null));
+    return save(() => D.db.set(path, doc), msg || 'Task added', () => save(async () => { await D.db.del(path); if (onUndo) await onUndo(); }, 'Removed')).then((ok) => (ok ? id : null));
   };
-  A.patchEvent = (e, patch, msg, noUndo) => { const prev = {}; for (const k in patch) prev[k] = e[k] === undefined ? '' : e[k]; return save(() => D.db.update('events/' + e.id, stamp(patch)), msg, noUndo ? null : () => A.patchEvent(e, prev, 'Undone', true)); };
-  A.addEvent = (f) => { const id = uid('E'); const doc = Object.assign({ title: '', date: '', start: '', end: '', all_day: true, kind: 'event', ecat: '', area: D.ui && D.ui.space !== 'All' ? D.ui.space : (S.spaces[0] && S.spaces[0].id) || '', source: 'mine', cal: '', where: '', link: '', gcal_link: '', who: '', rsvp: '', status: 'confirmed', priority: 'Normal', task: '', merged: false, series: '', note: '', quad: '', log: [], gids: [], claude_at: '' }, f, { me_at: D.nowISO() }); return save(() => D.db.set('events/' + id, doc), 'Event added', () => save(() => D.db.del('events/' + id), 'Removed')).then((ok) => (ok ? id : null)); };
-  A.delEvent = (e) => { const prev = bare(e); return save(() => D.db.del('events/' + e.id), 'Event deleted', () => save(() => D.db.set('events/' + e.id, stamp(prev)), 'Event restored')); };
-  A.patchAlert = (a, patch, msg) => { const prev = {}; for (const k in patch) prev[k] = a[k] === undefined ? '' : a[k]; return save(() => D.db.update('alerts/' + a.id, stamp(patch)), msg, () => save(() => D.db.update('alerts/' + a.id, stamp(prev)), 'Undone')); };
-  A.patchMailRow = (row, patch, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId); if (!doc) return Promise.resolve(false); const put = (p) => arr(doc.rows).map((r) => (r.id === row.id ? Object.assign({}, r, p) : r)); const prev = {}; for (const k in patch) prev[k] = row[k] === undefined ? '' : row[k]; return save(() => D.db.update('mail/' + doc.id, stamp({ rows: put(patch) })), msg, () => save(() => D.db.update('mail/' + doc.id, stamp({ rows: put(prev) })), 'Undone')); };
-  A.patchSeries = (r, patch, msg) => save(() => D.db.update('series/' + r.id, stamp(patch)), msg);
-  A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, { me_at: D.nowISO() })), 'Routine added'); };
-  A.delSeries = (r) => { const prev = bare(r); return save(() => D.db.del('series/' + r.id), 'Routine deleted', () => save(() => D.db.set('series/' + r.id, prev), 'Routine restored')); };
-  A.saveRules = (items) => save(() => D.db.set('config/rules', Object.assign({}, S.rulesDoc || {}, { items })), 'Rules saved');
-  A.tell = (text) => { const id = uid('I'); return save(() => D.db.set('inbox/' + id, { text: clean(text), at: D.nowISO(), target: '', status: 'new', reply: '', replied_at: '' }), S.mode === 'claude' ? 'Sent. Claude reads it at the next refresh.' : 'Saved for the next review.'); };
-  A.untell = (m) => save(() => D.db.del('inbox/' + m.id), 'Message withdrawn');
-  A.saveWs = (patch, msg) => { const next = Object.assign({}, S.ws, patch, { v: WS_V }); S.ws = readWs(next); emit(); return save(() => D.db.set('config/workspace', next), msg || ''); };
-  A.saveCats = (items, msg) => save(() => D.db.set('config/categories', Object.assign({}, S.catsDoc || {}, { items, updated: D.TODAY })), msg == null ? 'Categories saved' : msg);
+  A.patchEvent = (e, patch, msg, noUndo) => save(() => D.db.update('events/' + e.id, stamp(e, patch)), msg, noUndo ? null : () => A.putBack('events', e, Object.keys(patch), 'Undone'));
+  A.addEvent = (f) => { const id = uid('E'); const doc = Object.assign({ title: '', date: '', start: '', end: '', all_day: true, kind: 'event', ecat: '', area: D.ui && D.ui.space !== 'All' ? D.ui.space : (S.spaces[0] && S.spaces[0].id) || '', source: 'mine', cal: '', where: '', link: '', gcal_link: '', who: '', rsvp: '', status: 'confirmed', priority: 'Normal', task: '', merged: false, series: '', note: '', quad: '', log: [], gids: [], claude_at: '' }, f, own(f)); return save(() => D.db.set('events/' + id, doc), 'Event added', () => save(() => D.db.del('events/' + id), 'Removed')).then((ok) => (ok ? id : null)); };
+  A.delEvent = (e) => { const was = bare(e), path = 'events/' + e.id, all = [path].concat(arr(e.gids).map((g) => 'gid/' + g)); return save(async () => { await bury(all); await D.db.del(path); }, 'Event deleted', () => save(async () => { await D.db.set(path, was); await unbury(all); }, 'Event restored')); };
+  A.patchAlert = (a, patch, msg) => save(() => D.db.update('alerts/' + a.id, stamp(a, patch)), msg, () => A.putBack('alerts', a, Object.keys(patch), 'Undone'));
+  A.patchMailRow = (row, patch, msg) => {
+    const live = () => S.mailDocs.find((d) => d.id === row.docId), doc = live(); if (!doc) return Promise.resolve(false); const at = D.nowISO();
+    /* a day saved by 3.0 has one time for all its rows: each row gets it, then the changed one gets its own marks */
+    const old = !M.util.isObj(doc.mine) && doc.me_at, r0 = arr(doc.rows).find((r) => r.id === row.id) || {}, was = old && !M.util.isObj(r0.mine) ? Object.assign({}, r0, { mine: { '*': old } }) : r0, put = (fn) => { const d = live() || doc; return { me_at: at, mine: M.util.isObj(d.mine) ? d.mine : {}, rows: arr(d.rows).map((r) => { const x = old && !M.util.isObj(r.mine) ? Object.assign({}, r, { mine: { '*': old } }) : r; return x.id === row.id ? fn(x) : x; }) }; };
+    return save(() => D.db.update('mail/' + doc.id, put((r) => Object.assign({}, r, patch, { mine: M.mark(r, Object.keys(patch), at) }))), msg, () => A.unpatchMailRow(row, was, Object.keys(patch), 'Undone'));
+  };
+  A.unpatchMailRow = (row, was, keys, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId); if (!doc) return Promise.resolve(false); return save(() => D.db.update('mail/' + doc.id, { rows: arr(doc.rows).map((r) => { if (r.id !== row.id) return r; const x = Object.assign({}, r, back(was, keys)); delete x.me_at; return x; }) }), msg); };
+  A.patchSeries = (r, patch, msg) => save(() => D.db.update('series/' + r.id, stamp(r, patch)), msg);
+  A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(f))), 'Routine added'); };
+  A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, was); await unbury(all); }, 'Routine restored')); };
+  const goneNow = (was, now) => ({ out: was.filter((x) => x && !now.includes(x)), back: now.filter((x) => x && !was.includes(x)) });
+  A.saveRules = (items) => { const n = (L) => arr(L).map((r) => M.util.norm(r && r.text)), g = goneNow(n(S.rules), n(items)); return save(async () => { await D.db.set('config/rules', Object.assign({}, S.rulesDoc || {}, { items })); await editDel((d) => M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'rules/' + x), D.nowISO()) : d, g.back.map((x) => 'rules/' + x))); }, 'Rules saved'); };
+  A.tell = (text) => { const id = uid('I'); return save(() => D.db.set('inbox/' + id, { text: clean(text), at: D.nowISO(), target: '', status: 'new', reply: '', replied_at: '' }), S.mode === 'claude' ? 'Sent. Claude reads it at the next refresh.' : 'Saved. It goes to Claude with the next file you save for it.'); };
+  A.untell = (m) => save(async () => { await bury(['inbox/' + m.id]); await D.db.del('inbox/' + m.id); }, 'Message withdrawn');
+  /* "alias" remembers a new name, so mail that still uses the old one lands in the right place; a name that is used again loses its alias */
+  const noAlias = (d, keys) => { const al = Object.assign({}, d.alias); let n = 0; for (const k of keys) if (al[k] !== undefined) { delete al[k]; n++; } return n ? Object.assign({}, d, { alias: al }) : d; };
+  const setAlias = (kind, from, to) => editDel((d) => Object.assign({}, noAlias(d, [kind + '/' + to]), { alias: Object.assign({}, noAlias(d, [kind + '/' + to]).alias, { [kind + '/' + from]: to || '' }) }));
+  A.saveWs = (patch, msg) => { const next = Object.assign({}, S.ws, patch, { v: WS_V }); S.ws = readWs(next); emit(); return save(async () => { await D.db.set('config/workspace', next); if (patch.spaces && S.deleted && S.deleted.alias) await editDel((d) => noAlias(d, arr(patch.spaces).map((x) => 'space/' + x.id))); }, msg || ''); };
+  A.saveCats = (items, msg) => { const n = (L) => arr(L).map((c) => M.util.norm(c && c.name)), g = goneNow(n(S.catsDoc && S.catsDoc.items), n(items)); return save(async () => { await D.db.set('config/categories', Object.assign({}, S.catsDoc || {}, { items, updated: D.TODAY })); await editDel((d) => noAlias(M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'cats/' + x), D.nowISO()) : d, g.back.map((x) => 'cats/' + x)), items.map((c) => 'cat/' + c.name))); }, msg == null ? 'Categories saved' : msg); };
   /* A category or a space changes its name, joins another or goes away ("to" empty): everything that names it follows. */
   const swapIn = (list, from, to) => { const out = []; for (const x of arr(list)) { const y = x === from ? to : x; if (y && !out.includes(y)) out.push(y); } return out; };
   A.recat = async (from, to) => {
@@ -310,7 +351,7 @@
     const n = list.filter((x) => x[0].indexOf('tasks/') === 0).length, cc = Object.assign({}, S.ws.catColors);
     if (cc[from]) { if (to && !cc[to]) cc[to] = cc[from]; delete cc[from]; }
     if (D.ui) D.ui.filt.cat = swapIn(D.ui.filt.cat, from, to);
-    await D.db.many(list);
+    await D.db.many(list); await setAlias('cat', from, to);
     await A.saveWs({ catColors: cc, catImportant: swapIn(S.ws.catImportant, from, to), views: arr(S.ws.views).map((v) => (v.filt && arr(v.filt.cat).includes(from) ? Object.assign({}, v, { filt: Object.assign({}, v.filt, { cat: swapIn(v.filt.cat, from, to) }) }) : v)) }, '');
     return n;
   };
@@ -320,7 +361,7 @@
     for (const m of S.mailDocs) if (arr(m.rows).some((r) => r.area === from)) list.push(['mail/' + m.id, { rows: m.rows.map((r) => (r.area === from ? Object.assign({}, r, { area: to }) : r)) }]);
     const n = list.filter((x) => x[0].indexOf('tasks/') === 0).length;
     if (D.ui) { D.ui.filt.space = swapIn(D.ui.filt.space, from, to); if (D.ui.space === from) { D.ui.space = to || 'All'; D.savePrefs({ space: D.ui.space }); } }
-    await D.db.many(list);
+    await D.db.many(list); await setAlias('space', from, to);
     const views = arr(S.ws.views).map((v) => Object.assign({}, v, { space: v.space === from ? to : v.space, filt: Object.assign({}, v.filt || {}, { space: swapIn(v.filt && v.filt.space, from, to) }) }));
     await A.saveWs({ views }, '');
     return n;
@@ -328,17 +369,47 @@
   A.saveLogo = (doc, msg) => { S.logo = doc; emit(); return save(() => (doc ? D.db.set('config/logo', doc) : D.db.del('config/logo')), msg || ''); };
   A.saveHolidays = (items) => save(() => D.db.set('config/holidays', { items, updated: D.TODAY }), 'Holidays saved');
 
-  /* ---------- backup, restore, merge ---------- */
-  D.exportAll = async function () { const data = await D.db.all(); for (const k of Object.keys(data.config || {})) if (/^procedure/.test(k)) delete data.config[k]; return { app: 'duedesk', version: 2, exported: D.nowISO(), data }; };
-  D.importAll = async function (obj, mode) {
-    /* mode "replace" wipes this home first (local only); "merge" writes each document over the one with the same id */
-    const data = obj && obj.data && typeof obj.data === 'object' ? obj.data : obj; let n = 0;
-    if (!data || typeof data !== 'object') throw new Error('Not a DueDesk backup');
-    if (mode === 'replace' && S.mode === 'local') { for (const c of COLLS) { local.data[c] = {}; local.save(c); } }
-    for (const c of COLLS) { const docs = data[c]; if (!docs || typeof docs !== 'object') continue; for (const id of Object.keys(docs)) { if (c === 'config' && /^procedure/.test(id)) continue; const d = docs[id]; if (!d || typeof d !== 'object') continue; if (S.mode === 'local') { (local.data[c] = local.data[c] || {})[id] = d; } else { await remote.set(c + '/' + id, d); } n++; } if (S.mode === 'local') local.save(c); }
-    if (S.mode === 'local') pull();
-    return n;
+  /* ---------- backup, import, a file for Claude ---------- */
+  const isDocs = (x) => !!x && typeof x === 'object' && !Array.isArray(x), NOT_DATA = /^(procedure|helper)/;
+  const dataOf = (obj) => (isDocs(obj) && isDocs(obj.data) ? obj.data : isDocs(obj) ? obj : null);
+  D.exportAll = async function () { const data = await D.db.all(); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k]; return { app: 'duedesk', kind: 'backup', version: 3, exported: D.nowISO(), data }; };
+  /* A backup holds a whole DueDesk; an update from Claude holds only what a review found. Files from before 3.1 do not say which, but only a backup has the workspace in it. */
+  D.fileKind = (obj) => { const d = dataOf(obj); if (!d) return ''; if (obj.kind === 'backup' || obj.kind === 'update') return obj.kind; if (obj.kind) return 'update'; return isDocs(d.config) && isDocs(d.config.workspace) ? 'backup' : 'update'; };
+  /* what an import would do, without doing it */
+  D.planImport = async function (obj) {
+    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file');
+    const base = await D.db.all(), P = M.plan(base, data, { kind: D.fileKind(obj), now: D.nowISO(), exported: String((obj && obj.exported) || '') }), sum = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
+    let writes = P.writes; if (S.mode === 'local') { const old = new Set(M.stale(P.data, D.TODAY)); writes = writes.filter((w) => !old.has(w.path)); }
+    const isNew = (w) => w.op === 'set' && !(base[w.path.split('/')[0]] || {})[w.path.slice(w.path.indexOf('/') + 1)], added = writes.filter(isNew);
+    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
   };
+  D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '');
+  /* mode "replace" puts a backup in the place of everything here (this device only); any other mode merges, and a merge never removes anything */
+  D.importAll = async function (obj, mode) {
+    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file');
+    const was = S.mode === 'local' ? Object.assign({}, local.data) : null, undo = was ? async () => { local.write(COLLS, (d) => { for (const c of COLLS) d[c] = was[c] || {}; }); } : null;
+    if (mode === 'replace' && S.mode === 'local') {
+      if (D.fileKind(obj) !== 'backup') throw new Error('Only a backup can replace what is here');
+      let n = 0; const next = {}; for (const c of COLLS) { next[c] = {}; if (isDocs(data[c])) for (const id of Object.keys(data[c])) if (isDocs(data[c][id]) && !(c === 'config' && NOT_DATA.test(id))) { next[c][id] = JSON.parse(JSON.stringify(data[c][id])); n++; } }
+      local.write(COLLS, (d) => { for (const c of COLLS) d[c] = next[c]; });
+      return { n, added: n, updated: 0, gone: 0, kept: 0, replaced: true, undo };
+    }
+    const r = await D.planImport(obj);
+    if (S.mode === 'local') { if (r.n) { const cols = Array.from(new Set(r.writes.map((w) => local.split(w.path)[0]))); local.write(cols, (d) => { M.apply(d, r.writes); }); } } else for (const w of r.writes) { if (w.op === 'set') await remote.set(w.path, w.data); else await remote.update(w.path, w.data); }
+    return Object.assign(r, { undo });
+  };
+  /* The installed copy cannot be reached by Claude, so it hands over one file: what is open, what was closed lately, 30 days of mail,
+     the owner's rules and messages, and the instructions Claude follows (14-procedure). The answer comes back as an update file. */
+  D.fileForClaude = async function () {
+    const all = await D.db.all(), T = D.TODAY, day = (x) => String(x || '').slice(0, 10), pick = (c, f) => { const o = {}; for (const id of Object.keys(all[c] || {})) if (f(all[c][id], id)) o[id] = all[c][id]; return o; }, ws = Object.assign({}, (all.config || {}).workspace);
+    const cfg = {}; for (const k of ['rules', 'categories', 'holidays']) if ((all.config || {})[k]) cfg[k] = all.config[k];
+    cfg.workspace = { name: ws.name, owner: ws.owner, tz: D.tz, spaces: S.ws.spaces, accounts: S.ws.accounts, workdays: S.ws.workdays };
+    if (!cfg.categories) cfg.categories = { items: S.catNames.map((n) => ({ name: n, about: S.catAbout[n] || '' })) };
+    const data = { tasks: pick('tasks', (t, id) => id.indexOf('demo-') !== 0 && (!t.status || t.status === 'open' || day(t.closed) >= D.addDays(T, -60))), events: pick('events', (e) => day(e.date || e.start) >= D.addDays(T, -7)), series: all.series || {}, mail: pick('mail', (m) => day(m.date) >= D.addDays(T, -30)), alerts: pick('alerts', (a) => a.status !== 'resolved' || day(a.date) >= D.addDays(T, -30)), inbox: all.inbox || {}, config: cfg, meta: { review: (all.meta || {}).review || {}, deleted: (all.meta || {}).deleted || {} } };
+    return { app: 'duedesk', kind: 'for-claude', version: 3, exported: D.nowISO(), read_me_first: D.BY_HAND || '', data };
+  };
+  /* the way out when the device is full: mail summaries older than a week, except those an open task needs */
+  D.freeSpace = function () { const old = M.stale(local.data, D.addDays(D.TODAY, 23)); try { if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
   D.wipeLocal = function () { for (const c of COLLS) { local.data[c] = {}; try { localStorage.removeItem(LS + c); } catch (e) { /* ignore */ } } pull(); };
   D.WS_D = WS_D; D.CATS_D = CATS_D;
   derive();

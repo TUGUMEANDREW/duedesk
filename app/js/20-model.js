@@ -173,7 +173,7 @@
 
   /* ---------- mail ---------- */
   const needsAction = (r) => !!clean(r.action) && r.kind !== 'auto';
-  const outstanding = (r) => { if (!needsAction(r)) return false; const t = r.task && S.taskById[r.task]; return !(t && t.status !== 'open'); };
+  const outstanding = (r) => { if (!needsAction(r)) return false; const t = r.task && S.taskById[r.task]; return !(t ? t.status !== 'open' : r.task && D.merge.isGone(S.deleted, 'tasks/' + r.task)); }; /* a task the owner deleted was dealt with */
   D.mailIn = () => S.mailRows.filter((r) => D.inScope(r.area || (r.box === 'personal' ? 'Personal' : r.box === 'school' ? 'School' : 'Work')) && (!ui.filt.q || hit(hayMail(r), words(ui.filt.q))));
   D.mailTabs = (rows) => {
     rows = rows || D.mailIn();

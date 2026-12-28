@@ -75,12 +75,12 @@
   function desktopBadge() { const dk = S.desktop; if (!dk || !dk.app) return; const n = D.counts().needs, txt = n ? String(n) : ''; if (txt !== badge) { badge = txt; dk.app.dock.setBadge(txt).catch(() => {}); } }
 
   /* ---------- go ---------- */
-  let first = true, welcomed = false;
+  let first = true, welcomed = false, opened = false;
   /* A brand-new tracker inside Claude gets the same first-run questions, once its settings have loaded and show nothing is set up. */
   const welcome = () => {
     if (welcomed || S.mode !== 'claude' || !S.ready || !S.loaded['config/workspace'] || !S.loaded['config/app'] || !S.loaded.series) return;
     welcomed = true;
-    if (!S.ws.setupDone && !S.tasks.length && !S.series.length && !S.app && S.canWrite !== false) setTimeout(D.onboard, 0);
+    if (!S.ws.setupDone && !S.tasks.length && !S.series.length && S.canWrite !== false) setTimeout(D.onboard, 0);
   };
   D.onData(() => {
     if (first && S.ready) {
@@ -89,6 +89,8 @@
       desktopPolish();
     }
     welcome();
+    /* inside Claude the routines open their tasks once everything they depend on has loaded */
+    if (!opened && S.mode === 'claude' && S.wsLoaded && ['tasks', 'series', 'config/app', 'meta/deleted', 'config/holidays'].every((k) => S.loaded[k])) { opened = true; D.runRoutines(); }
     if (S.ready) desktopBadge();
     D.render(); if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) D.redrawDlg();
   });

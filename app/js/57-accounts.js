@@ -4,7 +4,7 @@
    its space, and says exactly how it gets connected. */
 (function () {
   'use strict';
-  const D = window.D, S = D.store, ui = D.ui, { h, ic, clean, arr } = D;
+  const D = window.D, S = D.store, ui = D.ui, P = D.prefs, { h, ic, clean, arr } = D;
 
   /* kind id, name, icon, what it is for */
   const KINDS = [['work', 'Work mail', 'mail', 'Your job mailbox'], ['personal', 'Personal mail', 'mail', 'Gmail, Outlook.com or similar'], ['school', 'School mail', 'mail', 'University or college mailbox'],
@@ -12,7 +12,7 @@
   /* provider id, name, which kinds it suits */
   const PROVS = [['google', 'Gmail or Google Workspace', 'mail'], ['microsoft', 'Outlook or Microsoft 365', 'mail'], ['imap', 'Other (IMAP)', 'mail'], ['slack', 'Slack', 'slack'], ['gcal', 'Google Calendar', 'calendar'], ['mscal', 'Outlook calendar', 'calendar']];
   /* how Claude reads it */
-  const VIAS = [['cloud', 'Claude connector', 'Claude reads it in the cloud. Nothing runs on your computer.'], ['computer', 'On my computer', 'A mail tool on your computer reads it. Claude reaches it when that computer is linked to Claude.'], ['file', 'Update files', 'You ask Claude for a review and import the file it gives you.']];
+  const VIAS = [['cloud', 'Claude connector', 'Claude reads it in the cloud. Nothing runs on your computer.'], ['computer', 'On my computer', 'A mail tool on your computer reads it, and only while that computer is on. The daily collection cannot reach it.'], ['file', 'Update files', 'You give Claude a file from DueDesk and import the file it sends back.']];
   D.ACC_KINDS = KINDS; D.ACC_PROVS = PROVS; D.ACC_VIAS = VIAS;
   const kindOf = (id) => KINDS.find((k) => k[0] === id) || KINDS[5], provName = (id) => (PROVS.find((p) => p[0] === id) || [0, 'Not set'])[1], viaName = (id) => (VIAS.find((v) => v[0] === id) || VIAS[2])[1];
   const group = (kind) => (kind === 'slack' ? 'slack' : kind === 'calendar' ? 'calendar' : 'mail');
@@ -26,7 +26,7 @@
     if (/^(outlook|hotmail|live|msn)\.[a-z.]+$/.test(dom)) return 'microsoft';
     return '';
   };
-  const defaultVia = (prov, id) => { if (prov === 'imap' || !prov) return 'computer'; if (prov === 'google' && D.accounts().some((a) => a.id !== id && a.prov === 'google' && a.via === 'cloud' && a.on !== false)) return 'computer'; return 'cloud'; };
+  const defaultVia = (prov, id) => { if (prov === 'imap') return 'computer'; if (prov === 'google' && D.accounts().some((a) => a.id !== id && a.prov === 'google' && a.via === 'cloud' && a.on !== false)) return 'computer'; return 'cloud'; };
 
   /* the accounts: those the refresh procedure names (on a Claude copy) come first and are read-only here */
   D.accounts = function () {
@@ -43,24 +43,28 @@
   const saveOwn = (list, msg) => D.act.saveWs({ accounts: list }, msg);
   const ownList = () => arr(S.ws.accounts).filter((a) => a && a.id);
 
-  /* the steps, in the words the person will see on screen. Claude's own menus are named as they are today: Settings, then Connectors. */
-  const IMPORT = 'To import it: in DueDesk open Settings, then Data and backup, and under Import press "Choose a file".';
+  /* an account the person added without a known provider: nobody can say yet how it connects */
+  const unknown = (a) => !a.prov && !a.proc && a.via !== 'file';
+  /* the steps, in the words the person will see on screen */
+  D.CONNECTORS = 'https://claude.ai/customize/connectors';
   D.accountSteps = function (a) {
-    const who = a.address ? ' as ' + a.address : '', out = [];
-    if (a.via === 'cloud') {
+    const who = a.address ? ' as ' + a.address : '', out = [], own = D.ownProcedure();
+    if (unknown(a)) out.push('Press Change next to this account and choose who provides it: Google, Microsoft or another. The address does not tell, and the steps depend on it. If you are not sure, ask Claude.');
+    if (unknown(a)) { /* the steps depend on the provider */ }
+    else if (a.via === 'cloud') {
       const con = a.prov === 'google' ? 'Gmail' : a.prov === 'microsoft' ? 'Microsoft 365' : a.prov === 'slack' ? 'Slack' : a.prov === 'gcal' ? 'Google Calendar' : a.prov === 'mscal' ? 'Microsoft 365' : 'the connector for this account';
-      out.push('In Claude (claude.ai or the Claude app), open Settings, then Connectors.', 'Find ' + con + ' and connect it. Sign in' + who + ' when it asks. The password goes to ' + (a.prov === 'slack' ? 'Slack' : a.prov === 'google' || a.prov === 'gcal' ? 'Google' : 'Microsoft') + ', never to DueDesk or Claude.');
-      if (a.prov === 'google') out.push('A Gmail connector holds one Google account at a time. If another account already uses it, change this one to "On my computer".');
-      if (a.prov === 'microsoft' || a.prov === 'mscal') out.push('If Connectors does not list Microsoft 365 on your plan, change this account to "On my computer".');
+      out.push('Open ' + D.CONNECTORS + ' (in Claude: Customize, then Connectors).', 'Find ' + con + ' and press Connect. Sign in' + who + ' when it asks. The password goes to ' + (a.prov === 'slack' ? 'Slack' : a.prov === 'google' || a.prov === 'gcal' ? 'Google' : 'Microsoft') + ', never to DueDesk or Claude.');
+      if (a.prov === 'google') out.push('The Gmail connector holds one Google account at a time. For a second address, let Gmail forward it to the first one.');
+      if (a.prov === 'microsoft' || a.prov === 'mscal') out.push('Microsoft 365 needs a work or school account, and your IT team may have to allow it once. If it is not in the list, forward that mailbox to one that is connected, if your workplace allows it.');
     } else if (a.via === 'computer') {
-      out.push('On a computer that is often on, set up a mail tool that Claude can use (an MCP mail server, such as the one in the DueDesk Claude setup notes). Give it this mailbox' + who + '. Its password or app password stays in that tool, on your computer.', 'Link that computer to Claude, so a refresh can reach it.');
-    } else {
-      out.push('Ask Claude to review this ' + (group(a.kind) === 'mail' ? 'mailbox' : 'account') + ' and give you a DueDesk update file.', IMPORT);
-    }
-    if (a.via !== 'file') out.push(S.mode === 'claude' ? 'Press "Send to Claude" below, so the next refresh reads this account and files it under its name.' : 'Press "Copy setup note" below and paste it to Claude, so its reviews read this account and file it under its name.');
-    if (a.via !== 'file' && S.mode !== 'claude') out.push('This copy of DueDesk lives on your device, so Claude cannot write into it directly. After each review, ask Claude for the DueDesk update file and import it. ' + IMPORT);
+      out.push('The easy way: let this mailbox forward to one that is connected to Claude (Gmail or Microsoft 365), if its owner allows it. Then the daily collection reads it, and this account needs nothing else.', 'The other way is a mail tool on your computer (an MCP mail server). Ask Claude: "Help me set up a mail tool for ' + (a.address || 'this mailbox') + ' on my computer." Its password stays in that tool. It works only while that computer is on, and you ask Claude for each review from that computer.');
+    } else out.push('Go to Settings, Data and backup, and press "Save a file for Claude".', 'Give that file to Claude in a new chat with the sentence shown there. Claude reads this ' + (group(a.kind) === 'mail' ? 'mailbox' : 'account') + ' and sends an update file back.', 'Under Import, press "Choose a file" and pick it.');
+    if (a.via !== 'file') out.push(S.mode !== 'claude' ? 'This copy is on your device, so Claude cannot write into it. Save a file for Claude in Settings, Data and backup, and import the update file it sends back. For tasks that arrive by themselves, use DueDesk inside Claude.' : own ? 'Press "Send to Claude" below, so the next refresh reads this account and files it under its name.' : 'That is all. The next collection reads every account on this list.');
     return out;
   };
+  /* an address inside a sentence becomes a link */
+  const linked = (s) => { const m = /https:\/\/[^\s),]+/.exec(s); return m ? [s.slice(0, m.index), h('a', { href: m[0].replace(/\.$/, ''), target: '_blank', rel: 'noopener', text: m[0].replace(/^https:\/\//, '').replace(/\.$/, '') }), s.slice(m.index + m[0].replace(/\.$/, '').length)] : s; };
+  D.linked = linked;
   D.accountNote = (a) => 'DueDesk account "' + a.label + '" (' + kindOf(a.kind)[1] + ')' + (a.address ? ', address ' + a.address : '') + (a.prov ? ', ' + provName(a.prov) : '') + '. Read it ' + (a.via === 'cloud' ? 'through the Claude connector' : a.via === 'computer' ? 'through the mail tool on my computer' : 'when I ask for an update file') + '. File what you find under box id "' + a.id + '"' + (a.area ? ' and space "' + a.area + '"' : '') + '. Never store its password, PINs or sign-in codes.' + (a.on === false ? ' This account is turned off: do not read it until I turn it on.' : '');
 
   const copyBox = (text) => { const ta = h('textarea', { class: 'in', id: 'acc-note', rows: '4', readonly: '', 'aria-label': 'Setup note for Claude' }, text);
@@ -71,8 +75,8 @@
   D.accountHow = function (a) {
     D.dialog((box, close) => { const n = copyBox(D.accountNote(a));
       box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Connect ' + a.label }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
-        h('div', { class: 'dlg-b' }, h('p', { class: 'set-p3', text: viaName(a.via) + (a.prov ? ', ' + provName(a.prov) : '') + '. DueDesk never asks for this password.' }), h('ol', { class: 'acc-steps' }, D.accountSteps(a).map((s) => h('li', { text: s }))), a.via !== 'file' ? [h('b', { class: 'acc-nl', text: 'Setup note for Claude' }), n.ta] : null),
-        h('div', { class: 'dlg-f' }, D.btn('Close', close), a.via === 'file' ? null : D.btn('Copy setup note', n.copy, { icon: 'copy', id: 'acc-copy' }), a.via !== 'file' && S.mode === 'claude' && !D.preview() ? D.btn('Send to Claude', () => { close(); D.act.tell(D.accountNote(a)); }, { cls: 'pr', icon: 'chat', id: 'acc-send' }) : null));
+        h('div', { class: 'dlg-b' }, h('p', { class: 'set-p3', text: (unknown(a) ? 'Provider not chosen yet' : viaName(a.via) + (a.prov ? ', ' + provName(a.prov) : '')) + '. DueDesk never asks for this password.' }), h('ol', { class: 'acc-steps' }, D.accountSteps(a).map((s) => h('li', null, linked(s)))), a.via !== 'file' ? [h('b', { class: 'acc-nl', text: 'Setup note for Claude' }), n.ta] : null),
+        h('div', { class: 'dlg-f' }, D.btn('Close', close), a.via === 'file' ? null : D.btn('Copy setup note', n.copy, { icon: 'copy', id: 'acc-copy' }), a.via !== 'file' && D.ownProcedure() && !D.preview() ? D.btn('Send to Claude', () => { close(); D.act.tell(D.accountNote(a)); }, { cls: 'pr', icon: 'chat', id: 'acc-send' }) : null));
     }, 'dlg lg');
   };
 
@@ -111,19 +115,61 @@
     }, 'dlg lg');
   };
 
-  const status = (a) => { const s = (S.review && S.review.sources && S.review.sources[a.id]) || null; if (a.on === false) return ['Off', '']; if (s && s.read_to) return ['Read ' + D.shortD(D.dayOf(s.read_to)) + ' ' + D.hmOf(s.read_to), s.state && s.state !== 'ok' ? 'warn' : 'ok']; return [S.mode === 'claude' ? 'Not read yet' : a.via === 'file' ? 'Waits for an update file' : 'Waits for Claude', 'idle']; };
+  const status = (a) => { const s = (S.review && S.review.sources && S.review.sources[a.id]) || null; if (a.on === false) return ['Off', '']; if (s && s.read_to) return ['Read ' + D.shortD(D.dayOf(s.read_to)) + ' ' + D.hmOf(s.read_to), s.state && s.state !== 'ok' ? 'warn' : 'ok']; return [S.mode === 'claude' ? 'Not read yet' : 'Waits for an update file', 'idle']; };
   const card = (a) => { const k = kindOf(a.kind), [st, cls] = status(a), own = !a.proc;
     const toggle = own ? D.toggle(a.on !== false, (on) => saveOwn(ownList().map((x) => (x.id === a.id ? Object.assign({}, x, { on }) : x)), on ? a.label + ' is on' : a.label + ' is off. Claude stops reading it once told.'), (a.on === false ? 'Turn on ' : 'Turn off ') + a.label) : null;
     return h('div', { class: 'acct' + (a.on === false ? ' off' : ''), 'data-acc': a.id }, h('span', { class: 'acc-i' }, ic(k[2])),
-      h('div', { class: 'acc-b' }, h('b', { text: a.label }), h('span', { class: 'd', text: [a.address, a.prov ? provName(a.prov) : '', viaName(a.via), a.area].filter(Boolean).join(' · ') }), a.proc ? h('span', { class: 'd', text: 'Set by your refresh procedure. Ask Claude to change it.' }) : null),
+      h('div', { class: 'acc-b' }, h('b', { text: a.label }), h('span', { class: 'd', text: [a.address, unknown(a) ? 'Provider not chosen yet' : a.prov ? provName(a.prov) : '', unknown(a) ? '' : viaName(a.via), a.area].filter(Boolean).join(' · ') }), a.proc ? h('span', { class: 'd', text: 'Set by your refresh procedure. Ask Claude to change it.' }) : null),
       h('span', { class: 'acc-s ' + cls, text: st }),
       h('div', { class: 'acc-a' }, D.btn('How to connect', () => D.accountHow(a), { cls: 'sm', icon: 'link', aria: 'How to connect ' + a.label }), own ? D.btn('Change', () => D.accountDialog(a), { cls: 'sm gh', icon: 'note', aria: 'Change ' + a.label }) : null,
         own ? h('button', { type: 'button', class: 'btn sm gh ico', title: 'Remove', 'aria-label': 'Remove ' + a.label, on: { click: () => D.ask('Remove ' + a.label + '?', 'It leaves this list. Mail already filed under it stays. Tell Claude to stop reading it, too.', 'Remove', () => saveOwn(ownList().filter((x) => x.id !== a.id), a.label + ' removed')) } }, ic('trash', 'sm')) : null, toggle)); };
 
+  /* ---------- how tasks get in ----------
+     Collecting is Claude's job. It can write into DueDesk only where both live in the same place, so the page inside Claude is the main way;
+     an installed copy trades files with Claude by hand. Typing a task is for the odd extra one. */
+  D.PROJECTS = 'https://claude.ai/code/projects/browse'; D.ROUTINES = 'https://claude.ai/code/routines';
+  D.SETUP_LINE = 'Set up DueDesk for me from this zip.';
+  D.FILE_LINE = 'This is my DueDesk file. Follow the instructions inside it: read my mail and calendar, then give me the update file to import.';
+  const PROC = 'config/procedure_duedesk';
+  /* a tracker with a procedure of its own (not the one in the zip) says so in config/app */
+  D.ownProcedure = () => S.mode === 'claude' && !!(S.app && clean(S.app.procedure)) && clean(S.app.procedure) !== PROC;
+  /* 'hand' on a device, 'on' when a daily task is linked, 'wait' when the setup stopped half-way */
+  D.collecting = () => (S.mode !== 'claude' ? 'hand' : !S.loaded['config/app'] ? 'on' : S.app && clean(S.app.trigger_id) ? 'on' : D.ownProcedure() ? 'on' : 'wait');
+  const chatLink = () => { const u = [S.ws.chatUrl, S.app && S.app.chat_url].find((x) => /^https:\/\//.test(x || '')); return u ? h('a', { class: 'btn pr', href: u, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), h('span', { text: 'Open the chat' })) : null; };
+  const say = (text, id) => { const inp = h('input', { type: 'text', class: 'in', id, readonly: '', value: text, 'aria-label': 'What to send to Claude', on: { focus: (e) => e.target.select() } });
+    const copy = () => { const done = () => D.toast('Copied. Paste it to Claude.'), hand = () => { inp.focus(); inp.select(); try { if (document.execCommand('copy')) { done(); return; } } catch (e) { /* by hand */ } D.toast('Select the text and copy it.'); }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, hand); else hand(); };
+    return h('div', { class: 'say' }, inp, D.btn('Copy', copy, { icon: 'copy', aria: 'Copy: ' + text })); };
+  const way = (tag, title, text, ...rest) => h('section', { class: 'way' + (tag ? ' best' : '') }, tag ? h('span', { class: 'way-t', text: tag }) : null, h('h4', { text: title }), text ? h('p', { text }) : null, rest);
+  const steps = (...L) => h('ol', { class: 'acc-steps' }, L.map((x) => h('li', null, x)));
+  D.waysIn = function () {
+    const some = S.tasks.length > 0 && !S.ws.demo;
+    return [h('p', { class: 'set-lead', text: 'Claude does the collecting: it reads your mail, Slack, calendar and attachments, and turns what they ask of you into tasks, events and alerts. There are two ways, and they differ in one thing: whether Claude can reach your DueDesk.' }),
+      way('Best for most people', 'By itself: DueDesk inside Claude', 'Tasks arrive every weekday morning, also when your computer is off. You see the same DueDesk on your computer and your phone. The copy on this device cannot do this, because Claude cannot reach it. You need a paid Claude plan. Set-up is three steps:',
+        steps(linked('Open ' + D.PROJECTS + ' and press New project. Name it DueDesk, add the DueDesk zip under Context, and press Create project.'), ['Send this sentence:', say(D.SETUP_LINE, 'say-setup')], 'Open the link Claude gives you and answer the questions. Then go back to the chat and type: continue. Claude connects your mail, does the first collection and turns on the daily one.'),
+        some ? h('div', { class: 'way-n' }, h('p', { text: 'Your tasks can move with you. Save a backup and add it under Context, next to the zip.' }), D.btn('Save a backup', () => D.backup(), { icon: 'save', cls: 'sm' })) : null),
+      way('', 'By hand: swap files with Claude', 'For a copy that has to stay on this device. Do this each time you want new tasks:',
+        steps(['Save a file for Claude. It holds your open work, your rules and the instructions Claude needs.', h('div', null, D.btn('Save a file for Claude', () => D.saveForClaude(), { icon: 'save', cls: 'sm', id: 'for-claude' }))], ['In a new Claude chat with your mail connected, attach the file and send:', say(D.FILE_LINE, 'say-file')], ['Import the update file Claude sends back. Nothing is doubled, and what you changed or deleted stays that way.', h('div', null, D.btn('Import the update file', () => D.pickImport(), { icon: 'upload', cls: 'sm', id: 'imp-update' }))])),
+      way('', 'Adding a task yourself', 'Press N, or type in the line above the task list. It is there for the odd task that is in nobody\'s mail. Work that repeats belongs in Routines, which open their tasks by themselves.')];
+  };
+  /* after the first questions inside Claude: the one thing that is left */
+  D.nextStep = function () {
+    D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'One step left' }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
+      h('div', { class: 'dlg-b' }, h('p', { text: 'DueDesk is ready. Go back to the chat with Claude and send:' }), say('continue', 'say-next'), h('p', { class: 'set-p3', text: 'Claude checks that your mail and calendar are connected, collects your tasks for the first time, and turns on the daily collection. New tasks then appear here by themselves.' })),
+      h('div', { class: 'dlg-f' }, D.btn('Show me around first', () => { close(); D.tour(); }, { cls: 'gh', icon: 'target' }), chatLink() || D.btn('Close', close, { cls: 'pr' }))); });
+  };
+  D.collectNudge = function () {
+    const strip = (icon, b, text, label, fn, hide) => h('div', { class: 'strip', id: 'collect-strip' }, ic(icon, 'sm'), h('span', null, h('b', { text: b + ' ' }), text), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'lk', text: label, on: { click: fn } }), hide ? h('button', { type: 'button', class: 'act', title: 'Not now', 'aria-label': 'Hide this', on: { click: hide } }, ic('x', 'sm')) : null);
+    if (D.preview()) return null; const c = D.collecting();
+    if (c === 'wait') return S.canWrite === false ? null : strip('bolt', 'One step left.', 'Go back to the chat with Claude and type "continue". It connects your mail and turns on the daily collection.', 'Show me', () => D.nextStep());
+    if (c === 'hand') return S.mailDocs.length || S.ws.demo || P.collectHide ? null : strip('mail', 'Let Claude collect your tasks.', 'It reads your mail, Slack and calendar, so you do not have to type them in.', 'Show me how', () => D.openSetting('sources'), () => { D.savePrefs({ collectHide: true }); D.render(); });
+    const at = S.review && S.review.at, age = at ? D.diff(D.dayOf(at), D.TODAY) : 0;
+    return !D.ownProcedure() && age > 3 ? strip('alert', 'Nothing was collected for ' + age + ' days.', 'The daily task may be paused.', 'Check it', () => D.syncDialog()) : null;
+  };
+
   /* the Settings section */
   D.accountsSection = function () {
     const list = D.accounts();
-    return [h('p', { class: 'set-lead', text: 'The mailboxes, Slack and calendars DueDesk follows. DueDesk never signs in to them and never keeps a password: Claude reads each one through a connector or a mail tool that you set up, and DueDesk shows what it files.' }),
+    return [h('p', { class: 'set-lead', text: S.mode === 'claude' ? 'Claude reads each of these when it collects, and files what it finds under that name. DueDesk never signs in to them and never keeps a password.' : 'The list Claude works from: it goes into the file you save for Claude, and into DueDesk inside Claude if you move there. DueDesk never signs in to these accounts and never keeps a password.' }),
       list.length ? h('div', { class: 'accs' }, list.map(card)) : D.empty('No accounts yet', 'Add your work mail, personal mail, school mail, Slack or a calendar. Each gets its own name, space and slicer.'),
       h('div', { class: 'set-a' }, D.btn('Add an account', () => D.accountDialog(), { cls: 'pr', icon: 'plus', id: 'acc-add' }))];
   };

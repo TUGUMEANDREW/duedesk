@@ -114,19 +114,21 @@
   };
 
   /* ---------- tasks from routines ----------
-     In a browser of its own the app opens every routine's tasks. In Claude the refresh opens the old kinds, so the page opens only custom ones. */
+     The page opens them. In Claude the daily collection opens the same ones from "next" when the page is not open. Where a tracker has
+     its own procedure, that opens the old kinds (weekly, monthly), so the page leaves those alone. */
   D.runRoutines = async function () {
-    if (!S.ws.setupDone && S.mode === 'local') return 0; if (S.mode === 'claude' && (S.canWrite === false || !S.ready || !S.loaded || !S.loaded.tasks || !S.loaded.series)) return 0;
-    const T = D.TODAY, writes = []; let made = 0;
+    if (!S.ws.setupDone && S.mode === 'local') return 0; if (S.mode === 'claude' && (S.canWrite === false || !S.ready || !S.loaded || !S.loaded.tasks || !S.loaded.series || !S.loaded['config/app'])) return 0;
+    const T = D.TODAY, writes = [], inClaude = S.mode === 'claude', own = inClaude && D.ownProcedure(); let made = 0;
     for (const r of S.series) {
-      const custom = r.cadence === 'custom'; if (!r.active || (S.mode === 'claude' && !custom)) continue; const sk = r.key || r.id; let list;
-      if (custom) { const since = D.isYMD(r.since) ? r.since : T, L = Math.max(0, Math.min(90, num(r.lead, 0))), daily = D.cleanRule(r.rule).unit === 'day'; list = D.occurrences(r, D.addDays(T, -75), D.addDays(T, L * (r.leadWorking ? 2 : 1) + 8)).filter((o) => o.opens <= T && o.due >= since).slice(daily ? -1 : -2);
-        const nx = arr(r.next); if (!nx.length || nx[0].due < T) writes.push(['series/' + r.id, { next: D.nextDue(r, 6).map((o) => ({ key: o.key, opens: o.opens, due: o.due, label: o.label })) }, true]); }
+      const custom = r.cadence === 'custom'; if (!r.active || (own && !custom)) continue; const sk = r.key || r.id; let list;
+      /* the coming dates are written down, so the daily collection can open a task on a day nobody opens the page */
+      if (custom || inClaude) { const nx = arr(r.next); if (!nx.length || nx[0].due < T) writes.push(['series/' + r.id, { next: D.nextDue(r, 12).map((o) => ({ key: o.key, opens: o.opens, due: o.due, label: o.label })) }, true]); }
+      if (custom) { const since = D.isYMD(r.since) ? r.since : T, L = Math.max(0, Math.min(90, num(r.lead, 0))), daily = D.cleanRule(r.rule).unit === 'day'; list = D.occurrences(r, D.addDays(T, -75), D.addDays(T, L * (r.leadWorking ? 2 : 1) + 8)).filter((o) => o.opens <= T && o.due >= since).slice(daily ? -1 : -2); }
       else list = D.periodsFor(r, T).filter((p) => p.opens <= T && (!r.since || p.due >= r.since));
-      for (const p of list) { const id = 'R-' + sk + '-' + p.key; if (S.taskById[id] || S.tasks.some((t) => t.key === sk + '-' + p.key)) continue;
-        writes.push(['tasks/' + id, { title: r.title, source: 'routine', area: r.area || '', kind: 'action', status: 'open', priority: r.priority || 'Normal', opens: p.opens, due: p.due, deadline: '', period: p.label, series: sk, key: sk + '-' + p.key, who: r.who || '', next: '', log: [], mail: [], opened: p.opens, closed: '', closed_by: '', snooze: '', hint: '', cat: r.cat || '', quad: '', bin: '', event: '', me_at: '', claude_at: '' }]); made++; }
+      for (const p of list) { const id = 'R-' + sk + '-' + p.key; if (S.taskById[id] || D.merge.isGone(S.deleted, 'tasks/' + id) || S.tasks.some((t) => D.merge.isPeriod(t, r, p))) continue; /* the same period may be here already, opened by Claude under another number */
+        writes.push(['tasks/' + id, D.merge.routineTask(r, p)]); made++; }
     }
-    try { for (const [path, doc, patch] of writes) { if (patch) await D.db.update(path, doc); else await D.db.set(path, doc); } } catch (e) { return 0; }
+    try { for (const [path, doc, patch] of writes) { if (patch) await D.db.update(path, doc); else if (!(await D.db.create(path, doc))) made--; } } catch (e) { return 0; }
     if (made) D.toast(plural(made, 'routine task') + ' opened.');
     return made;
   };

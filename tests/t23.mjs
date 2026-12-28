@@ -73,7 +73,7 @@ for (const vp of [{width:1400,height:900},{width:390,height:844}]) {
   await p.locator('.ob .ckl input').uncheck();
   await p.getByRole('button', { name: /Open DueDesk/ }).click(); await p.waitForTimeout(900);
   const acc = await p.evaluate(()=>D.store.ws.accounts);
-  ok('first run saved the accounts', acc.length===3 && acc.some(a=>a.id==='personal'&&a.prov==='google'&&a.via==='cloud'&&a.area==='Personal') && acc.some(a=>a.id==='slack'&&a.prov==='slack') && acc.some(a=>a.id==='work'&&a.via==='computer'), acc);
+  ok('first run saved the accounts', acc.length===3 && acc.some(a=>a.id==='personal'&&a.prov==='google'&&a.via==='cloud'&&a.area==='Personal') && acc.some(a=>a.id==='slack'&&a.prov==='slack') && acc.some(a=>a.id==='work'&&a.via==='cloud'&&!a.prov), acc);
   await p.evaluate(()=>D.openSetting('sources')); await p.waitForTimeout(300);
   ok('Accounts section lists them', (await p.locator('.acct').count())===3);
   await p.locator('#acc-add').click(); await p.locator('#acc-k-personal').click(); await p.locator('#acc-addr').fill('second@gmail.com'); await p.locator('#acc-addr').blur(); await p.waitForTimeout(200);
