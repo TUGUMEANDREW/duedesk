@@ -56,7 +56,7 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
    >
    > Open it, answer the questions and press **Start collecting**. It takes about two minutes. One of the questions is when you want your tasks to be ready.
    >
-   > If Claude asks whether DueDesk may use "Claude Code Remote", choose **Allow**: that is how it starts your collections. If something does not work there, come back here and type **continue**.
+   > If Claude asks whether DueDesk may use "Claude Code Remote", approve it: that is how it starts your collections. If something does not work there, come back here and type **continue**.
 
    Without a task from step 6, say instead: "Open it and answer the questions. Then come back here and type **continue**."
 
@@ -114,6 +114,6 @@ For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stay
 | The page says "This view is not signed in to the tracker database" | They opened it signed out. Ask them to open the link while signed in to Claude |
 | `mail_check` says the certificate is not in order, or no server was found | Pass on its `what_to_do`. The IT person of their company knows the answer |
 | Their computer is off a lot, and they still want work mail each morning | If their workplace allows it, they can let that mailbox forward a copy to one that Claude connects to by itself (Gmail, Outlook). Then set that account to off, since its mail arrives in the other one |
-| The page says that Claude did not let it start or change its schedule | The connection "Claude Code Remote" was not allowed, or their plan has none. They can press **Try again** and choose **Allow**. If that does not help, do Part 2 here |
+| The page says that Claude did not let it start or change its schedule | The connection "Claude Code Remote" was not allowed, or their plan has none. They can press **Try again** and approve it. If that does not help, do Part 2 here |
 | They want it on their own device instead | Tell them: that copy cannot be filled by itself. It swaps files with Claude, as DueDesk shows in Settings, Accounts |
 | They ask for a colleague's DueDesk | Each person sets up their own from the same zip, in their own Claude account. Never share one tracker, since it holds one person's mail |

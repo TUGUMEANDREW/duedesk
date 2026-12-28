@@ -78,7 +78,7 @@
     const r = await D.fireTask(app('trigger_id'), 'On-demand refresh requested from the tracker at ' + D.hmOf(at) + ' (' + D.tz + '). ' + text + (note ? ' Note from ' + (S.ws.owner || 'the owner') + ': ' + note : ''));
     if (r !== 'ok') { try { if (prev) await D.db.set('meta/refresh', prev); else await D.db.del('meta/refresh'); } catch (e) { /* leave it */ } } return r;
   };
-  D.NO_START = { refused: 'Claude did not let this page start it. Allow the connection "Claude Code Remote" when Claude asks, then try again.', silent: 'Claude did not answer after 3 tries, so nothing was started.', gone: 'The scheduled task is no longer there. Go to the chat with Claude and send: continue. Claude makes it again.' };
+  D.NO_START = { refused: 'Claude did not let this page start it. Approve "Claude Code Remote" when Claude asks, then try again.', silent: 'Claude did not answer after 3 tries, so nothing was started.', gone: 'The scheduled task is no longer there. Go to the chat with Claude and send: continue. Claude makes it again.' };
   D.collectNow = async function (note, first) {
     if (busy) return false; if (S.canWrite === false) { D.toast('This tracker is read-only for you, so it cannot start a collection.', null, true); return false; }
     const c = D.collecting(); if (c === 'wait') { D.nextStep(); return false; } if (c === 'start' && !first) { D.startDialog(); return false; }
@@ -124,7 +124,7 @@
     const rows = on.map(row), go = rows.some((r) => r.getAttribute('data-st') === 'go');
     return [rows.length ? h('div', { class: 'cns' }, rows) : null, go ? h('p', { class: 'fh', text: 'Each button opens Claude\'s own page. Press Connect next to that name and sign in with your normal password. If it already says Connected, you are done there.' }) : null];
   };
-  D.START_NOTE = 'Claude may ask once whether DueDesk may use "Claude Code Remote". That is what starts your collections. Choose Allow.';
+  D.START_NOTE = 'Claude may ask once whether DueDesk may use "Claude Code Remote". That is what starts your collections. Approve it.';
   /* after the first questions, or from the reminder on Today */
   D.begin = async function () {
     const timed = await D.applyTimes(), went = timed && await D.collectNow('', true); if (!went) { D.nextStep(true); return; }
