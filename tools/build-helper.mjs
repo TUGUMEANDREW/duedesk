@@ -12,6 +12,6 @@ const V = /D\.VERSION = '([\d.]+)'/.exec(rd('app/js/00-util.js'))[1], short = V.
 const helper = '#!/usr/bin/env node\n/* DueDesk helper ' + V + '. Built from app/js/05-merge.js and claude-setup/helper-cli.js. */\nconst M = (function () { const module = { exports: {} };\n' + rd('app/js/05-merge.js') + '\nreturn module.exports; })();\n' + rd('claude-setup/helper-cli.js');
 fs.mkdirSync(path.join(out, 'database'), { recursive: true }); fs.writeFileSync(path.join(out, 'duedesk-helper.js'), helper); execFileSync(process.execPath, ['--check', path.join(out, 'duedesk-helper.js')]);
 const doc = (n, d) => { const t = JSON.stringify(d); if (Buffer.byteLength(t) > 250000) throw new Error(n + ' is too large for one document'); fs.writeFileSync(path.join(out, 'database', n + '.json'), t); };
-doc('app', { version: short, procedure: 'config/procedure_duedesk', names: 'free', trigger_id: '', schedule: '', mailboxes: [], calendars: [] });
+doc('app', { version: short, procedure: 'config/procedure_duedesk', names: 'free', trigger_id: '', cron: '', schedule: '', mailboxes: [], calendars: [] });
 doc('procedure_duedesk', { version: V, text: rd('claude-setup/refresh-procedure.md') }); doc('helper_duedesk', { version: V, code: helper });
 console.log('built the helper ' + V + ' (' + Math.round(helper.length / 1024) + ' KB), 3 first documents, 14-procedure.js');

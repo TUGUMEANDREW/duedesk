@@ -136,22 +136,21 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
 // ---------- inside Claude, with a pretend database ----------
 {
   const page0 = fs.readFileSync(ROOT + 'dist/claude/duedesk-page.html', 'utf8'), docs = {};
-  for (const f of ['app', 'procedure_duedesk', 'helper_duedesk']) docs['config/' + f] = JSON.parse(fs.readFileSync(ROOT + 'dist/claude/database/' + f + '.json', 'utf8'));
+  for (const f of ['app', 'procedure_duedesk', 'helper_duedesk']) docs['config/' + f] = JSON.parse(fs.readFileSync(ROOT + 'dist/claude/database/' + f + '.json', 'utf8')); Object.assign(docs['config/app'], { trigger_id: 'trig_guide', connectors: ['Gmail'], link: 'https://claude.ai/artifact/your-duedesk' });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, timezoneId: 'Europe/London', locale: 'en-GB' }), page = await ctx.newPage();
   page.on('pageerror', (e) => errs.push('claude page: ' + e.message));
   await page.route('**/duedesk.html', (r) => r.fulfill({ contentType: 'text/html', body: page0 })); await page.addInitScript(mock, docs); await page.goto('http://127.0.0.1:8765/duedesk.html'); await page.waitForTimeout(900);
   const snap = async (name, wait) => { await page.mouse.move(3, 420); await page.waitForTimeout(wait || 400); await page.screenshot({ path: OUT + name + '.png' }); };
   await page.locator('.ob input').first().fill('DueDesk'); await page.locator('.ob input').nth(1).fill('Alex');
-  for (let i = 1; i <= 5; i++) { if (i === 3) { await page.locator('#ob-acc-work').fill('alex@company.example'); await page.locator('#ob-prov-work').selectOption('imap'); await page.locator('#ob-acc-personal').fill('alex.home@gmail.com'); } await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(150); }
-  await page.getByRole('button', { name: 'Open DueDesk' }).click(); await page.waitForTimeout(1100); await snap('claude-next'); await page.keyboard.press('Escape');
-  await page.evaluate(async () => { await D.importAll({ data: D.sample() }, 'merge'); Object.assign(__db.docs['config/app'], { trigger_id: 'trig', schedule: 'Weekdays at 07:12' }); __db.tell('config/app'); D.savePrefs({ guideHide: true }); D.go('today'); }); await page.waitForTimeout(4200);
+  for (let i = 1; i <= 5; i++) { if (i === 3) { await page.locator('#ob-acc-work').fill('alex@company.example'); await page.locator('#ob-prov-work').selectOption('imap'); await page.locator('#ob-acc-personal').fill('alex.home@gmail.com'); } if (i === 4) await snap('ob-when'); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(150); }
+  await snap('ob-start'); await page.locator('#ob-finish').click(); await page.waitForTimeout(1100); await page.keyboard.press('Escape');
+  await page.evaluate(async () => { await D.importAll({ data: D.sample() }, 'merge'); Object.assign(__db.docs['config/app'], { schedule: 'Weekdays at 08:00' }); __db.tell('config/app'); D.savePrefs({ guideHide: true }); D.go('today'); }); await page.waitForTimeout(4200);
   await page.evaluate(() => { const t = document.querySelector('#toasts'); if (t) t.textContent = ''; }); await snap('claude-today');
   // the accounts, first with work mail still to connect, then with both collections on
-  await page.evaluate(() => { __db.docs['config/app'].link = 'https://claude.ai/artifact/your-duedesk'; __db.tell('config/app'); D.openSetting('sources'); }); await page.waitForTimeout(500);
+  await page.evaluate(() => { D.openSetting('sources'); }); await page.waitForTimeout(500);
   await page.evaluate(() => D.accountHow(D.accounts().find((a) => a.id === 'work'))); await snap('mail-connect'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.evaluate(async () => { const now = D.nowISO(), c = Object.assign({}, D.store.review); c.at = now; c.by = 'Claude'; c.sources = { work: { state: 'ok', read_to: now }, personal: { state: 'ok', read_to: now } }; __db.docs['meta/review'] = c; __db.tell('meta/review'); Object.assign(__db.docs['config/app'], { work_trigger_id: 'trig2', work_schedule: 'Weekdays at 07:50' }); __db.tell('config/app'); }); await page.waitForTimeout(600);
+  await page.evaluate(async () => { const now = D.nowISO(), c = Object.assign({}, D.store.review); c.at = now; c.by = 'Claude'; c.sources = { work: { state: 'ok', read_to: now }, personal: { state: 'ok', read_to: now } }; __db.docs['meta/review'] = c; __db.tell('meta/review'); Object.assign(__db.docs['config/app'], { work_trigger_id: 'trig_guide2', work_cron: 'x', work_schedule: 'Weekdays at 08:00' }); __db.tell('config/app'); }); await page.waitForTimeout(600);
   await page.evaluate(() => { D.openSetting('sources'); document.querySelector('#pane').scrollTop = 0; }); await snap('claude-collect', 700);
-  await page.evaluate(() => D.workNow()); await snap('mail-now'); await page.keyboard.press('Escape');
   await ctx.close();
 }
 // ---------- other looks ----------

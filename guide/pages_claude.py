@@ -3,7 +3,7 @@ import math
 
 pg = lambda k: 'page %d' % PG[k]
 Pg = lambda k: 'Page %d' % PG[k]
-SAY = 'Set up DueDesk for me from this zip.'
+WHEN_CROP = (0.204, 0.089, 0.796, 0.745)
 CONNECT_CROP = (0.20, 0.085, 0.80, 0.755)
 
 
@@ -17,7 +17,7 @@ def field_(c, x, ytop, w, label, value, hot=False, h=17, mono=False):
 def chat(c, x, ytop, w, text, h=30):
     """A chat box with a send button."""
     box(c, x, ytop, w, h, SURF, HexColor('#C9D0DE'), 9, 0.8)
-    txt(c, text, x + 11, ytop - h / 2 - 3, 'Sans', 8.6, INK)
+    st = style('Sans', 8.6, 11.6, INK); th = ph(text, w - 44, st); P(c, text, x + 11, ytop - (h - th) / 2 + 1, w - 44, st)
     c.setFillColor(PLUM); c.circle(x + w - 15, ytop - h / 2, 8, stroke=0, fill=1)
     arrow(c, x + w - 15, ytop - h / 2 - 4, x + w - 15, ytop - h / 2 + 4.6, white, 1.2, 5.6)
 
@@ -32,7 +32,7 @@ def big(c, n, title, y):
 def setup(c):
     page(c, PG['claude'], 'Let Claude collect your tasks', PLUM)
     y = h1(c, 'Set it up in Claude, in three steps', H - 62,
-           'Your DueDesk becomes a private page in your own Claude account. Claude reads your mail, chat and calendar every working day and fills it. You open two links and send two messages. Claude does the rest.')
+           'Your DueDesk becomes a private page in your own Claude account. Claude reads your mail, chat and calendar on the days and at the time you choose, and fills it. You send one sentence and answer a few questions. Claude does the rest.')
     y -= 16
     lw = 268; ix = M + lw + 24; iw = CW - lw - 24; tx = M + 36; tw = lw - 36
     # 1
@@ -53,23 +53,22 @@ def setup(c):
     # 2
     top = y; y = big(c, 2, 'Send one sentence', y)
     y = P(c, 'In the project\'s chat, type this and send it:<br/><font name="SansB" color="#7A2E8E">%s</font>' % SAY, tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude builds your page and answers with a link. That takes a few minutes. If it asks whether it may go on, or to use a tool, say yes.', tx, y - 6, tw, 'cell')
-    fh = 84; ill_frame(c, ix, top, iw, fh, PLUM); chat(c, ix + 14, top - 12, iw - 28, SAY)
-    box(c, ix + 14, top - 49, iw - 60, 25, SURF, RULE, 7); txt(c, 'Your DueDesk is ready:', ix + 25, top - 64.6, 'Sans', 8, INK2); txt(c, 'open it', ix + 25 + stringWidth('Your DueDesk is ready: ', 'Sans', 8), top - 64.6, 'SansB', 8, ACC)
+    y = P(c, 'Claude builds your page and answers with a link. That takes a few minutes. If it asks whether it may go on, use a tool or make a scheduled task, say yes.', tx, y - 6, tw, 'cell')
+    fh = 94; ill_frame(c, ix, top, iw, fh, PLUM); chat(c, ix + 14, top - 12, iw - 28, SAY, 40)
+    box(c, ix + 14, top - 59, iw - 60, 25, SURF, RULE, 7); txt(c, 'Your DueDesk is ready:', ix + 25, top - 74.6, 'Sans', 8, INK2); txt(c, 'open it', ix + 25 + stringWidth('Your DueDesk is ready: ', 'Sans', 8), top - 74.6, 'SansB', 8, ACC)
     y = min(y, top - fh) - 17
     # 3
-    top = y; y = big(c, 3, 'Answer the questions, then type "continue"', y)
-    y = P(c, '<b>a.</b> Open the link. DueDesk asks six short questions: its name, your areas of life, your accounts, what you track, the look, and how to start (%s).<br/>'
-             '<b>b.</b> Go back to the chat and send <b>continue</b>.' % pg('first'), tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude now checks your mail and calendar, collects your tasks for the first time and turns on the daily collection. If a mailbox is not connected yet, it says which one and what to press. %s shows the way for each kind of mailbox.' % Pg('mail'), tx, y - 6, tw, 'cell')
-    sh = shot(c, 'claude-next', ix, top - 30, iw, crop=(0.281, 0.09, 0.719, 0.455))
-    y = min(y, top - 30 - sh) - 20
+    top = y; y = big(c, 3, 'Answer the questions, then press Start collecting', y)
+    y = P(c, '<b>a.</b> Open the link. DueDesk asks for its name, your areas of life, your accounts, <b>when your tasks should be ready</b>, and what you track.<br/>'
+             '<b>b.</b> The last step shows your accounts. Press <b>Connect</b> next to one that is not connected yet (%s).<br/>'
+             '<b>c.</b> Press <b>Start collecting</b>. If Claude asks whether DueDesk may use "Claude Code Remote", choose <b>Allow</b>.' % pg('mail'), tx, y - 2, tw, style(size=9.8, lead=15))
+    y = P(c, 'Claude now reads your mail for the first time, and from then on at your time. You do not have to go back to the chat. Does the page say that Claude did not let it start? Then go back there and send <b>continue</b>.', tx, y - 6, tw, 'cell')
+    sh = shot(c, 'ob-when', ix, top - 30, iw, crop=WHEN_CROP)
+    y = min(y, top - 30 - sh) - 18
     half = (CW - 16) / 2
-    a = note(c, 'You are done when', 'Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. From then on tasks arrive every working day. '
+    a = note(c, 'You are done when', 'Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. Another time suits you better? Settings, Accounts, <b>When Claude collects</b>, <b>Change</b>. '
              'To have it as an app, open it and go to Settings, Install.', M, y, half, FOREST)
     b = note(c, 'What you need', 'A paid Claude plan, and the address of each mailbox you want read: work, school, personal, or all of them. Every kind of mailbox can be connected (%s). Slack and your calendar are welcome too.' % pg('mail'), M + half + 16, y, half, AMBER)
-    y = min(a, b) - 14
-    note(c, 'Already keep tasks in DueDesk on a computer or phone?', 'In that copy, open Settings, Data and backup, and press <b>Save a backup</b>. In step 1, add that file under Context next to the zip. Your tasks, notes and settings move in with you.', M, y, CW, PLUM)
     c.showPage()
 
 
@@ -100,7 +99,7 @@ def mail(c):
     y = step(c, 1, 'Open the list of connectors', 'Go to <font name="MonoM" size="8.6" color="#7A2E8E">claude.ai/customize/connectors</font>.', M, y, lw, PLUM, 9)
     y = step(c, 2, 'Press Connect', 'It is next to <b>Gmail</b>, <b>Microsoft 365</b>, <b>Zoho Mail</b>, <b>Fastmail</b> or <b>Titan Email</b>.', M, y, lw, PLUM, 9)
     y = step(c, 3, 'Sign in as that mailbox', 'Type your normal password on the page of Google, Microsoft or the other company. Claude and DueDesk never see it.', M, y, lw, PLUM, 9)
-    y = step(c, 4, 'Go back to the chat', 'Send <b>continue</b>. Claude reads the mailbox from then on, every working day.', M, y, lw, PLUM, 9)
+    y = step(c, 4, 'Go back to DueDesk', 'Press <b>Start collecting</b>. Later on: <b>Collect now</b>, under Settings, Accounts. Claude reads the mailbox from then on.', M, y, lw, PLUM, 9)
     # the drawn list of connectors
     fh = 172; ill_frame(c, ix, top, iw, fh, PLUM); box(c, ix + 12, top - 11, iw - 24, fh - 22, SURF, RULE, 6)
     txt(c, 'Connectors', ix + 24, top - 28, 'SansB', 9.4, INK)
@@ -169,11 +168,11 @@ def company(c):
     y = min(y, top - fh) - 15
     # 3
     top = y; y = big_(3, 'Send one sentence', y)
-    y = P(c, 'In your DueDesk, open Settings, Accounts, and press <b>How to connect</b> beside your work mail. Press <b>Copy</b>. In the Claude app on this computer open a <b>new chat</b>, paste it and send.', tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude checks the mailbox, collects your tasks and turns on the daily collection. If it asks to use a tool, allow it.', tx, y - 6, tw, 'cell')
+    y = P(c, 'In your DueDesk, open Settings, Accounts, and press <b>How to connect</b> beside your work mail. Press <b>Open it in the Claude app</b>: a new chat opens with the sentence in it. Send it. (Nothing opens? Press <b>Copy</b>, open a <b>new chat</b> in the Claude app and paste.)', tx, y - 2, tw, style(size=9.8, lead=15))
+    y = P(c, 'Claude checks the mailbox, collects your tasks and keeps to the time you chose. If it asks to use a tool, or to make a scheduled task for this computer, allow it.', tx, y - 6, tw, 'cell')
     sh = shot(c, 'mail-connect', ix, top, iw, crop=CONNECT_CROP)
     y = min(y, top - sh) - 16
-    note(c, 'That is all', 'From now on Claude reads this mailbox every working morning. %s shows how to read it at once, and what to do if one of these steps does not work.' % Pg('pchelp'), M, y, CW, TEAL)
+    note(c, 'That is all', 'From now on Claude reads this mailbox on your days and at your time. %s shows how to read it at once, and what to do if one of these steps does not work.' % Pg('pchelp'), M, y, CW, TEAL)
     c.showPage()
 
 
@@ -183,8 +182,8 @@ def company_help(c):
     y = h1(c, 'Your work mail from day to day', H - 62, 'Nothing to do once it is connected. This page is for the moment you want your mail read now, or when something is in the way.')
     y -= 18
     cw3 = (CW - 32) / 3
-    facts = [('When it reads', 'Every working morning at 07:50, when this computer is on and the Claude app is open. Was the computer off? Then it reads when you open the app.'),
-             ('Read it now', 'In the Claude app press <b>Scheduled</b>, then <b>DueDesk work mail</b>, then <b>Run now</b>. In DueDesk, Settings, Accounts, <b>Collect work mail now</b> shows this too.'),
+    facts = [('When it reads', 'On the days and at the time you chose, when this computer is on and the Claude app is open. Was the computer off? Then it reads when you open the app.'),
+             ('Read it now', 'In DueDesk: Settings, Accounts, <b>Collect now</b>. Work mail starts within about two minutes. Or in the Claude app: <b>Scheduled</b>, <b>DueDesk work mail</b>, <b>Run now</b>.'),
              ('What it cannot do', 'DueDesk Mail has no way to send, delete, move or mark mail. It reads, and it can leave a draft for you to check.')]
     hh = max(ph(b_, cw3, 'cell') for _, b_ in facts) + 26
     for i, (t, b_) in enumerate(facts):
@@ -252,9 +251,10 @@ def collect(c):
         yy = P(c, r, M + 19, yy - 2, lw - 19, 'cap') - 4.5
     left = yy
     caps(c, 'Correct it, or ask for more', x2, y0, color=PLUM); rule(c, x2, y0 - 7, w2, PLUM, 1.1)
-    yy = P(c, '<b>In DueDesk.</b> Change the task itself. To change how Claude works, add a rule under Routines, for example "Newsletters are never tasks".', x2, y0 - 14, w2, 'cell')
-    yy = P(c, '<b>In the chat.</b> Tell Claude in your own words: "The rent goes under Home", or "Also collect on Saturdays".', x2, yy - 5, w2, 'cell')
-    yy = P(c, '<b>Right now.</b> Settings, Accounts, <b>Collect now</b> does the same job straight away. For a company\'s own mail server press <b>Collect work mail now</b> (%s).' % pg('pcmail'), x2, yy - 5, w2, 'cell')
+    yy = P(c, '<b>In DueDesk.</b> Change the task itself. A rule under Routines changes how Claude works: "Newsletters are never tasks".', x2, y0 - 14, w2, 'cell')
+    yy = P(c, '<b>At another time.</b> Settings, Accounts, <b>When Claude collects</b>, <b>Change</b>.', x2, yy - 5, w2, 'cell')
+    yy = P(c, '<b>In the chat.</b> Tell Claude in your own words: "The rent goes under Home".', x2, yy - 5, w2, 'cell')
+    yy = P(c, '<b>Right now.</b> Settings, Accounts, <b>Collect now</b> reads every account straight away.', x2, yy - 5, w2, 'cell')
     yy = P(c, '<b>A task that is in nobody\'s mail?</b> Press N and type it. Work that repeats goes under Routines (%s), which open their tasks by themselves.' % pg('routines'), x2, yy - 5, w2, 'cell')
     y = min(left, yy) - 14
     c.setFillColor(WASH2); c.roundRect(M, 52, CW, y - 52, 7, stroke=0, fill=1)
@@ -262,7 +262,7 @@ def collect(c):
     P(c, 'Claude cannot reach a copy on your computer or phone. It can still do the reading for it, each time you ask:', M + 14, y - 22, CW - 28, 'cap')
     w3 = (CW - 28 - 32) / 3
     for i, (t, b) in enumerate((('Save a file for Claude', 'Settings, Data and backup. It holds your open work, your rules and the instructions Claude needs.'),
-                                ('Give it to Claude', 'In a new chat with your mail connected, attach it and paste the sentence shown under Settings, Accounts.'),
+                                ('Give it to Claude', 'In a new chat, attach it and paste the sentence from Settings, Accounts.'),
                                 ('Import the update file', 'Press <b>Choose a file</b> under Import. You see what would change first, and you can undo it.'))):
         x = M + 14 + i * (w3 + 16)
         marker(c, x + 8, y - 48, i + 1, PLUM, 7.2); txt(c, t, x + 21, y - 51.4, 'SansB', 9.2, INK)

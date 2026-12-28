@@ -4,7 +4,7 @@
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and android/signing/cairn-release.p12.
 # Neither is in the repo: see README.md.
 set -e -o pipefail
-V=3.2
+V=3.3
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 OUT="$ROOT/dist"; P="$OUT/DueDesk-$V"; F="$P/files"
 cd "$ROOT/app" && for f in js/*.js; do node --check "$f"; done

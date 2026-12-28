@@ -43,6 +43,8 @@ function brief(db, k, where) {
   const b = db.base, L = [], since = b.meta.review && b.meta.review.at, ws = (b.config && b.config.workspace) || {}, say = (s) => L.push(s);
   say('Owner: ' + (ws.owner || 'not named') + '. Now: ' + k.now + ' (' + k.tz + '). Last collection: ' + (since || 'none, this is the first run') + '.');
   if (!ws.setupDone) say('NOTE: the owner has not answered the first questions in DueDesk yet.');
+  const col = ws.collect, app = (b.config && b.config.app) || {}; if (col) say('Collect: ' + (str(col.words) || 'at the time in config/workspace.collect') + '.');
+  if (where === 'computer' && app.work_now) say('FIRST: the owner pressed Collect now, so the page moved your scheduled task (' + app.work_trigger_id + ') to this minute. Put its usual time back before anything else: ' + (!app.work_now.back || app.work_now.back === 'off' ? 'switch the task off' : 'set its schedule to "' + app.work_now.back + '"') + ', then write work_now: null into config/app.');
   const A = accounts(b), mine = inRun(b, where), rest = A.filter((a) => a.on !== false && !mine.includes(a)), srcs = (b.meta.review && b.meta.review.sources) || {};
   const line = (a) => '- ' + a.id + ': ' + [a.label, a.address, a.prov || a.provider, 'space ' + (a.area || 'by content')].filter(Boolean).join(', ') + (a.kind === 'calendar' ? '' : ' | read from ' + (readTo(b, a.id) || '14 days ago (never read)')) + (a.via === 'computer' ? ' | with DueDesk Mail (mail_check, mail_list, mail_thread, mail_attachment)' : '');
   say('\nACCOUNTS TO READ NOW' + (where ? ' (this is the ' + where + ' run)' : '')); if (!A.length) say('none listed. Read the mail and calendar connectors you have, file mail under box "work" or "personal", and say so in your report.'); else if (!mine.length) say('none for this run.'); mine.forEach((a) => say(line(a)));
@@ -127,22 +129,23 @@ function plan(db, up, out, k, where) {
 }
 
 /* ---------- a new tracker: the three documents it starts with, and the owner's backup if there is one ---------- */
-function seed(dir, out, backup, k, link) {
+function seed(dir, out, backup, k, link, more) {
   const docs = {}; for (const f of fs.readdirSync(path.join(dir, 'database'))) if (/\.json$/.test(f)) docs[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(dir, 'database', f), 'utf8'));
   if (link) { if (!/^https:\/\//.test(link)) die('--link needs the address of their DueDesk, https://…'); docs.app.link = link; }
+  if (more.trigger) { if (!/^trig_\w+$/.test(more.trigger)) die('--trigger needs the id of the scheduled task, trig_…'); docs.app.trigger_id = more.trigger; } if (/^https:\/\//.test(more.chat)) docs.app.chat_url = more.chat; if (more.connectors) docs.app.connectors = more.connectors.split(',').map((x) => x.replace(/_/g, ' ').trim()).filter(Boolean);
   const base = {}; for (const c of M.COLLS) base[c] = {}; let writes = Object.keys(docs).map((id) => ({ path: 'config/' + id, op: 'set', data: docs[id] }));
   if (backup) { const b = JSON.parse(fs.readFileSync(backup, 'utf8')), data = isObj(b.data) ? b.data : b, start = M.apply(clone(base), clone(writes)), P = M.plan(start, data, { kind: 'backup', now: k.now, exported: b.exported || '' }); writes = writes.concat(P.writes.filter((w) => !/^config\/(procedure|helper)/.test(w.path))); const seen = {}; writes = writes.filter((w) => { const s = seen[w.path]; if (s) { Object.assign(s.data, w.data); return false; } seen[w.path] = w; return true; }); console.log('From the backup: ' + Object.keys(P.stats.added).map((c) => P.stats.added[c] + ' in ' + c).join(', ')); }
   console.log('To write, in order: ' + writeOut(out, writes, {}, base).join(', '));
 }
 
 /* ---------- command line ---------- */
-const [cmd, ...rest] = process.argv.slice(2), opt = (n) => { const i = rest.indexOf('--' + n); return i < 0 ? '' : rest.splice(i, 2)[1]; }, nowArg = opt('now'), backup = opt('backup'), link = opt('link'), whereArg = opt('where'), json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return die(f + ' cannot be read as JSON: ' + e.message); } };
+const [cmd, ...rest] = process.argv.slice(2), opt = (n) => { const i = rest.indexOf('--' + n); return i < 0 ? '' : rest.splice(i, 2)[1]; }, nowArg = opt('now'), backup = opt('backup'), link = opt('link'), more = { trigger: opt('trigger'), chat: opt('chat'), connectors: opt('connectors') }, whereArg = opt('where'), json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return die(f + ' cannot be read as JSON: ' + e.message); } };
 if (whereArg && !['cloud', 'computer'].includes(whereArg)) die('--where is cloud or computer');
 /* brief notes which run this is next to the listing, so that plan knows it too */
 const whereOf = (dir) => { const f = path.join(dir, 'run.where'); if (whereArg) { fs.writeFileSync(f, whereArg); return whereArg; } return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''; };
 if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks', 'mail', 'inbox', 'config', 'meta', 'alerts', 'series']); console.log(brief(db, clock(db.base, nowArg), whereOf(rest[0]))); }
 else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg), whereOf(rest[0])); }
 else if (cmd === 'check' && rest[1]) { const a = readDb(rest[0]), b = readDb(rest[1]); need(b, ['tasks', 'events', 'alerts', 'series', 'meta']); const lost = M.verify(a.base, b.base); if (lost.length) { console.log('LOOK AT THESE:\n- ' + lost.join('\n- ')); process.exitCode = 1; } else console.log('Checked ' + plural(Object.keys(b.base.tasks).length, 'task') + ', ' + plural(Object.keys(b.base.events).length, 'event') + ' and ' + plural(Object.keys(b.base.mail).length, 'mail day') + '. Nothing of the owner\'s was lost, and no routine task is there twice.'); }
-else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg), link);
+else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg), link, more);
 else if (cmd === 'version') console.log('DueDesk helper ' + M.VERSION);
-else console.log('DueDesk helper ' + M.VERSION + '\n  brief <db> --where cloud|computer   what to know before reading mail, and which accounts this run reads\n  plan <db> <update.json> <out>   check an update and make the batches to write\n  check <before> <after>          make sure nothing of the owner\'s was lost\n  seed <setup folder> <out> --link <their DueDesk> [--backup file]   the first documents of a new tracker');
+else console.log('DueDesk helper ' + M.VERSION + '\n  brief <db> --where cloud|computer   what to know before reading mail, and which accounts this run reads\n  plan <db> <update.json> <out>   check an update and make the batches to write\n  check <before> <after>          make sure nothing of the owner\'s was lost\n  seed <setup folder> <out> --link <their DueDesk> [--trigger id] [--chat address] [--connectors "Gmail, Slack"] [--backup file]   the first documents of a new tracker');

@@ -41,11 +41,11 @@ def start(c):
     pill(c, 'Best for most people', M + 22, y - 22, TINT[PLUM], PLUM)
     txt(c, Pg('claude'), W - M - 16, y - 22, 'SansB', 9.6, PLUM, 'r')
     P(c, 'Inside Claude: your tasks arrive by themselves', M + 22, y - 32, CW - 40, style('SerifB', 17, 21, INK))
-    P(c, 'Claude reads your mail, chat and calendar every working day and turns them into tasks. You see the same DueDesk on your computer and your phone. You need a paid Claude plan.', M + 22, y - 58, CW - 44, 'body')
+    P(c, 'Claude reads your mail, chat and calendar at the times you choose and turns them into tasks. You see the same DueDesk on your computer and your phone. You need a paid Claude plan.', M + 22, y - 58, CW - 44, 'body')
     sw = (CW - 44) / 3
     for i, (t, b) in enumerate((('Make a project', 'Name it DueDesk and add the zip under Context.'),
-                                ('Send one sentence', '"Set up DueDesk for me from this zip."'),
-                                ('Answer, then "continue"', 'Open the link, answer six short questions, go back to the chat and send: continue.'))):
+                                ('Send one sentence', '"%s"' % SAY),
+                                ('Answer and start', 'Open the link, answer five short questions, press Start collecting. That is all.'))):
         x = M + 22 + i * sw
         c.setFillColor(PLUM); c.circle(x + 10, y - 110, 10, stroke=0, fill=1); txt(c, str(i + 1), x + 10, y - 113.7, 'SansB', 10.4, white, 'c')
         txt(c, t, x + 26, y - 113.5, 'SansB', 10.2, INK)
@@ -80,6 +80,7 @@ def start(c):
         else: file_icon(c, M + 2.5, y - 12.6, 10, 12.6, {'pdf': RED, 'mail': PLUM, 'cmd': TEAL, 'txt': PLUM, 'apk': FOREST}[kind])
         txt(c, name, M + 24, y - 9.4, 'MonoM', 8.4, INK); txt(c, what, M + 222, y - 9.4, 'Sans', 8.7, INK3)
         y -= 17.2
+    note(c, 'Already keep tasks in DueDesk on a computer or phone?', 'In that copy, open Settings, Data and backup, and press <b>Save a backup</b>. When you make the project in Claude, add that file under Context next to the zip. Your tasks, notes and settings move in with you.', M, y - 8, CW, PLUM)
     c.showPage()
 
 
@@ -258,7 +259,7 @@ def other_ways(c):
          '<b>Add to Home screen</b>. After the first visit it works offline. Every device still keeps its own tasks.'),
         ('C', 'Inside Claude', 'The only way in which tasks arrive by themselves',
          'DueDesk lives in your Claude account as a private page with its own database. Your computer and phone show the same tasks, '
-         'and Claude adds new ones from your mail every working day. The three steps are on %s.' % pg('claude')),
+         'and Claude adds new ones from your mail at the times you choose. The three steps are on %s.' % pg('claude')),
     ]
     for letter, title, sub, body in blocks:
         hh = ph(body, CW - 62, 'body') + 44
@@ -279,7 +280,7 @@ def other_ways(c):
         ['<b>Android app</b>', '3 minutes', yes, 'By backup file', 'When you swap files'],
         ['<b>From the folder</b>', '1 minute', yes, 'By backup file', 'When you swap files'],
         ['<b>Online copy</b>', '10 minutes, once', 'After first visit', 'By backup file', 'When you swap files'],
-        ['<b>Inside Claude</b>', 'Three steps', no, '<font color="#1F7A3D"><b>Yes, always</b></font>', '<font color="#1F7A3D"><b>Every working day</b></font>'],
+        ['<b>Inside Claude</b>', 'Three steps', no, '<font color="#1F7A3D"><b>Yes, always</b></font>', '<font color="#1F7A3D"><b>When you choose</b></font>'],
     ], color=PLUM)
     P(c, 'A backup file moves everything from one device to another (%s). Swapping files means that you save a file for Claude and import the update it sends back (%s).' % (pg('backup'), pg('collect')),
       M, y - 10, CW, 'small')
@@ -288,7 +289,7 @@ def other_ways(c):
 
 def first_run(c):
     page(c, PG['first'], 'First run', SLAB)
-    y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Press <b>Continue</b> to go on and <b>Back</b> to go back.')
+    y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Inside Claude, step 4 asks <b>when your tasks should be ready</b>, and step 6 is <b>Start collecting</b> (%s).' % pg('claude'))
     y -= 16
     gap = 16
     w = (CW - 2 * gap) / 3
@@ -298,7 +299,7 @@ def first_run(c):
         ('Your accounts', 'Tick the mailboxes, Slack and calendar to follow and type their addresses. No passwords (%s).' % pg('accounts')),
         ('Say what you track', 'Pick the set that sounds like you, then rename, drop or add categories.'),
         ('Pick a look', 'Six ready-made looks. The app behind the window changes as you click.'),
-        ('Start', 'A clean page, or a made-up week of sample data. Then press <b>Open DueDesk</b>. Inside Claude, go back to the chat and send <b>continue</b>.'),
+        ('Start', 'A clean page, or a made-up week of sample data. Then press <b>Open DueDesk</b>.'),
     ]
     for r in (0, 3):
         bottoms = []
