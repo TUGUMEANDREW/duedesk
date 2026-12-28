@@ -24,6 +24,15 @@ export function readBoxes(env) {
   return { boxes: out, notes };
 }
 
+/* Which password? Most mail servers take the person's normal one. These want an "app password": a second one, made for one
+   program. "looks" tells the two apart, so that a normal password is stopped here and never sent */
+const LETTERS = /^[a-z]{16}$/i;
+export const APP = {
+  google: { looks: LETTERS, plain: true, fix: 'The easy way, with your normal Google password: in Claude, open Settings > Connectors > Gmail > Add another account and sign in there. Then empty this address in DueDesk Mail. It also works with the computer off. Only if your school or company does not allow that: open https://myaccount.google.com/apppasswords, make an app password called DueDesk, and type its 16 letters here in place of the normal password. (That page needs 2-Step Verification to be on. If it says that the setting is not available, ask the IT person.)' },
+  yahoo: { looks: LETTERS, plain: true, fix: 'Open https://login.yahoo.com/account/security, press "Create app password", call it DueDesk, press "Generate password", and type those 16 letters in DueDesk Mail in place of the normal password.' },
+  icloud: { looks: /^[a-z]{4}(-?[a-z]{4}){3}$/i, fix: 'Open https://account.apple.com, then Sign-In and Security, then App-Specific Passwords, make one called DueDesk, and type it in DueDesk Mail in place of the normal password.' },
+  fastmail: { fix: 'The easy way: in Claude, Settings > Connectors > Fastmail > Connect, and sign in there with your normal password. Then empty this address in DueDesk Mail.' }
+};
 /* providers people know by name. "closed" ones take no password from a mail program, so there is another way for them */
 const HOSTS = {
   google: { name: 'Google', host: 'imap.gmail.com' }, microsoft: { name: 'Microsoft', closed: true }, zoho: { name: 'Zoho Mail', host: 'imap.zoho.com' },

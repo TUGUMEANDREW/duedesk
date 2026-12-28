@@ -423,7 +423,7 @@ def help_page(c):
         ('I used Cairn or Docket before.', 'Windows: the installer brings your tasks across. Android: DueDesk installs over Cairn and keeps them; from Docket, save a backup there and import it. Inside Claude, add the new zip to the project and send: Update my DueDesk from this zip.'),
         ('I opened index.html from another folder and my tasks are gone.', 'They are not gone. A browser ties the data to the place the file was opened from. Open DueDesk from the original place, save a backup, and import it in the new one.'),
         ('I see no tasks, but I know I have some.', 'Look at the space beside the screen name. If it says Personal, only personal tasks show. Click it and choose Everything. Also check that no slicer is on: <b>Clear all</b> resets them.'),
-        ('No tasks arrive by themselves.', 'A copy on your computer or phone cannot receive them, because Claude cannot reach it. Set DueDesk up inside Claude (%s). If you did, open Settings, Accounts: it says when Claude last collected and what it could not read.' % pg('claude')),
+        ('No tasks arrive by themselves.', 'A copy on your computer or phone cannot receive them, because Claude cannot reach it. Set DueDesk up inside Claude (%s). If you did, open Settings, Accounts: it says for each mailbox when it was last read, and why not. A company\'s own mail server is read only while your computer is on and the Claude app is open (%s).' % (pg('claude'), pg('pcmail'))),
         ('Claude says it cannot set up DueDesk.', 'That chat cannot publish a page. Make a project at claude.ai/code/projects/browse and send the sentence in its chat (%s).' % pg('claude')),
         ('How do I start again from nothing?', 'Settings, Data and backup, Erase everything. Save a backup first if you may want it back. To put only the look back, use <b>Reset this section</b> under Settings, Appearance.'),
     ]
@@ -441,7 +441,7 @@ def help_page(c):
     y -= 12
     sha = hashlib.sha256(open(APK, 'rb').read()).hexdigest()
     table(c, M, y, [128, CW - 128], [
-        ['<b>Version</b>', 'DueDesk %s.0, December 2026. It updates 3.0 in place and keeps your tasks. Earlier names: Cairn (2.1, 2.2) and Docket (2.0).' % VER],
+        ['<b>Version</b>', 'DueDesk %s.0, December 2026. It updates 3.0 and 3.1 in place and keeps your tasks. Earlier names: Cairn (2.1, 2.2) and Docket (2.0).' % VER],
         ['<b>Privacy</b>', 'No analytics, no advertising. On a device your data stays there. Inside Claude it is in a private page of your own account. The app goes online only for the weather, if you switch that on (open-meteo.com, not on Android).'],
         ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
         ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker (kept from Cairn, so it updates in place). Requests no permissions.<br/>'

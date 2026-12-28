@@ -10,7 +10,7 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
 |---|---|
 | `duedesk-page.html` | The whole app in one file. Publish it as it is |
 | `duedesk-helper.js` | Prepares the database and checks every collection. Needs Node |
-| `../DueDesk Mail.mcpb` | The add-on for a company's own mail server. The person puts it in themselves, by double-clicking it on their own computer |
+| `../DueDesk Mail.mcpb` | The add-on for a company's own mail server. The person puts it in themselves, by double-clicking it on their own computer and choosing Claude if Windows asks which app to use |
 | `database/` | The first documents, made for you by the helper's `seed` command |
 | `refresh-procedure.md` | What you do at each collection. It is also stored in the tracker |
 | `by-hand.md`, `example-update.json` | For people who keep DueDesk on their own device. Not needed here |
@@ -57,9 +57,15 @@ Then stop and wait.
    | `microsoft`, `mscal` | Microsoft 365, mail and calendar. It also takes Outlook.com and Hotmail |
    | `zoho`, `fastmail`, `titan` | The connector of that name |
    | `slack` | Slack |
+   | `yahoo`, `icloud` | None. DueDesk Mail reads them (step 7), with an app password |
 
-   - **A connector is missing:** say which, and give this: "Open https://claude.ai/customize/connectors, press Connect next to NAME and sign in as ADDRESS. Then type continue."
-   - **A second Google account does not show:** "On that same page, open Gmail, press Add another account and sign in as ADDRESS. Then type continue."
+   **Which password?** Say it every time you ask someone to sign in, so that nobody has to guess:
+   - A connector (everything in the table but the last row): their **normal** password, typed on the page of Google, Microsoft and so on. Never an app password.
+   - A company's own mail server in DueDesk Mail: the **normal** password of that mailbox, the one they type when they open their work mail.
+   - Only Yahoo and iCloud, and a Google mailbox whose school or company does not allow the connector, need an **app password** in DueDesk Mail: a second password of 16 letters. Google: https://myaccount.google.com/apppasswords (2-Step Verification must be on). Yahoo: https://login.yahoo.com/account/security, "Create app password". iCloud: https://account.apple.com, Sign-In and Security, App-Specific Passwords.
+
+   - **A connector is missing:** say which, and give this: "Open https://claude.ai/customize/connectors, press Connect next to NAME and sign in as ADDRESS with your normal password. Then type continue."
+   - **A second Google account does not show:** "On that same page, open Gmail, press Add another account and sign in as ADDRESS with its normal Google password. Then type continue."
    - **Microsoft says that an administrator has to approve:** this is normal for a work or school account and is done once for the whole workplace. Give them this to send to their IT person: "Please allow the app 'Claude' (Microsoft 365 connector by Anthropic) for our organisation, or for my account. It needs a one-time admin consent: a Global Administrator opens https://claude.ai/customize/connectors, connects Microsoft 365 and accepts for the organisation. I use it to read my own mail and calendar." Then go on with the other accounts.
    - **`prov` is empty:** the person was not sure who runs that mailbox. Try the mail connectors you hold: the one that reads the address is the provider. If none does, ask one question: "On which page or in which program do you open ADDRESS: Gmail, Outlook, or something else?" Save the answer in that account (`prov`, and `via`), and leave the rest of the list as it is. For something else, use `imap` and `via: "computer"`.
    - **`via: "computer"`** (a company's own mail server): you cannot read it from here. It is not a fault, and it does not stop the setup. Go on with the others, and do step 7 at the end.
@@ -89,10 +95,15 @@ Then stop and wait.
 7. **A mailbox on a company's own server** (`via: "computer"`). Say this for each such address, and fill in the capitals. Give them the file `DueDesk Mail.mcpb` with it if you can send files:
    > One mailbox is left: ADDRESS. It is on your company's own mail server, which only your computer can reach. It takes three minutes, on the computer where you use the Claude app (https://claude.ai/download if you do not have it):
    >
-   > 1. Double-click **DueDesk Mail** in your DueDesk folder and press **Install**.
-   > 2. Type ADDRESS and its password, and press **Save**. The password stays on your computer. Leave the other boxes empty.
-   > 3. In the Claude app, open a **new chat** and send this:
+   > 1. Right-click the DueDesk zip you downloaded and choose **Extract All**. In the folder that opens, double-click **DueDesk Mail**. If Windows asks which app to use, choose **Claude**. Then press **Install**.
+   > 2. Type ADDRESS and its **normal password**, the one you type when you open that mailbox, and press **Save**. The password stays on your computer. Leave the other boxes empty.
+   > 3. Switch it on: on that same screen, the switch must say **Enabled**. It is off after the install.
+   > 4. In the Claude app, open a **new chat** and send this:
    >    `Connect my work mail to DueDesk. My DueDesk is LINK. Follow the part "Connect a mailbox on this computer" in its document config/procedure_duedesk.`
+
+   For a Yahoo, iCloud or Google address, line 2 is different: they first make an app password (see "Which password?" in step 2) and type that one.
+
+   If nothing opens when they double-click: in the Claude app, **Settings**, **Desktop app**, **Manage** next to Extensions, **Advanced settings**, **Install Extension…**, and pick the file. In an older Claude app it is **Settings**, **Extensions**.
 
    The rest happens in that chat. DueDesk shows the same steps under Settings, Accounts, How to connect.
 

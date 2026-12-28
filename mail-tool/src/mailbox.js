@@ -1,10 +1,10 @@
 /* One mailbox. It is always opened read-only, so nothing in it can change; the only thing ever written is a new draft in
    the Drafts folder. There is no code here that sends, moves, deletes or marks a message. */
-import { createHash } from 'node:crypto';
 import tls from 'node:tls';
 import { ImapFlow } from 'imapflow';
 import MailComposer from 'nodemailer/lib/mail-composer';
-import { findServer, peek, print } from './boxes.js';
+import { APP, findServer, peek, print } from './boxes.js';
+import { Names } from './names.js';
 import { htmlToText, tidy } from './text.js';
 
 const AWAY = /^(trash|bin|deleted( items| messages)?|junk( e-?mail)?|spam|bulk mail|drafts?|outbox|calendar|contacts|tasks|notes|journal|sync issues.*|rss.*|conversation history|suggested contacts)$/i;
@@ -16,9 +16,8 @@ const addr = (a) => (a ? (a.name && a.name !== a.address ? a.name + ' <' + (a.ad
 const iso = (d) => { const x = d ? new Date(d) : null; return x && isFinite(x) ? x.toISOString().replace('.000Z', 'Z') : ''; };
 const ids = (s) => String(s || '').match(/<[^<>\s]+>/g) || [];
 const heads = (buf) => { const h = {}; for (const line of (buf ? buf.toString('utf8') : '').replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) { const m = /^([\w-]+):\s*(.*)$/.exec(line); if (m && !(m[1].toLowerCase() in h)) h[m[1].toLowerCase()] = m[2]; } return h; };
-const WANTED = ['references', 'in-reply-to', 'list-unsubscribe', 'list-id', 'precedence', 'auto-submitted'];
-/* one short name for a conversation, the same on every day and in every folder */
-const threadKey = (h, env) => 'c-' + createHash('sha1').update(ids(h.references)[0] || ids(h['in-reply-to'])[0] || env.messageId || (env.subject || '') + iso(env.date)).digest('hex').slice(0, 16);
+const WANTED = ['references', 'in-reply-to', 'list-unsubscribe', 'list-id', 'list-post', 'precedence', 'auto-submitted'];
+const NAMES = new Names(), threadKey = (h, env) => { const own = env.messageId, refs = ids(h.references).concat(ids(h['in-reply-to'])); return NAMES.of(refs, own, (env.subject || '') + iso(env.date)); };
 
 const ID = (box, uv, uid, folder) => box.address + '|' + uv + '.' + uid + '|' + folder;
 export const parseId = (id) => { const m = /^([^|]+)\|(\d+)\.(\d+)\|(.+)$/.exec(String(id || '')); if (!m) throw new Trouble('id', '"' + String(id).slice(0, 80) + '" is not a message id from mail_list or mail_search.'); return { address: m[1], uv: m[2], uid: Number(m[3]), folder: m[4] }; };
@@ -39,16 +38,27 @@ function outline(root) {
     const bytes = Math.round((n.size || 0) * (/base64/i.test(n.encoding || '') ? 0.73 : 1)), pic = /^image\//.test(type); if (pic && !att && bytes < 15000) return; /* logos and spacers */
     files.push({ part, name: name || (type === 'message/rfc822' ? ((n.envelope && n.envelope.subject) || 'forwarded mail') + '.eml' : 'file-' + part + (pic ? '.' + type.slice(6) : '')), type, bytes, inline: !att && pic });
   })(root, null);
+  /* a long conversation can hold seventy pictures all called image.png: the second becomes "image (2).png" */
+  const had = new Map(); for (const f of files) { const n = f.name, k = n.toLowerCase(), c = (had.get(k) || 0) + 1; had.set(k, c); if (c > 1) { const dot = n.lastIndexOf('.'); f.name = dot > 0 ? n.slice(0, dot) + ' (' + c + ')' + n.slice(dot) : n + ' (' + c + ')'; } }
   return { texts, files };
 }
 const show = (b, charset) => { try { return new TextDecoder(String(charset || 'utf-8').toLowerCase()).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); } };
-/* what was new in a reply: everything above the mail it answers */
-export function newest(t) {
-  const L = t.split('\n'); let cut = -1;
-  for (let i = 1; i < L.length; i++) { const s = L[i].trim(), next = (L[i + 1] || '').trim();
-    if (/^-{2,}\s*(original message|forwarded message)\s*-{2,}$/i.test(s)) { if (/original/i.test(s)) { cut = i; break; } } else if (/^(on|le|am|el)\b.{6,200}(wrote|écrit|schrieb|escribió)\s*:$/i.test(s + (/:$/.test(s) ? '' : ' ' + next))) { cut = i; break; }
-    else if (/^\*?from:\*?\s/i.test(s) && /^\*?(sent|date):\*?\s/im.test(L.slice(i + 1, i + 4).join('\n')) && /^\*?subject:\*?/im.test(L.slice(i + 1, i + 8).join('\n'))) { cut = i; break; } else if (/^_{20,}$/.test(s) && /^\*?from:/i.test(next)) { cut = i; break; } else if (/^>/.test(s) && L.slice(i, i + 3).every((x) => /^\s*>/.test(x))) { cut = i; break; } }
-  const kept = cut > 0 ? L.slice(0, cut).join('\n').trim() : t; return kept ? { text: kept, cut: cut > 0 } : { text: t, cut: false };
+/* where the mail being answered begins, at or after a line; -1 if there is none */
+function edge(L, from) {
+  for (let i = Math.max(1, from); i < L.length; i++) { const s = L[i].trim(), next = (L[i + 1] || '').trim();
+    if (/^-{2,}\s*original message\s*-{2,}$/i.test(s) || /^(on|le|am|el)\b.{6,200}(wrote|écrit|schrieb|escribió)\s*:$/i.test(s + (/:$/.test(s) ? '' : ' ' + next))) return i;
+    if (/^\*?from:\*?\s/i.test(s) && /^\*?(sent|date):\*?\s/im.test(L.slice(i + 1, i + 4).join('\n')) && /^\*?subject:\*?/im.test(L.slice(i + 1, i + 8).join('\n'))) return i;
+    if ((/^_{20,}$/.test(s) && /^\*?from:/i.test(next)) || (/^>/.test(s) && L.slice(i, i + 3).every((x) => /^\s*>/.test(x)))) return i; }
+  return -1;
+}
+/* what was new in a reply: everything above the mail it answers. A forwarded mail is what the sender wants read, so it stays */
+export function newest(t, forwarded) {
+  const L = t.split('\n'); let cut = edge(L, 1); if (forwarded && cut >= 0) cut = edge(L, cut + 6); const kept = cut > 0 ? L.slice(0, cut).join('\n').trim() : t; return kept ? { text: kept, cut: cut > 0 } : { text: t, cut: false };
+}
+/* a mail with weeks of older mails below it: the new part and the first of the older ones, and how much was left out */
+export function top(t, keep) {
+  if (t.length < keep * 1.5) return { text: t, left: 0 }; const L = t.split('\n'); let n = 0, i = 0; while (i < L.length && n < keep) n += L[i++].length + 1;
+  const cut = edge(L, i); if (cut < 0) return { text: t, left: 0 }; const text = L.slice(0, cut).join('\n').trim(); return { text, left: t.length - text.length };
 }
 
 export class Mailbox {
@@ -59,15 +69,17 @@ export class Mailbox {
     clearTimeout(this.idle);
     try { try { return await fn(await this.open()); } catch (e) { if (e instanceof Trouble || once || (this.c && this.c.usable)) throw e; this.drop(); return await fn(await this.open()); } }
     catch (e) { if (e instanceof Trouble) throw e; throw new Trouble('mail', 'The mail server of ' + this.box.address + ' answered with a problem: ' + String((e && (e.responseText || e.message)) || e).slice(0, 200) + '.'); }
-    finally { this.idle = setTimeout(() => this.drop(), 45000); if (this.idle.unref) this.idle.unref(); }
+    finally { NAMES.save(); this.idle = setTimeout(() => this.drop(), 45000); if (this.idle.unref) this.idle.unref(); }
   }
   drop() { clearTimeout(this.idle); const c = this.c; this.c = null; this.folders = null; if (c) { try { c.close(); } catch (e) { /* gone already */ } } }
 
   async open() {
     if (this.c && this.c.usable) return this.c; if (this.refused) throw this.refused; const a = this.box.address;
-    if (!this.server) { const s = await findServer(this.box, this.opt.find); if (!s.none && !s.closed) this.server = s; else throw s.closed ? new Trouble('provider', a + ' is a ' + s.name + ' mailbox, and ' + s.name + ' does not let a mail program sign in with a password.', s.provider === 'microsoft' ? 'Connect it in Claude itself: Settings > Connectors > Microsoft 365. Then take it out of DueDesk Mail.' : 'Forward its mail to a mailbox that Claude can read.')
+    if (!this.server) { const s = await findServer(this.box, this.opt.find); if (!s.none && !s.closed) this.server = s; else throw s.closed ? new Trouble('provider', a + ' is a ' + s.name + ' mailbox, and ' + s.name + ' does not let a mail program sign in with a password.', s.provider === 'microsoft' ? 'Connect it in Claude itself, with your normal password: Settings > Connectors > Microsoft 365 > Connect. Then empty this address in DueDesk Mail.' : 'Forward its mail to a mailbox that Claude can read.')
       : s.certificate ? new Trouble('server', 'A mail server answers at ' + s.certificate.host + ', but its security certificate ' + (s.certificate.names.length ? 'is not for that name, it is for ' + s.certificate.names.join(', ') : 'is not one that computers trust by themselves') + '. The password was not sent.', badCert(s.certificate.host, s.certificate.port, s.certificate.names, s.certificate.pin)) : new Trouble('server', 'No mail server was found for ' + a + ' (tried ' + s.tried.join(', ') + ').', 'Check the address and the internet connection. Else ask the IT person: "What is our incoming mail (IMAP) server?", and type the answer in DueDesk Mail under "Mail server".'); }
-    const S = this.server, make = (user) => new ImapFlow({ host: S.host, port: S.port, secure: S.port !== 143, ...(S.port === 143 ? { doSTARTTLS: true } : {}), auth: { user, pass: S.provider === 'google' ? this.box.password.replace(/\s+/g, '') : this.box.password }, logger: false, disableAutoIdle: true, clientInfo: { name: 'DueDesk Mail' }, connectionTimeout: 20000, greetingTimeout: 15000, socketTimeout: 60000, tls: { minVersion: 'TLSv1.2' }, ...(S.pin && S.port !== 143 ? { transport: trusting(S.pin) } : {}) });
+    const app = APP[this.server.provider], pass = app && app.plain ? this.box.password.replace(/\s+/g, '') : this.box.password;
+    if (app && app.looks && !app.looks.test(pass)) throw (this.refused = new Trouble('password', a + ' is a' + (/^[AEI]/i.test(this.server.name) ? 'n ' : ' ') + this.server.name + ' mailbox, and what was typed looks like its normal password. ' + this.server.name + ' does not take that one from a mail program: it wants an app password. Nothing was sent.', app.fix));
+    const S = this.server, make = (user) => new ImapFlow({ host: S.host, port: S.port, secure: S.port !== 143, ...(S.port === 143 ? { doSTARTTLS: true } : {}), auth: { user, pass }, logger: false, disableAutoIdle: true, clientInfo: { name: 'DueDesk Mail' }, connectionTimeout: 20000, greetingTimeout: 15000, socketTimeout: 60000, tls: { minVersion: 'TLSv1.2' }, ...(S.pin && S.port !== 143 ? { transport: trusting(S.pin) } : {}) });
     let c = make(a); c.on('error', () => {});
     try { await c.connect(); }
     catch (e) {
@@ -79,7 +91,7 @@ export class Mailbox {
   async why(e, S) {
     const a = this.box.address, m = String((e && (e.responseText || e.message)) || e).slice(0, 160);
     /* a wrong password is not tried again until the person changes it: repeated tries can lock a mailbox */
-    if (e && e.authenticationFailed) return (this.refused = S.provider === 'google' ? new Trouble('password', 'Google did not accept the password for ' + a + '.', 'Google wants an "app password" here, not the usual one: make one at https://myaccount.google.com/apppasswords and type its 16 letters in DueDesk Mail. Easier: connect this account in Claude itself, Settings > Connectors > Gmail > Add another account, and take it out of DueDesk Mail.') : new Trouble('password', 'The mail server ' + S.host + ' did not accept the password for ' + a + '.', 'Open Claude > Settings > Extensions > DueDesk Mail, and type the password again. It is the one used to sign in to this mailbox' + (S.provider ? '; ' + S.name + ' may want an app password' : '') + '.'));
+    if (e && e.authenticationFailed) return (this.refused = APP[S.provider] ? new Trouble('password', S.name + ' did not accept the password for ' + a + '. It wants an app password, not the normal one.', APP[S.provider].fix) : new Trouble('password', 'The mail server ' + S.host + ' did not accept the password for ' + a + '.', 'Open Claude > Settings > Extensions > DueDesk Mail, and type the password again. It is the normal password of this mailbox: the one you type when you open your work mail. No app password is needed here, unless the IT person gave you one.'));
     if (/CERT|ALTNAME|SELF_SIGNED|UNABLE_TO_VERIFY|EXPIRED/i.test(String(e && e.code) + ' ' + m)) { const names = e && e.cert && /ALTNAME/i.test(String(e.code)) ? String(e.cert.subjectaltname || '').replace(/DNS:/g, '').split(/,\s*/).filter((x) => x && x[0] !== '*').slice(0, 3) : []; return new Trouble('server', S.pin ? 'The mail server ' + S.host + ' now shows another security certificate than the one you chose to trust. The password was not sent.' : 'The security certificate of ' + S.host + ' is not in order (' + m + '). The password was not sent.', badCert(S.host, S.port, names, await peek(S.host, S.port))); }
     this.server = this.box.server ? S : null; return new Trouble('network', 'The mail server ' + S.host + ' could not be reached (' + m + ').', 'Check the internet connection, or the company VPN if mail needs it, and try again.');
   }
@@ -98,7 +110,7 @@ export class Mailbox {
   }
   row(f, folder, uv, sent) {
     const e = f.envelope || {}, h = heads(f.headers), o = outline(f.bodyStructure), from = (e.from || [])[0] || {}, mine = String(from.address || '').toLowerCase() === this.box.address, r = { id: ID(this.box, uv, f.uid, folder), date: iso(e.date) || iso(f.internalDate), received: iso(f.internalDate), way: mine || sent || (f.labels && f.labels.has('\\Sent')) ? 'out' : 'in', from: addr(from), to: list(e.to).slice(0, 6), subject: e.subject || '(no subject)', folder, thread: threadKey(h, e), unread: !(f.flags && f.flags.has('\\Seen')) };
-    const cc = list(e.cc).slice(0, 6); if (cc.length) r.cc = cc; if (o.files.length) r.files = o.files.map((x) => x.name + (x.inline ? ' (picture in the text)' : '')); if (h['list-unsubscribe'] || h['list-id'] || /bulk|list/i.test(h.precedence || '') || /auto-/i.test(h['auto-submitted'] || '')) r.bulk = true; if (f.flags && f.flags.has('\\Answered')) r.answered = true; r.mid = e.messageId || ''; return r;
+    const cc = list(e.cc).slice(0, 6); if (cc.length) r.cc = cc; const real = o.files.filter((x) => !x.inline).map((x) => x.name), pics = o.files.length - real.length; if (real.length) r.files = real; if (pics) r.pictures = pics; if (/auto-/i.test(h['auto-submitted'] || '')) r.bulk = true; else if (/<mailto:/i.test(h['list-post'] || '')) r.group = true; else if (h['list-unsubscribe'] || h['list-id'] || /bulk|list/i.test(h.precedence || '')) r.bulk = true; if (f.flags && f.flags.has('\\Answered')) r.answered = true; r.mid = e.messageId || ''; return r;
   }
   /* everything received or sent since a moment, folder by folder; "next" goes on where the time or the room ran out */
   list({ since, until, next, limit, find }) {
@@ -128,7 +140,7 @@ export class Mailbox {
     return { text: out.join('\n\n'), files: o.files, short };
   }
   async letter(c, f, q, brief) {
-    const e = f.envelope || {}, b = await this.body(c, f), n = brief ? newest(b.text) : { text: b.text, cut: false };
+    const e = f.envelope || {}, b = await this.body(c, f), n = brief ? newest(b.text, /^\s*(fwd?|tr|wg|rv)\s*:/i.test(e.subject || '')) : { text: b.text, cut: false };
     return { id: q.id, date: iso(e.date) || iso(f.internalDate), from: list(e.from).join(', '), to: list(e.to).join(', '), cc: list(e.cc).join(', '), subject: e.subject || '(no subject)', folder: q.folder, thread: threadKey(heads(f.headers), e), text: n.text, cut: n.cut, short: b.short, files: b.files };
   }
   read(id) { return this.run((c) => this.at(c, id, (f, q) => this.letter(c, f, Object.assign(q, { id }), false))); }

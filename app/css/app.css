@@ -1191,6 +1191,8 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 .acc-k:hover, .acc-k:focus-visible { border-color: var(--accent); background: var(--accent-wash); }
 .acc-k svg { grid-row: span 2; color: var(--accent); margin-top: 2px; }
 .acc-k small { color: var(--ink-3); font-size: var(--fs-xs); }
+.acc-pw { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 12px 14px; margin: 10px 0 12px; border: 1px solid var(--accent); border-radius: var(--r-2); background: var(--accent-wash); } .acc-pw svg { color: var(--accent); margin-top: 2px; }
+.acc-pw small { display: block; color: var(--ink-3); font-size: var(--fs-xs); } .acc-pw p { margin: 2px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); }
 .acc-steps { margin: 8px 0 14px; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
 .acc-nl { display: block; font-size: var(--fs-sm); margin-bottom: 4px; }
 /* 3.0: review fixes */

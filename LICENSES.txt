@@ -1,4 +1,4 @@
-DueDesk 3.1 - licence notes
+DueDesk 3.2 - licence notes
 ===========================
 
 DueDesk
@@ -21,6 +21,13 @@ IBM Plex Sans, IBM Plex Sans Condensed, IBM Plex Serif and IBM Plex Mono
 Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex".
 Licensed under the SIL Open Font License, Version 1.1.
 The full licence text is in:  app/fonts/LICENSE-IBM-Plex.txt
+
+DueDesk Mail
+------------
+The file "DueDesk Mail.mcpb" is a separate add-on for the Claude desktop app. It is under
+the MIT licence and holds open-source parts under the MIT, ISC, BSD, Apache 2.0, MIT-0
+and EUPL licences. Their names, versions and full licence texts are inside that file, in
+LICENSES.txt (a .mcpb file is a zip).
 
 Android app
 -----------

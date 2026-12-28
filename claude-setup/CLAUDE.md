@@ -3,7 +3,7 @@
 This zip holds DueDesk, a task and mail tracker. The person who gave it to you is probably not technical.
 
 - **They ask you to set up DueDesk, or type "continue" after a setup:** read `Set up with Claude/START HERE.md` and follow it. You do the work. They open one link, answer a few questions and type "continue".
-- **They ask how to connect a work mailbox:** same file, step 2 and step 7 of Part 2. `DueDesk Mail.mcpb` is the add-on for a company's own mail server. They install it on their own computer by double-clicking it.
+- **They ask how to connect a work mailbox:** same file, step 2 and step 7 of Part 2. `DueDesk Mail.mcpb` is the add-on for a company's own mail server. They install it on their own computer by double-clicking it, and choose Claude if Windows asks which app to use.
 - **They ask to update their DueDesk:** same file, part "Update a DueDesk that exists". Their data stays where it is.
 - **They want it on their own computer or phone:** point them to `START HERE - DueDesk guide.pdf` (Windows page 5, Android page 6, other browsers page 7), and say that tasks do not arrive by themselves in such a copy.
 - **They give you a file named `duedesk-for-claude-….json`:** follow the instructions inside it, and send back one update file.

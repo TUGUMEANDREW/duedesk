@@ -10,7 +10,7 @@
   const KINDS = [['work', 'Work mail', 'mail', 'Your job mailbox'], ['personal', 'Personal mail', 'mail', 'Gmail, Outlook.com or similar'], ['school', 'School mail', 'mail', 'University or college mailbox'],
     ['slack', 'Slack', 'slack', 'A Slack workspace'], ['calendar', 'Calendar', 'calendar', 'Google or Outlook calendar'], ['other', 'Other mail', 'mail', 'Any other mailbox']];
   /* provider id, name, which kinds it suits */
-  const PROVS = [['google', 'Google (Gmail)', 'mail'], ['microsoft', 'Microsoft (Outlook)', 'mail'], ['imap', 'My company\'s own mail server', 'mail'], ['zoho', 'Zoho Mail', 'mail'], ['fastmail', 'Fastmail', 'mail'], ['titan', 'Titan', 'mail'], ['slack', 'Slack', 'slack'], ['gcal', 'Google Calendar', 'calendar'], ['mscal', 'Outlook calendar', 'calendar']];
+  const PROVS = [['google', 'Google (Gmail)', 'mail'], ['microsoft', 'Microsoft (Outlook)', 'mail'], ['imap', 'My company\'s own mail server', 'mail'], ['zoho', 'Zoho Mail', 'mail'], ['fastmail', 'Fastmail', 'mail'], ['titan', 'Titan', 'mail'], ['yahoo', 'Yahoo', 'mail'], ['icloud', 'iCloud', 'mail'], ['slack', 'Slack', 'slack'], ['gcal', 'Google Calendar', 'calendar'], ['mscal', 'Outlook calendar', 'calendar']];
   /* how Claude reads it */
   const VIAS = [['cloud', 'Claude, directly', 'Claude connects to it by itself. Your computer can be off.'], ['computer', 'DueDesk Mail', 'A small add-on on your computer reads it, for a company\'s own mail server. It works when that computer is on and the Claude app is open.'], ['file', 'Update files', 'You give Claude a file from DueDesk and import the file it sends back.']];
   D.ACC_KINDS = KINDS; D.ACC_PROVS = PROVS; D.ACC_VIAS = VIAS;
@@ -25,12 +25,13 @@
     if (/^(gmail|googlemail)\.com$/.test(dom)) return 'google';
     if (/^(outlook|hotmail|live|msn)\.[a-z.]+$/.test(dom)) return 'microsoft';
     if (/^zoho(mail)?\.[a-z.]+$/.test(dom)) return 'zoho'; if (/^fastmail\.[a-z]+$/.test(dom)) return 'fastmail';
+    if (/^(yahoo|ymail|rocketmail)\.[a-z.]+$/.test(dom)) return 'yahoo'; if (/^(icloud|me|mac)\.com$/.test(dom)) return 'icloud';
     return '';
   };
-  /* a company's own server takes the add-on; everything else Claude reaches by itself, also a second Google account */
-  const defaultVia = (prov) => (prov === 'imap' ? 'computer' : 'cloud'); D.defaultVia = defaultVia;
+  /* a company's own server takes the add-on, and so do Yahoo and iCloud, which Claude has no connector for; everything else Claude reaches by itself, also a second Google account */
+  const ADDON = ['imap', 'yahoo', 'icloud'], defaultVia = (prov) => (ADDON.includes(prov) ? 'computer' : 'cloud'); D.defaultVia = defaultVia;
   /* what the choice of provider means, in one line */
-  D.provHint = (prov) => (prov === 'imap' ? 'Read by DueDesk Mail, a small add-on for your computer. DueDesk shows the steps.' : !prov ? 'Not sure is fine: Claude finds out during the setup.' : prov === 'microsoft' ? 'Claude connects to it directly. At work or school, your IT person may have to allow it once.' : 'Claude connects to it directly.');
+  D.provHint = (prov) => (ADDON.includes(prov) ? 'Read by DueDesk Mail, a small add-on for your computer. DueDesk shows the steps.' : !prov ? 'Not sure is fine: Claude finds out during the setup.' : prov === 'microsoft' ? 'Claude connects to it directly. At work or school, your IT person may have to allow it once.' : 'Claude connects to it directly.');
 
   /* the accounts: those the refresh procedure names (on a Claude copy) come first and are read-only here */
   D.accounts = function () {
@@ -58,16 +59,26 @@
   D.connectLine = () => 'Connect my work mail to DueDesk. ' + where() + 'Follow the part "Connect a mailbox on this computer" in its document config/procedure_duedesk.';
   D.workLine = () => 'Collect my work mail for DueDesk now. ' + where() + 'Follow its document config/procedure_duedesk, as the computer run.';
   D.IT_LINE = 'Hello, please allow the Microsoft 365 connector of Claude (by Anthropic) for our organisation, or for my account. It needs a one-time admin consent: a Global Administrator opens https://claude.ai/customize/connectors, connects Microsoft 365 and accepts for the organisation. I use it to read my own mail and calendar.';
+  /* on some computers a double-click does not reach the Claude app; this way always does */
+  const STUCK = 'Nothing opened? In the Claude app go to Settings, Desktop app, press Manage next to Extensions, then Advanced settings, then Install Extension, and pick the file "DueDesk Mail".';
+  /* Which password? One answer for each mailbox: the normal one, except where a mail program gets an "app password" */
+  const APPPASS = { google: ['Google', 'https://myaccount.google.com/apppasswords', 'Sign in as this address, type the name DueDesk and press Create. If the page says the setting is not available, turn on 2-Step Verification first, or ask your IT person.'], yahoo: ['Yahoo', 'https://login.yahoo.com/account/security', 'Press "Create app password", type the name DueDesk and press "Generate password".'], icloud: ['Apple', 'https://account.apple.com', 'Open Sign-In and Security, then App-Specific Passwords, and make one with the name DueDesk.'] };
+  D.passFor = function (a) {
+    if (unknown(a) || a.via === 'file') return null; const app = a.via === 'computer' && APPPASS[a.prov];
+    if (app) return { kind: 'app', title: 'An app password, not your normal one', text: 'An app password is a second password of 16 letters that ' + app[0] + ' makes for one program. Your normal password stays as it is.' };
+    if (a.via === 'computer') return { kind: 'normal', title: 'Your normal password for this mailbox', text: 'The one you type when you open your work mail. You do not need an app password.' };
+    const who = WHO[a.prov] || 'Microsoft'; return { kind: 'normal', title: 'Your normal ' + who + ' password', text: 'You type it on the page of ' + who + ', the way you always sign in. You do not need an app password.' };
+  };
   /* the steps for one account. A step is a sentence, or a sentence with something to copy under it */
   D.accountSteps = function (a) {
-    const who = a.address ? ' as ' + a.address : '', out = [], own = D.ownProcedure(), con = CON[a.prov] || 'the connector for this account';
+    const who = a.address ? ' as ' + a.address : '', out = [], own = D.ownProcedure(), con = CON[a.prov] || 'the connector for this account', app = a.via === 'computer' ? APPPASS[a.prov] : null;
     if (unknown(a)) out.push('Press Change next to this account and choose who runs it. The address does not tell, and the steps depend on it. A hint: if you open this mail at mail.google.com it is Google, at outlook.office.com it is Microsoft.', 'Not sure? Leave it. Claude finds out when it sets up your collection, or ask your IT person: "Who runs our email?"');
     else if (a.via === 'cloud') {
       const twin = ['google', 'gcal'].includes(a.prov) && D.accounts().some((x) => x.id !== a.id && x.prov === a.prov && x.via === 'cloud' && x.on !== false);
-      out.push('Open ' + D.CONNECTORS + ' (in Claude: Customize, then Connectors).', (twin ? 'Open ' + con + ', press Add another account (or Connect, if it is not connected yet)' : 'Find ' + con + ' and press Connect') + '. Sign in' + who + ' when it asks. The password goes to ' + (WHO[a.prov] || 'Microsoft') + ', never to DueDesk or Claude.');
+      out.push('Open ' + D.CONNECTORS + ' (in Claude: Customize, then Connectors).', (twin ? 'Open ' + con + ', press Add another account (or Connect, if it is not connected yet)' : 'Find ' + con + ' and press Connect') + '. Sign in' + who + ' with your normal password when it asks. It goes to ' + (WHO[a.prov] || 'Microsoft') + ', never to DueDesk or Claude.');
       if (a.prov === 'microsoft' || a.prov === 'mscal') out.push(['Does it say that an administrator has to approve? That is done once for your whole workplace. Send this to your IT person:', say(D.IT_LINE, 'say-it')]);
     } else if (a.via === 'computer') {
-      out.push('Do this on the computer where you use the Claude app. No app yet? Get it at ' + D.APPLINK + ' and sign in.', 'In your DueDesk folder, double-click "DueDesk Mail" and press Install.', 'Type ' + (a.address || 'the address of this mailbox') + ' and its password, and press Save. Leave the other boxes empty. The password stays on your computer and goes only to your mail server.');
+      out.push('Do this on the computer where you use the Claude app. No app yet? Get it at ' + D.APPLINK + ' and sign in.', 'Open the DueDesk folder: right-click the DueDesk zip you downloaded and choose Extract All. Double-click "DueDesk Mail" in it. If Windows asks which app to use, choose Claude. Then press Install.', ...(app ? ['Make the app password: open ' + app[1] + '. ' + app[2] + ' Copy the 16 letters it shows.'] : []), 'Type ' + (a.address || 'the address of this mailbox') + ' and ' + (app ? 'that app password' : 'its normal password') + ', and press Save. Leave the other boxes empty. The password stays on your computer and goes only to ' + (app ? app[0] : 'your mail server') + '.', 'Now switch it on: on that same DueDesk Mail screen, the switch must say Enabled. It is off after the install.');
       if (S.mode === 'claude' && !own) out.push(['In the Claude app, open a new chat and send this. Claude checks the mailbox, collects it, and turns on its daily collection:', say(D.connectLine(), 'say-connect')]);
     } else out.push('Go to Settings, Data and backup, and press "Save a file for Claude".', 'Give that file to Claude in a new chat with the sentence shown there. Claude reads this ' + (group(a.kind) === 'mail' ? 'mailbox' : 'account') + ' and sends an update file back.', 'Under Import, press "Choose a file" and pick it.');
     if (a.via !== 'file' && !unknown(a)) out.push(S.mode !== 'claude' ? 'This copy is on your device, so Claude cannot write into it. Save a file for Claude in Settings, Data and backup, give it to Claude' + (a.via === 'computer' ? ' in the Claude app on that computer' : '') + ', and import the update file it sends back. For tasks that arrive by themselves, use DueDesk inside Claude.' : own ? 'Press "Send to Claude" below, so the next refresh reads this account and files it under its name.' : a.via === 'computer' ? 'That is all. From then on it is read every working morning, when that computer is on and the Claude app is open.' : D.collecting() === 'wait' ? 'Then go back to the chat with Claude and type: continue.' : 'That is all. The next collection reads every account on this list.');
@@ -84,9 +95,9 @@
 
   /* how to connect: the steps for one account, with the note for Claude */
   D.accountHow = function (a) {
-    D.dialog((box, close) => { const n = copyBox(D.accountNote(a));
+    D.dialog((box, close) => { const n = copyBox(D.accountNote(a)), steps = D.accountSteps(a), stuck = a.via === 'computer' ? STUCK : '', pw = D.passFor(a);
       box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Connect ' + a.label }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
-        h('div', { class: 'dlg-b' }, h('p', { class: 'set-p3', text: (unknown(a) ? 'Provider not chosen yet' : a.via === 'computer' ? 'Read by DueDesk Mail on your computer' : a.via === 'cloud' ? 'Claude connects to it directly' : viaName(a.via)) + (a.via !== 'computer' && a.prov ? ', ' + provName(a.prov) : '') + '. This page never asks for its password.' }), h('ol', { class: 'acc-steps' }, D.accountSteps(a).map((s) => h('li', null, linked(s)))), D.ownProcedure() && a.via !== 'file' ? [h('b', { class: 'acc-nl', text: 'Setup note for Claude' }), n.ta] : null),
+        h('div', { class: 'dlg-b' }, h('p', { class: 'set-p3', text: (unknown(a) ? 'Provider not chosen yet' : a.via === 'computer' ? 'Read by DueDesk Mail on your computer' : a.via === 'cloud' ? 'Claude connects to it directly' : viaName(a.via)) + (a.via !== 'computer' && a.prov ? ', ' + provName(a.prov) : '') + '. This page never asks for its password.' }), pw ? h('div', { class: 'acc-pw', id: 'acc-pw', 'data-kind': pw.kind }, ic('key'), h('div', null, h('small', { text: 'Which password?' }), h('b', { text: pw.title }), h('p', { text: pw.text }))) : null, h('ol', { class: 'acc-steps' }, steps.map((s) => h('li', null, linked(s)))), stuck ? h('p', { class: 'set-p3', id: 'acc-stuck', text: stuck }) : null, D.ownProcedure() && a.via !== 'file' ? [h('b', { class: 'acc-nl', text: 'Setup note for Claude' }), n.ta] : null),
         h('div', { class: 'dlg-f' }, D.btn('Close', close), !D.ownProcedure() || a.via === 'file' ? null : D.btn('Copy setup note', n.copy, { icon: 'copy', id: 'acc-copy' }), a.via !== 'file' && D.ownProcedure() && !D.preview() ? D.btn('Send to Claude', () => { close(); D.act.tell(D.accountNote(a)); }, { cls: 'pr', icon: 'chat', id: 'acc-send' }) : null));
     }, 'dlg lg');
   };

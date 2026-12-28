@@ -2,7 +2,9 @@ from lib import *
 import math
 
 pg = lambda k: 'page %d' % PG[k]
+Pg = lambda k: 'Page %d' % PG[k]
 SAY = 'Set up DueDesk for me from this zip.'
+CONNECT_CROP = (0.20, 0.085, 0.80, 0.755)
 
 
 def field_(c, x, ytop, w, label, value, hot=False, h=17, mono=False):
@@ -59,16 +61,157 @@ def setup(c):
     top = y; y = big(c, 3, 'Answer the questions, then type "continue"', y)
     y = P(c, '<b>a.</b> Open the link. DueDesk asks six short questions: its name, your areas of life, your accounts, what you track, the look, and how to start (%s).<br/>'
              '<b>b.</b> Go back to the chat and send <b>continue</b>.' % pg('first'), tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude now checks your mail and calendar, collects your tasks for the first time and turns on the daily collection. If an account is not connected yet, it names it. Then open '
-             '<font name="MonoM" size="8" color="#7A2E8E">claude.ai/customize/connectors</font>, press <b>Connect</b> next to it, sign in, and send <b>continue</b> again.', tx, y - 6, tw, 'cell')
+    y = P(c, 'Claude now checks your mail and calendar, collects your tasks for the first time and turns on the daily collection. If a mailbox is not connected yet, it says which one and what to press. %s shows the way for each kind of mailbox.' % Pg('mail'), tx, y - 6, tw, 'cell')
     sh = shot(c, 'claude-next', ix, top - 30, iw, crop=(0.281, 0.09, 0.719, 0.455))
     y = min(y, top - 30 - sh) - 20
     half = (CW - 16) / 2
-    a = note(c, 'You are done when', 'Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. From then on tasks arrive every working day, also when your computer is off. '
+    a = note(c, 'You are done when', 'Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. From then on tasks arrive every working day. '
              'To have it as an app, open it and go to Settings, Install.', M, y, half, FOREST)
-    b = note(c, 'What you need', 'A paid Claude plan, and one mailbox Claude can connect to: Gmail or Google Workspace, or a Microsoft 365 work or school mailbox. Google Calendar, Outlook calendar and Slack are welcome too.', M + half + 16, y, half, AMBER)
+    b = note(c, 'What you need', 'A paid Claude plan, and the address of each mailbox you want read: work, school, personal, or all of them. Every kind of mailbox can be connected (%s). Slack and your calendar are welcome too.' % pg('mail'), M + half + 16, y, half, AMBER)
     y = min(a, b) - 14
     note(c, 'Already keep tasks in DueDesk on a computer or phone?', 'In that copy, open Settings, Data and backup, and press <b>Save a backup</b>. In step 1, add that file under Context next to the zip. Your tasks, notes and settings move in with you.', M, y, CW, PLUM)
+    c.showPage()
+
+
+IT_NOTE = ('Hello, please allow the Microsoft 365 connector of Claude (by Anthropic) for our organisation, or for my account. It needs a one-time admin consent: a Global Administrator opens '
+           'https://claude.ai/customize/connectors, connects Microsoft 365 and accepts for the organisation. I use it to read my own mail and calendar.')
+
+
+def mail(c):
+    """Which way a mailbox goes, and the way that most of them go."""
+    page(c, PG['mail'], 'Let Claude collect your tasks', PLUM)
+    y = h1(c, 'Connect your mailboxes', H - 62, 'Work, school, personal: as many as you like. Look at how you open each one. The table says how to connect it and which password it wants.')
+    y -= 18
+    A, B = '<font color="#7A2E8E"><b>A.</b> Claude, directly</font>', '<font color="#0F766E"><b>B.</b> DueDesk Mail</font>'
+    y = table(c, M, y, [196, 118, CW - 314], [
+        ['How you open this mailbox today', 'Connect it with', 'Which password'],
+        ['<b>Gmail</b>, at mail.google.com or in its app. Many work and school addresses are Gmail too', A, 'Your <b>normal</b> Google password, on the page of Google'],
+        ['<b>Outlook</b>, at outlook.com or outlook.office.com', A, 'Your <b>normal</b> Microsoft password, on the page of Microsoft'],
+        ['<b>Zoho Mail</b>, <b>Fastmail</b> or <b>Titan</b>', A, 'Your <b>normal</b> password, on their page'],
+        ["Your <b>company's own mail</b>, such as mail.company.com, or a program that your IT person set up", B + '<br/>%s' % pg('pcmail'), 'Your <b>normal</b> work mail password, in the form of DueDesk Mail'],
+        ['<b>Yahoo</b> or <b>iCloud</b>', B + '<br/>%s' % pg('pcmail'), 'An <b>app password</b>, see %s' % pg('pchelp')],
+        ['You do not know', 'Choose <b>Not sure</b>', 'Claude finds out and tells you'],
+    ], color=PLUM)
+    y -= 18
+    lw = 262; ix = M + lw + 24; iw = CW - lw - 24
+    caps(c, 'A. Claude, directly', M, y, color=PLUM); rule(c, M, y - 7, CW, PLUM, 1.1)
+    y -= 20; top = y
+    y = P(c, 'Your computer can be off. Do this once for each mailbox:', M, y, lw, 'cell') - 8
+    y = step(c, 1, 'Open the list of connectors', 'Go to <font name="MonoM" size="8.6" color="#7A2E8E">claude.ai/customize/connectors</font>.', M, y, lw, PLUM, 9)
+    y = step(c, 2, 'Press Connect', 'It is next to <b>Gmail</b>, <b>Microsoft 365</b>, <b>Zoho Mail</b>, <b>Fastmail</b> or <b>Titan Email</b>.', M, y, lw, PLUM, 9)
+    y = step(c, 3, 'Sign in as that mailbox', 'Type your normal password on the page of Google, Microsoft or the other company. Claude and DueDesk never see it.', M, y, lw, PLUM, 9)
+    y = step(c, 4, 'Go back to the chat', 'Send <b>continue</b>. Claude reads the mailbox from then on, every working day.', M, y, lw, PLUM, 9)
+    # the drawn list of connectors
+    fh = 172; ill_frame(c, ix, top, iw, fh, PLUM); box(c, ix + 12, top - 11, iw - 24, fh - 22, SURF, RULE, 6)
+    txt(c, 'Connectors', ix + 24, top - 28, 'SansB', 9.4, INK)
+    def btn(label, right, yy, hot=True):
+        w_ = stringWidth(label, 'SansB', 7.4) + 16
+        c.setFillColor(PLUM if hot else WASH2); c.roundRect(right - w_, yy - 4.6, w_, 15, 4, stroke=0, fill=1); txt(c, label, right - w_ / 2, yy, 'SansB', 7.4, white if hot else INK2, 'c')
+    yy = top - 50
+    for nm, sub, label, hot in (('Gmail', 'you@gmail.com', 'Add another account', True), ('Microsoft 365', 'Mail and calendar', 'Connect', True), ('Google Calendar', 'you@gmail.com', 'Connected', False), ('Zoho Mail', '', 'Connect', True)):
+        c.setFillColor(TINT[PLUM]); c.roundRect(ix + 24, yy - 7, 17, 17, 4, stroke=0, fill=1); txt(c, nm[0], ix + 32.5, yy - 1.6, 'SansB', 8.4, PLUM, 'c')
+        txt(c, nm, ix + 49, yy + (3 if sub else -1), 'SansM', 8.4, INK)
+        if sub: txt(c, sub, ix + 49, yy - 6.4, 'Sans', 6.8, INK3)
+        btn(label, ix + iw - 24, yy - 1.4, hot); rule(c, ix + 24, yy - 13, iw - 48, WASH2, 0.7); yy -= 28
+    txt(c, 'Drawing. The real page may look a little different.', ix + iw / 2, top - fh - 10, 'Sans', 7, INK4, 'c')
+    b = P(c, '<b>A second Gmail, or a school address at Google.</b> Open <b>Gmail</b> on that same page, press <b>Add another account</b> and sign in with the other address.', ix, top - fh - 18, iw, 'cell')
+    y = min(y, b) - 14
+    # Microsoft at work
+    ih = ph('"' + IT_NOTE + '"', CW - 28, style('SansI', 8.6, 12.4, INK2)) + 64
+    c.setFillColor(TINT[AMBER]); c.roundRect(M, y - ih, CW, ih, 7, stroke=0, fill=1)
+    txt(c, 'Microsoft says that an administrator has to approve?', M + 14, y - 18, 'SansB', 10.2, INK)
+    yy = P(c, 'That is normal for a work or school mailbox. It is done once for the whole workplace. Send this to your IT person. DueDesk has it ready to copy, under Settings, Accounts, <b>How to connect</b>:', M + 14, y - 23, CW - 28, 'cell')
+    P(c, '"' + IT_NOTE + '"', M + 14, yy - 4, CW - 28, style('SansI', 8.6, 12.4, INK2))
+    c.showPage()
+
+
+def company(c):
+    """DueDesk Mail, for a company's own mail server."""
+    page(c, PG['pcmail'], 'Let Claude collect your tasks', TEAL)
+    y = h1(c, "Your company's own mail server", H - 62, 'Only your own computer can reach such a mailbox. A small add-on, DueDesk Mail, lets Claude read it there. Setting it up takes about three minutes, once.')
+    y -= 16
+    lw = 268; ix = M + lw + 24; iw = CW - lw - 24; tx = M + 36; tw = lw - 36
+    say_ = lambda t: '<font name="SansB" color="#0F766E">%s</font>' % t
+    def big_(n, title, yy):
+        c.setFillColor(TEAL); c.circle(M + 13, yy - 13, 13, stroke=0, fill=1); txt(c, str(n), M + 13, yy - 17.6, 'SansB', 13, white, 'c')
+        P(c, title, M + 36, yy - 3, CW - 40, style('SerifB', 15, 19, INK)); return yy - 30
+    # 1
+    top = y; y = big_(1, 'Install DueDesk Mail', y)
+    y = P(c, '<b>a.</b> Use the computer where you have the Claude app (<font name="MonoM" size="8.6">claude.ai/download</font>).<br/>'
+             '<b>b.</b> Right-click <b>DueDesk-%s.zip</b> and choose <b>Extract All...</b> (on a Mac, double-click it).<br/>'
+             '<b>c.</b> In the folder that opens, double-click <b>DueDesk Mail</b>.<br/>'
+             '<b>d.</b> If Windows asks which app to use, choose <b>Claude</b>.<br/>'
+             '<b>e.</b> Press <b>Install</b>.' % VER, tx, y - 2, tw, style(size=9.8, lead=15))
+    fh = 150; ill_frame(c, ix, top, iw, fh, TEAL)
+    box(c, ix + 12, top - 11, 98, 74, SURF, RULE, 5)
+    for i, nm in enumerate(('START HERE - DueD...', 'DueDesk Mail', 'Set up with Claude')):
+        ry = top - 27 - i * 19
+        if i == 1: c.setFillColor(HexColor('#CDEBE7')); c.rect(ix + 13, ry - 6, 96, 18, stroke=0, fill=1)
+        (folder_icon(c, ix + 18, ry - 2, 9, 7) if i == 2 else file_icon(c, ix + 18.6, ry - 3.4, 8, 10.4, TEAL if i == 1 else RED)); txt(c, nm, ix + 33, ry, 'SansB' if i == 1 else 'Sans', 7.2, INK if i == 1 else INK3)
+    arrow(c, ix + 114, top - 46, ix + 128, top - 46, TEAL, 1.5, 5.5)
+    bx = ix + 133; bw = iw - 145; box(c, bx, top - 11, bw, 128, SURF, RULE, 5)
+    txt(c, 'Select an app', bx + 8, top - 25, 'SansB', 7, INK); txt(c, 'to open this file', bx + 8, top - 34, 'SansB', 7, INK)
+    for i, nm in enumerate(('Claude', 'Notepad', 'More apps')):
+        ry = top - 53 - i * 19
+        if i == 0: c.setFillColor(HexColor('#CDEBE7')); c.roundRect(bx + 5, ry - 6, bw - 10, 18, 3, stroke=0, fill=1)
+        c.setFillColor(TEAL if i == 0 else RULE); c.roundRect(bx + 10, ry - 2.6, 10, 10, 2.5, stroke=0, fill=1); txt(c, nm, bx + 25, ry, 'SansB' if i == 0 else 'Sans', 7.4, INK if i == 0 else INK3)
+    c.setFillColor(TEAL); c.roundRect(bx + 8, top - 132, bw - 16, 15, 3.5, stroke=0, fill=1); txt(c, 'Always', bx + bw / 2, top - 127.4, 'SansB', 7.2, white, 'c')
+    y = min(y, top - fh) - 15
+    # 2
+    top = y; y = big_(2, 'Password, then switch it on', y)
+    y = P(c, '<b>a.</b> A form opens. Type your work address and your <b>normal password</b> for it, the one you type when you open your work mail. Press <b>Save</b>. Leave the other boxes empty.<br/><b>b.</b> Switch it on: on the same screen, the switch must say <b>Enabled</b>. It is off after the install.', tx, y - 2, tw, style(size=9.8, lead=15))
+    y = P(c, 'The password stays on your computer and goes only to your mail server, which DueDesk Mail finds by itself. Yahoo or iCloud? Type an app password instead (%s).' % pg('pchelp'), tx, y - 6, tw, 'cell')
+    fh = 118; ill_frame(c, ix, top, iw, fh, TEAL); box(c, ix + 12, top - 11, iw - 24, fh - 22, SURF, RULE, 6)
+    for i, (lb, v) in enumerate((('Your work email address', 'alex@company.example'), ('Its password', '\u2022' * 10))):
+        fy = top - 18 - i * 33; txt(c, lb, ix + 23, fy - 7, 'SansM', 6.8, INK3); box(c, ix + 23, fy - 11, iw - 46, 17, SURF, TEAL, 3.5, 0.9); txt(c, v, ix + 30, fy - 22.2, 'Sans', 7.8, INK)
+    c.setFillColor(TEAL); c.roundRect(ix + iw - 74, top - 101, 51, 15, 4, stroke=0, fill=1); txt(c, 'Save', ix + iw - 48.5, top - 96.4, 'SansB', 7.6, white, 'c')
+    c.setFillColor(ACC); c.roundRect(ix + 23, top - 100, 24, 13, 6.5, stroke=0, fill=1); c.setFillColor(white); c.circle(ix + 40.4, top - 93.5, 4.7, stroke=0, fill=1); txt(c, 'Enabled', ix + 53, top - 96.4, 'SansB', 7.6, INK); marker(c, ix + iw - 80, top - 93.5, 'a', AMBER, 6); marker(c, ix + 92, top - 93.5, 'b', AMBER, 6)
+    y = min(y, top - fh) - 15
+    # 3
+    top = y; y = big_(3, 'Send one sentence', y)
+    y = P(c, 'In your DueDesk, open Settings, Accounts, and press <b>How to connect</b> beside your work mail. Press <b>Copy</b>. In the Claude app on this computer open a <b>new chat</b>, paste it and send.', tx, y - 2, tw, style(size=9.8, lead=15))
+    y = P(c, 'Claude checks the mailbox, collects your tasks and turns on the daily collection. If it asks to use a tool, allow it.', tx, y - 6, tw, 'cell')
+    sh = shot(c, 'mail-connect', ix, top, iw, crop=CONNECT_CROP)
+    y = min(y, top - sh) - 16
+    note(c, 'That is all', 'From now on Claude reads this mailbox every working morning. %s shows how to read it at once, and what to do if one of these steps does not work.' % Pg('pchelp'), M, y, CW, TEAL)
+    c.showPage()
+
+
+def company_help(c):
+    """DueDesk Mail from day to day, and what to do when something is in the way."""
+    page(c, PG['pchelp'], 'Let Claude collect your tasks', TEAL)
+    y = h1(c, 'Your work mail from day to day', H - 62, 'Nothing to do once it is connected. This page is for the moment you want your mail read now, or when something is in the way.')
+    y -= 18
+    cw3 = (CW - 32) / 3
+    facts = [('When it reads', 'Every working morning at 07:50, when this computer is on and the Claude app is open. Was the computer off? Then it reads when you open the app.'),
+             ('Read it now', 'In the Claude app press <b>Scheduled</b>, then <b>DueDesk work mail</b>, then <b>Run now</b>. In DueDesk, Settings, Accounts, <b>Collect work mail now</b> shows this too.'),
+             ('What it cannot do', 'DueDesk Mail has no way to send, delete, move or mark mail. It reads, and it can leave a draft for you to check.')]
+    hh = max(ph(b_, cw3, 'cell') for _, b_ in facts) + 26
+    for i, (t, b_) in enumerate(facts):
+        x = M + i * (cw3 + 16); rule(c, x, y, cw3, TEAL, 1.1); caps(c, t, x, y - 13, color=TEAL); P(c, b_, x, y - 19, cw3, 'cell')
+    y -= hh + 14
+    caps(c, 'If something is in the way', M, y, color=TEAL); y -= 6
+    y = table(c, M, y, [190, CW - 190], [
+        ['What you see', 'Do this'],
+        ['Nothing opens when you double-click', 'In the Claude app: <b>Settings</b>, <b>Desktop app</b>, <b>Manage</b> next to Extensions, <b>Advanced settings</b>, <b>Install Extension</b>. Pick the file DueDesk Mail.'],
+        ['Claude says it does not find DueDesk Mail', 'It is still switched off. In the same place, open DueDesk Mail and set the switch to <b>Enabled</b>. Then start a <b>new chat</b>.'],
+        ['The password is not accepted, or you changed it at work', 'Open DueDesk Mail in the same place, type the password again and press <b>Save</b>. Then quit the Claude app (right-click its icon near the clock, <b>Quit</b>) and open it again.'],
+        ['Claude says it is a Google or Microsoft mailbox', 'Connect it the easy way instead, with your normal password (%s, way A). Then empty its boxes in DueDesk Mail.' % pg('mail')],
+        ['Claude cannot find your mail server', 'Ask your IT person: "What is our incoming mail (IMAP) server?" Type the answer in the last box of the form and press Save.'],
+        ['A second work mailbox, or a new computer', 'Use the boxes for the second mailbox and press Save. On a new computer, do the three steps on %s again.' % pg('pcmail')],
+    ], color=TEAL)
+    y -= 20
+    caps(c, 'App password: only for Yahoo, iCloud, and Gmail that your school does not let Claude connect to', M, y, color=TEAL); rule(c, M, y - 7, CW, TEAL, 1.1)
+    y = P(c, 'It is a second password of 16 letters that you make once, for DueDesk only. Your normal password stays as it is. Type the 16 letters in the form of DueDesk Mail, where it asks for the password.', M, y - 13, CW, 'cell') - 8
+    mono = lambda t: '<font name="MonoM" size="6.7" color="#0F766E">%s</font>' % t
+    apps = [('Yahoo', mono('login.yahoo.com/account/security') + '<br/>Press <b>Create app password</b>, type DueDesk, press <b>Generate password</b>.'),
+            ('iCloud', mono('account.apple.com') + '<br/>Open <b>Sign-In and Security</b>, then <b>App-Specific Passwords</b>, and make one called DueDesk.'),
+            ('Gmail', mono('myaccount.google.com/apppasswords') + '<br/>Type DueDesk and press <b>Create</b>. It needs 2-Step Verification. Not offered? Ask your IT person.')]
+    hh = max(ph(b_, cw3 - 20, 'cap') for _, b_ in apps) + 34
+    for i, (t, b_) in enumerate(apps):
+        x = M + i * (cw3 + 16); box(c, x, y, cw3, hh, SURF, RULE, 6); txt(c, t, x + 10, y - 17, 'SansB', 10, INK); P(c, b_, x + 10, y - 22, cw3 - 20, 'cap')
+    y -= hh + 12
+    P(c, '<b>Where your password stays.</b> In the password store of your own computer. It goes to your mail server only, over an encrypted connection. DueDesk and the files you share never hold it.', M, y, CW, 'cap')
     c.showPage()
 
 
@@ -111,7 +254,7 @@ def collect(c):
     caps(c, 'Correct it, or ask for more', x2, y0, color=PLUM); rule(c, x2, y0 - 7, w2, PLUM, 1.1)
     yy = P(c, '<b>In DueDesk.</b> Change the task itself. To change how Claude works, add a rule under Routines, for example "Newsletters are never tasks".', x2, y0 - 14, w2, 'cell')
     yy = P(c, '<b>In the chat.</b> Tell Claude in your own words: "The rent goes under Home", or "Also collect on Saturdays".', x2, yy - 5, w2, 'cell')
-    yy = P(c, '<b>Right now.</b> Settings, Accounts, <b>Collect now</b> does the same job straight away.', x2, yy - 5, w2, 'cell')
+    yy = P(c, '<b>Right now.</b> Settings, Accounts, <b>Collect now</b> does the same job straight away. For a company\'s own mail server press <b>Collect work mail now</b> (%s).' % pg('pcmail'), x2, yy - 5, w2, 'cell')
     yy = P(c, '<b>A task that is in nobody\'s mail?</b> Press N and type it. Work that repeats goes under Routines (%s), which open their tasks by themselves.' % pg('routines'), x2, yy - 5, w2, 'cell')
     y = min(left, yy) - 14
     c.setFillColor(WASH2); c.roundRect(M, 52, CW, y - 52, 7, stroke=0, fill=1)

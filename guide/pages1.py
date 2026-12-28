@@ -51,7 +51,7 @@ def start(c):
         txt(c, t, x + 26, y - 113.5, 'SansB', 10.2, INK)
         P(c, b, x + 26, y - 120, sw - 40, 'cap')
     rule(c, M + 22, y - 182, CW - 44, RULE, 0.7)
-    P(c, 'Page %d shows each step with a picture. Page %d says what Claude does each day, and what always stays yours.' % (PG['claude'], PG['collect']), M + 22, y - 189, CW - 44, 'cell')
+    P(c, 'Page %d shows each step with a picture. Page %d connects your mailboxes: work, school and personal. Page %d says what Claude does each day, and what always stays yours.' % (PG['claude'], PG['mail'], PG['collect']), M + 22, y - 189, CW - 44, 'cell')
     y -= hh + 18
     caps(c, 'Or keep it on one device', M, y, color=SLAB); rule(c, M, y - 7, CW, SLAB, 1.1)
     y = P(c, 'It works without an account and without the internet, and your tasks stay on that device. Claude cannot reach such a copy, so tasks come in when you type them or when you swap a file with Claude.', M, y - 13, CW, 'cell') - 10
@@ -68,6 +68,7 @@ def start(c):
     caps(c, 'What is in the package', M, y, color=SLAB); rule(c, M, y - 7, CW, SLAB, 1.1)
     y -= 15
     rows = [('pdf', 'START HERE - DueDesk guide.pdf', 'This guide.'),
+            ('mail', 'DueDesk Mail.mcpb', "Lets Claude read a company's own mail server (%s)." % pg('pcmail')),
             ('dir', 'Set up with Claude', 'What Claude uses to set DueDesk up for you. You do not open it.'),
             ('txt', 'CLAUDE.md', 'One note that shows Claude where to begin.'),
             ('cmd', 'Install DueDesk on Windows.cmd', 'One double-click installs the Windows app.'),
@@ -76,7 +77,7 @@ def start(c):
             ('dir', 'files', 'What the installers use, and licences. Leave it next to them.')]
     for kind, name, what in rows:
         if kind == 'dir': folder_icon(c, M + 1, y - 12, 13, 10.5)
-        else: file_icon(c, M + 2.5, y - 12.6, 10, 12.6, {'pdf': RED, 'cmd': TEAL, 'txt': PLUM, 'apk': FOREST}[kind])
+        else: file_icon(c, M + 2.5, y - 12.6, 10, 12.6, {'pdf': RED, 'mail': PLUM, 'cmd': TEAL, 'txt': PLUM, 'apk': FOREST}[kind])
         txt(c, name, M + 24, y - 9.4, 'MonoM', 8.4, INK); txt(c, what, M + 222, y - 9.4, 'Sans', 8.7, INK3)
         y -= 17.2
     c.showPage()
@@ -324,21 +325,22 @@ def accounts(c):
     y -= 20
     lw = 300
     hh = shot(c, 'claude-collect', M, y, 352, crop=(0.40, 0.17, 1.0, 0.61))
-    P(c, 'This is the list inside Claude. Each row has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off for a while. The label on the right says when Claude last read it.', M + 372, y - 2, CW - 372, 'cell')
+    P(c, 'This is the list inside Claude. Each row has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off for a while. ', M + 372, y - 2, CW - 372, 'cell')
+    P(c, '<b>The label on the right.</b> Read today: all is well. Not connected yet: press <b>How to connect</b>. Could not be read: the line under the address says why.', M + 372, y - 96, CW - 372, 'cell')
     y -= hh + 18
     y0 = y
     y = step(c, 1, 'Open Settings, then Accounts', '<b>Settings</b> is at the bottom of the sidebar (on a phone: <b>More</b>, then <b>Settings</b>). <b>Accounts</b> is the first item under Your workspace.', M, y, lw, TEAL)
     y = step(c, 2, 'Press "Add an account"', 'Pick what it is: <b>Work mail</b>, <b>Personal mail</b>, <b>School mail</b>, <b>Slack</b>, <b>Calendar</b> or <b>Other mail</b>. A second personal mailbox is just another <b>Personal mail</b>.', M, y, lw, TEAL)
-    y = step(c, 3, 'Type the address', 'DueDesk guesses the provider from it (gmail.com is Gmail, outlook.com is Outlook). Choose <b>How Claude reads it</b> and the <b>Space</b>, then press <b>Add account</b>.', M, y, lw, TEAL)
-    y = step(c, 4, 'Follow the steps it shows', 'A window called <b>Connect</b> lists what to do for that account. Inside Claude that is all: the next collection reads every account that is on. If you need help with a step, press <b>Copy setup note</b> and paste it to Claude.', M, y, lw, TEAL)
+    y = step(c, 3, 'Type the address', 'DueDesk knows Gmail and Outlook from the address. For any other it asks <b>Who runs this mailbox?</b> <b>Not sure</b> is a fine answer. Choose the <b>Space</b> and press <b>Add account</b>.', M, y, lw, TEAL)
+    y = step(c, 4, 'Follow the steps it shows', 'A window called <b>Connect</b> lists what to do for that mailbox, with the sentences ready to copy. %s shows the same steps with pictures.' % Pg('mail'), M, y, lw, TEAL)
     x2, w2 = M + lw + 22, CW - lw - 22
-    sh = shot(c, 'acc-how', x2, y0 + 2, w2, crop=(0.20, 0.085, 0.80, 0.75))
+    sh = shot(c, 'acc-form', x2, y0 + 2, w2, crop=(0.20, 0.085, 0.80, 0.75))
     yy = y0 + 2 - sh - 10
     y = min(y, yy) - 6
     table(c, M, y, [118, CW - 118], [
         ['How Claude reads it', 'What it means'],
-        ['Claude connector', 'Claude reads it in the cloud, through a connector you switch on once at claude.ai/customize/connectors: Gmail (one account at a time), Google Calendar, Slack, or Microsoft 365 (work or school accounts). You sign in there, never in DueDesk.'],
-        ['On my computer', 'For an IMAP mailbox or a second Gmail account. The daily collection cannot reach it. The easy way is to let that mailbox forward to a connected one, if its owner allows it.'],
+        ['Claude, directly', 'Claude connects to the mailbox by itself, through a connector that you switch on once. Your computer can be off. Gmail and Google Workspace (more than one address too), Microsoft 365 and Outlook.com, Zoho, Fastmail, Titan, Slack and calendars (%s).' % pg('mail')],
+        ['DueDesk Mail', "For a company's own mail server. A small add-on on your computer reads it, when that computer is on and the Claude app is open (%s)." % pg('pcmail')],
         ['Update files', 'For a copy on your own device: save a file for Claude, and import the update file it sends back (%s).' % pg('collect')],
     ], color=TEAL)
     c.showPage()

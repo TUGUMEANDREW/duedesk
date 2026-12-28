@@ -29,6 +29,20 @@ You need `DueDesk-3.2.zip`. Set it up inside Claude in three steps:
 The guide in the zip (**START HERE - DueDesk guide.pdf**) shows each step with a
 picture, and how to install DueDesk on Windows, Android or in a browser.
 
+### Work, school and personal mail
+
+| The mailbox | Who reads it | Computer on? | Password |
+|---|---|---|---|
+| Gmail and Google Workspace (several), Microsoft 365 and Outlook.com, Zoho, Fastmail, Titan | Claude, through its own connectors | Not needed | The normal one, on the provider's page |
+| A company's own mail server | **DueDesk Mail**, an add-on for the Claude desktop app | Needed | The normal one of that mailbox |
+| Yahoo, iCloud, and a Google mailbox whose school blocks the connector | **DueDesk Mail** | Needed | An app password |
+
+DueDesk Mail (`DueDesk Mail.mcpb` in the zip) is installed with a double-click,
+finds the mail server by itself, and can read and save drafts only. After the
+install its switch must be set to Enabled. The daily collection of such a mailbox
+is a second scheduled task, tied to that computer. Settings, Accounts,
+**Collect work mail now** shows how to run it at any time.
+
 ## How doubles and lost edits are prevented
 
 `app/js/05-merge.js` is the one place that decides what may be written, for an
@@ -41,6 +55,8 @@ the same file).
   field is never overwritten by Claude or by an import.
 - Deleted items leave a mark in `meta/deleted`, so they do not come back.
 - Notes, mail links and checklists are joined, never replaced.
+- A long mail conversation keeps one name, also after the mail program drops its
+  oldest mails from the list (`mail-tool/src/names.js`).
 - A save is whole or not at all. If it fails, the screen goes back to what is stored.
 
 ## Folder map
@@ -51,9 +67,10 @@ the same file).
 | `windows/` | `Install DueDesk on Windows.cmd`, `install.ps1`, the uninstaller and the icon |
 | `android/` | The Android wrapper (a WebView around `app/`), its build script and signer |
 | `claude-setup/` | What Claude follows: `START HERE.md` (set up and update), `refresh-procedure.md` (each collection), `by-hand.md` (swapping files), `helper-cli.js` (plans and checks every write), `CLAUDE.md` (goes to the top of the zip) |
+| `mail-tool/` | DueDesk Mail: `src/` (`boxes.js` finds the server and knows which password it wants, `mailbox.js` reads, `files.js` opens attachments, `names.js` names conversations), `manifest.json` (the form people fill in), `build.mjs`, `test/` |
 | `guide/` | The PDF guide: `build.py` draws it and stops if text runs off a page, `readme-shots.mjs` takes its screenshots |
 | `tests/` | Playwright tests (see below) |
-| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `mkicons.py` |
+| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `mkicons.py` |
 
 ## Run it locally
 
@@ -76,6 +93,9 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node tests/t31-merge.mjs` | The merge engine: doubles, owner's changes, deletes, notes, routines, threads |
 | `node tests/t31-helper.mjs` | The helper script Claude runs: plan, check, first documents |
 | `node tests/t31-app.mjs` | Imports, undo, failed saves, two windows, and the page inside Claude with a pretend database (build the page first) |
+| `node tests/t32-mail.mjs` | Work mail: the two collections, the steps for each kind of mailbox, and which password each one wants (build the page first) |
+| `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
+| `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
 | `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |
 | `node tests/apk-web-test.mjs` | The Android build's web layer with a fake Android bridge |
@@ -90,8 +110,8 @@ After a change to `claude-setup/` or `app/js/05-merge.js`, run
 
 ## Build a release
 
-`./release.sh` checks the code, builds the page and helper for Claude, the
-Android app, the guide and `dist/DueDesk-3.2.zip`, then tests the unzipped package.
+`./release.sh` checks the code, builds the page and helper for Claude, DueDesk
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.2.zip`, then tests the unzipped package.
 
 Two things are not in this repo and must be put back by hand before building the
 Android app:
@@ -107,3 +127,6 @@ Android app:
 - The Android app on a real phone (its web layer is tested in Chrome).
 - Live weather.
 - The three-step setup by a second person in their own Claude account.
+- DueDesk Mail on a Mac. On Windows it was installed and read a company mailbox
+  and a Google school mailbox.
+- The daily run of DueDesk Mail as a scheduled task on somebody's computer.
