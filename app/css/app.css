@@ -1191,6 +1191,8 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 .acc-k:hover, .acc-k:focus-visible { border-color: var(--accent); background: var(--accent-wash); }
 .acc-k svg { grid-row: span 2; color: var(--accent); margin-top: 2px; }
 .acc-k small { color: var(--ink-3); font-size: var(--fs-xs); }
+.acc-pw { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 12px 14px; margin: 10px 0 12px; border: 1px solid var(--accent); border-radius: var(--r-2); background: var(--accent-wash); } .acc-pw svg { color: var(--accent); margin-top: 2px; }
+.acc-pw small { display: block; color: var(--ink-3); font-size: var(--fs-xs); } .acc-pw p { margin: 2px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); }
 .acc-steps { margin: 8px 0 14px; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
 .acc-nl { display: block; font-size: var(--fs-sm); margin-bottom: 4px; }
 /* 3.0: review fixes */
@@ -1198,3 +1200,28 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 @media (hover: none) { .sp-back { min-height: 40px; } .sp-h2 .seg button { min-height: 40px; } }
 .ob-acc { display: grid; gap: 6px; }
 .ob-acc .in { margin: 0 0 4px; }
+.ob-pw { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--ink-2); margin: 0 0 8px; } .ob-pw[hidden] { display: none; } .ob-pw .fh { color: var(--ink-3); }
+.acc-b .acc-w { color: var(--ink-2); }
+
+/* 3.1: how tasks get in, and what an import would do */
+.way { border: 1px solid var(--rule-2); border-radius: var(--r-3, 12px); padding: 16px 18px; margin: 12px 0; max-width: 720px; display: grid; gap: 8px; }
+.way.best { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.way h4 { margin: 0; font: 650 var(--fs-md)/1.35 var(--f-display); }
+.way p { color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.55; max-width: 66ch; }
+.way-t { justify-self: start; font-size: var(--fs-xs); font-weight: 600; color: var(--accent); background: var(--accent-wash); border-radius: 99px; padding: 3px 9px; }
+.way .acc-steps { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink); gap: 10px; } .way .acc-steps .btn { margin-top: 6px; }
+.way-n { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border-top: 1px solid var(--rule); padding-top: 12px; }
+.way a:not(.btn), .acc-steps a:not(.btn) { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 6px; } .say .btn { margin-top: 0 !important; } .say .in { text-overflow: ellipsis; }
+.imp-l { list-style: none; margin: 12px 0 14px; padding: 0; display: grid; border-top: 1px solid var(--rule); }
+.imp-l li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); align-items: baseline; } .imp-l b { font-weight: 650; text-align: right; } .imp-l small { display: block; color: var(--ink-3); font-size: var(--fs-sm); }
+
+/* ---------- when Claude collects, and the start (58-collect) ---------- */
+.tm { display: grid; gap: 14px; } .tm-b { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: start; } .tm-b .in { width: 132px; }
+.tm .pick { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); max-width: none; } #tm-w { color: var(--ink-2); font-weight: 600; }
+.cns { display: grid; border: 1px solid var(--rule-2); border-radius: var(--r-2); }
+.cn { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 14px; min-height: 54px; } .cn + .cn { border-top: 1px solid var(--rule); }
+.cn > svg { color: var(--ink-3); } .cn div { display: grid; gap: 1px; min-width: 0; } .cn div b { font-weight: 600; } .cn div span { color: var(--ink-3); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
+.cn-s { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); color: var(--ink-3); } .cn-s.ok { color: var(--ok); font-weight: 600; }
+.say-app { display: grid; gap: 6px; margin-top: 8px; justify-items: start; } .say-app .say { width: 100%; margin-top: 0; } .acc-steps .fh, .say-app .fh { color: var(--ink-3); font-size: var(--fs-sm); display: block; margin-top: 4px; }
+@media (max-width: 520px) { .cn { grid-template-columns: 20px minmax(0, 1fr); } .cn > .btn, .cn > .cn-s { grid-column: 2; justify-self: start; } }

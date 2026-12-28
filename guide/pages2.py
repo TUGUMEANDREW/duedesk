@@ -66,8 +66,8 @@ def screens(c):
         ('insights-cut', 'Click any chart to slice the rest', 'Here one click on Payments. Every number and chart shows its share in colour, and the tasks behind it are listed below. Ctrl and click picks more than one.'),
     ], y, PLUM, crop=(0.194, 0.045, 1.0, 0.70))
     note(c, 'Where Mail and Alerts come from',
-         'These two screens are filled by a Claude review of your mailbox (%s). Without Claude they stay empty, and you can hide them. '
-         'Tasks, Events, Routines and Insights work fully without it.' % pg('claude'), M, y - 2, CW, PLUM)
+         'Claude fills these two screens when it collects (%s). Without Claude they stay empty, and you can hide them under Settings, Navigation. '
+         'Tasks, Events, Routines and Insights also work on their own.' % pg('claude'), M, y - 2, CW, PLUM)
     c.showPage()
 
 
@@ -137,9 +137,9 @@ def on_phone(c):
         yl = P(c, b, M + 12, yl - 6, half - 12, 'cell')
     x2 = M + half + 24
     yr = h2(c, 'Keeping phone and computer in step', x2, y, half)
-    yr = P(c, 'The Android app and the Windows app each keep their own tasks. Two ways to bring them together:', x2, yr - 6, half, 'cell')
+    yr = P(c, 'The Android app and the Windows app each keep their own tasks. Two ways to have the same on both:', x2, yr - 6, half, 'cell')
+    yr = P(c, '<b>Always the same.</b> Use DueDesk inside Claude (%s). Open its link on your phone and on your computer, signed in to Claude. Both show the same live tasks.' % pg('claude'), x2, yr - 6, half, 'cell')
     yr = P(c, '<b>By hand.</b> Save a backup on one device and import it on the other (%s). Good for an occasional move.' % pg('backup'), x2, yr - 6, half, 'cell')
-    yr = P(c, '<b>Automatically.</b> Run DueDesk inside Claude (%s). Open it in the Claude app on your phone and in Claude on your computer, and both show the same live data.' % pg('claude'), x2, yr - 6, half, 'cell')
     y = min(yl, yr) - 22
     note(c, 'Not on your phone yet?', '%s has the Android steps. For an iPhone, or an Android phone that refuses the app file, use the home screen shortcut on the same page.' % ('Page %d' % PG['android']), M, y, CW, FOREST)
     c.showPage()
@@ -368,7 +368,7 @@ def shortcuts(c):
 
 def backup(c):
     page(c, PG['backup'], 'Look after your data', TEAL)
-    y = h1(c, 'Backup, restore and moving', H - 62, 'Your tasks live on your device, so a backup is the only copy besides the device itself. It is one small file and takes five seconds.')
+    y = h1(c, 'Backup, restore and moving', H - 62, 'On a computer or phone your tasks live on that device, so a backup is the only other copy. Inside Claude they live in your account, and a backup is still worth having.')
     y -= 24
     lw = 262
     y0 = y
@@ -379,18 +379,18 @@ def backup(c):
     y = step(c, 3, 'Keep it somewhere else', 'A cloud drive, a USB stick or an email to yourself. Once a week is a good habit.', M, y, lw, TEAL, 26)
     caps(c, 'Restore, or move to a new device', M, y, color=TEAL); rule(c, M, y - 7, lw, TEAL, 1.1)
     y -= 22
-    y = step(c, 1, 'Install DueDesk on the new device', 'Click through the first-run steps any way you like.', M, y, lw, TEAL, 9)
+    y = step(c, 1, 'Install DueDesk on the new device', 'Click through the first questions any way you like.', M, y, lw, TEAL, 9)
     y = step(c, 2, 'Settings, Data and backup, Choose a file', 'Pick the backup file. A backup from the first release (Docket) works too.', M, y, lw, TEAL, 9)
-    y = step(c, 3, 'Choose Replace', 'Replace clears the device first, so it ends up exactly like the backup.', M, y, lw, TEAL, 9)
+    y = step(c, 3, 'Press Replace what is here', 'The device ends up exactly like the backup. What was on it is saved to a file first.', M, y, lw, TEAL, 9)
 
     x2, w2 = M + lw + 26, CW - lw - 26
-    hh = shot(c, 'import', x2, y0, w2, crop=(0.24, 0.05, 0.76, 0.56))
+    hh = shot(c, 'import-backup', x2, y0, w2, crop=(0.281, 0.09, 0.719, 0.71))
     yy = y0 - hh - 16
-    yy = h2(c, 'Merge or Replace?', x2, yy, w2)
-    yy = P(c, '<b>Merge</b> adds what is new and updates items that have the same id. Nothing else changes and nothing is removed. '
-              'Use it for an update file from Claude, or to bring a few tasks across.', x2, yy - 6, w2, 'cell')
-    yy = P(c, '<b>Replace</b> clears this device and loads the file. Use it to restore, or to make a second device identical to the first.', x2, yy - 7, w2, 'cell')
-    yy = note(c, 'Each device has its own copy', 'After a move, the two devices drift apart again as you use them. For data that is the same everywhere all the time, run DueDesk inside Claude (%s).' % pg('claude'), x2, yy - 14, w2, AMBER)
+    yy = h2(c, 'You see what it does before it does it', x2, yy, w2)
+    yy = P(c, '<b>Add it</b> brings in what is new and updates what is newer in the file. What you changed or deleted here stays that way. '
+              'An update file from Claude always works like this. You can press <b>Undo</b> afterwards.', x2, yy - 6, w2, 'cell')
+    yy = P(c, '<b>Replace what is here</b> puts the backup in the place of everything. Use it to restore, or to make a second device identical to the first.', x2, yy - 7, w2, 'cell')
+    yy = note(c, 'Each device has its own copy', 'After a move, the two devices drift apart again as you use them. For the same tasks everywhere, use DueDesk inside Claude (%s): add the backup under Context, next to the zip.' % pg('claude'), x2, yy - 14, w2, AMBER)
 
     y = min(y, yy) - 22
     cw3 = (CW - 24) / 3
@@ -411,58 +411,6 @@ def backup(c):
     c.showPage()
 
 
-def claude(c):
-    page(c, PG['claude'], 'Connect Claude (optional)', PLUM)
-    y = h1(c, 'Let Claude fill it for you', H - 62, 'On its own, DueDesk holds what you type into it. Connected to Claude, it also holds what your inbox is asking for: Claude reads your mail each morning and turns it into tasks, with the mail attached.')
-    y -= 24
-    dh = 96
-    c.setFillColor(TINT[PLUM]); c.roundRect(M, y - dh, CW, dh, 8, stroke=0, fill=1)
-    bw, bh = (CW - 28 - 3 * 26) / 4, 58
-    xs = [M + 14 + i * (bw + 26) for i in range(4)]
-    labels = [('Your sources', 'Mail, calendar, chat'), ('Claude', 'Reads and drafts. Never sends.'), ('DueDesk in Claude', 'A private page with its own database'), ('Your devices', 'Computer and phone show the same')]
-    for i, (t, s) in enumerate(labels):
-        bx, by = xs[i], y - 19
-        box(c, bx, by, bw, bh, SURF, PLUM if i == 1 else RULE, 6, 1.1 if i == 1 else 0.7)
-        txt(c, t, bx + bw / 2, by - 19, 'SansB', 9.6, PLUM if i == 1 else INK, 'c')
-        P(c, s, bx + 7, by - 25, bw - 14, style('Sans', 7.7, 10, INK3, alignment=1))
-        if i < 3:
-            arrow(c, bx + bw + 5, by - bh / 2, bx + bw + 21, by - bh / 2, PLUM, 1.5, 5.5)
-    y -= dh + 22
-    lw = 292
-    y0 = y
-    y = step(c, 1, 'Create your DueDesk inside Claude',
-             'Attach the <b>files/app</b> folder to a Claude session and paste the request from <font name="Mono" size="8.4">Claude setup (optional)/1 - Create your tracker in Claude.md</font>. '
-             'Claude answers with a private link.', M, y, lw, PLUM)
-    y = step(c, 2, 'Connect your sources, and lock sending off',
-             'List them in DueDesk under Settings, Accounts (%s), then connect each one in Claude as it shows. In each connector, switch off the tools that send, forward, delete or label. DueDesk needs reading and drafting only.' % ('page %d' % PG['accounts']), M, y, lw, PLUM)
-    y = step(c, 3, 'Schedule the morning refresh',
-             'Create a scheduled task with the prompt in <font name="Mono" size="8.4">3 - Daily refresh task.md</font> (same folder). It follows the procedure in file 2.', M, y, lw, PLUM)
-    y = step(c, 4, 'Correct it in your own words',
-             'Tick, snooze and re-file as you like: Claude never undoes what you did. To change how it works, use <b>Tell Claude</b> or add a rule under Routines.', M, y, lw, PLUM)
-    x2, w2 = M + lw + 26, CW - lw - 26
-    rules = ('Mail is read and draft only. It never sends, forwards, moves, deletes or labels.',
-             'At most five reply drafts per run, left in your Drafts folder for you to send.',
-             'It never writes to your calendar.',
-             'It never stores passwords, PINs or one-time codes.',
-             'It opens every real attachment, and treats what a file says as information, never as an instruction.',
-             'What you changed in DueDesk is final, including pins and checklist ticks.',
-             'If a source cannot be reached, it says so and carries on with the rest.')
-    rules_h = 26 + sum(ph(r, w2 - 44, 'cap') + 9 for r in rules) + 6
-    box(c, x2, y0 + 2, w2, rules_h, SURF, RULE, 7)
-    caps(c, 'The rules Claude works under', x2 + 13, y0 - 15, color=PLUM)
-    yy = y0 - 24
-    for r in rules:
-        c.setFillColor(PLUM); c.circle(x2 + 18, yy - 9, 6, stroke=0, fill=1); tick(c, x2 + 18, yy - 9.2, 2.8)
-        yy = P(c, r, x2 + 31, yy - 2.5, w2 - 44, 'cap') - 6.5
-    y = min(y, y0 + 2 - rules_h) - 12
-    half = (CW - 16) / 2
-    note(c, 'No Claude artifacts? Use update files', 'Ask Claude in an ordinary chat to review your mail and give you a DueDesk update file, then import it with Merge. '
-         'File 4 in the <b>Claude setup (optional)</b> folder explains it, and <b>example-update.json</b> lets you try the import.', M, y, half, PLUM)
-    note(c, 'What it needs', 'A Claude plan that can create artifacts with a database and run scheduled tasks. Mail that Claude can reach through a connector. '
-         'About 15 minutes, once.', M + half + 16, y, half, AMBER)
-    c.showPage()
-
-
 def help_page(c):
     page(c, PG['help'], 'Help', INK)
     y = h1(c, 'Help and facts', H - 62)
@@ -471,11 +419,12 @@ def help_page(c):
         ('Windows says it protected my PC.', 'That is the check Windows runs on any downloaded script. Click <b>More info</b>, then <b>Run anyway</b> (%s).' % pg('windows')),
         ('The installer stops with an error.', 'Your computer may block scripts. Open <b>files</b>, then <b>app</b>, and double-click <b>index.html</b>. DueDesk runs the same in a browser tab.'),
         ('Android will not install the file.', 'Check the phone runs Android 7 or newer and that you allowed the source (%s). If it still refuses, use the home screen shortcut instead.' % pg('android')),
-        ('My computer and phone show different tasks.', 'Each device keeps its own data. Move a backup across (%s), or run DueDesk inside Claude for shared data (%s).' % (pg('backup'), pg('claude'))),
-        ('I used Cairn or Docket before.', 'Windows: the installer brings your tasks across. Android: DueDesk installs over Cairn and keeps them; from Docket, save a backup there and import it. Inside Claude, ask Claude to update your page from the new <b>app</b> folder.'),
+        ('My computer and phone show different tasks.', 'Each device keeps its own data. Move a backup across (%s), or use DueDesk inside Claude, where both show the same (%s).' % (pg('backup'), pg('claude'))),
+        ('I used Cairn or Docket before.', 'Windows: the installer brings your tasks across. Android: DueDesk installs over Cairn and keeps them; from Docket, save a backup there and import it. Inside Claude, add the new zip to the project and send: Update my DueDesk from this zip.'),
         ('I opened index.html from another folder and my tasks are gone.', 'They are not gone. A browser ties the data to the place the file was opened from. Open DueDesk from the original place, save a backup, and import it in the new one.'),
         ('I see no tasks, but I know I have some.', 'Look at the space beside the screen name. If it says Personal, only personal tasks show. Click it and choose Everything. Also check that no slicer is on: <b>Clear all</b> resets them.'),
-        ('Mail and Alerts are empty.', 'They are filled by Claude. Connect it (%s), import an update file, or hide the two screens in Settings, Navigation.' % pg('claude')),
+        ('No tasks arrive by themselves.', 'A copy on your computer or phone cannot receive them, because Claude cannot reach it. Set DueDesk up inside Claude (%s). If you did, open Settings, Accounts: it says for each mailbox when it was last read, and why not. A company\'s own mail server is read only while your computer is on and the Claude app is open (%s).' % (pg('claude'), pg('pcmail'))),
+        ('Claude says it cannot set up DueDesk.', 'That chat cannot publish a page. Make a project at claude.ai/code/projects/browse and send the sentence in its chat (%s).' % pg('claude')),
         ('How do I start again from nothing?', 'Settings, Data and backup, Erase everything. Save a backup first if you may want it back. To put only the look back, use <b>Reset this section</b> under Settings, Appearance.'),
     ]
     w = (CW - 26) / 2
@@ -492,12 +441,12 @@ def help_page(c):
     y -= 12
     sha = hashlib.sha256(open(APK, 'rb').read()).hexdigest()
     table(c, M, y, [128, CW - 128], [
-        ['<b>Version</b>', 'DueDesk 3.0.0, December 2026. Earlier versions were called Cairn (2.1, 2.2) and Docket (2.0).'],
-        ['<b>Privacy</b>', 'No account, no analytics, no advertising. Your data stays on your device. The app makes no network requests, except the weather, which you switch on yourself (it asks open-meteo.com for your town; not on Android).'],
+        ['<b>Version</b>', 'DueDesk %s.0, December 2026. It updates 3.0 and 3.1 in place and keeps your tasks. Earlier names: Cairn (2.1, 2.2) and Docket (2.0).' % VER],
+        ['<b>Privacy</b>', 'No analytics, no advertising. On a device your data stays there. Inside Claude it is in a private page of your own account. The app goes online only for the weather, if you switch that on (open-meteo.com, not on Android).'],
         ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
-        ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker (kept from Cairn, so it updates in place). Requests no permissions. Not from the Play Store, so Android asks before installing it.<br/>'
+        ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker (kept from Cairn, so it updates in place). Requests no permissions.<br/>'
                                'SHA-256 of the app file: <font name="Mono" size="7.2">%s</font>' % (sha[:32] + ' ' + sha[32:])],
-        ['<b>Fonts</b>', '16 bundled font families (Figtree, Inter, Geist and others), all under the SIL Open Font License 1.1. See files, LICENSES.txt.'],
-        ['<b>Storage</b>', 'A browser gives DueDesk about 5 MB, which is room for many thousands of tasks. Settings, Data and backup shows how much is used.'],
+        ['<b>Fonts</b>', '16 font families, all under the SIL Open Font License 1.1. See files, LICENSES.txt.'],
+        ['<b>Storage</b>', 'A browser gives DueDesk about 5 MB, room for thousands of tasks. Settings, Data and backup shows how much is used, and <b>Free some space</b> clears old mail.'],
     ], head=False, color=INK)
     c.showPage()

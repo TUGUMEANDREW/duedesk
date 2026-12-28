@@ -7,8 +7,8 @@
   D.locked = () => S.mode === 'claude' && !!(S.app && clean(S.app.procedure)) && !(S.app && S.app.names === 'free');
   D.preview = () => !!S.ws.preview;
 
-  const openOf = (r) => S.tasks.filter((t) => t.series === (r.key || r.id) && t.status === 'open');
-  const lastDone = (r) => S.tasks.filter((t) => t.series === (r.key || r.id) && t.status === 'done' && t.closed).map((t) => t.closed).concat(D.isYMD(r.last_done) ? [r.last_done] : []).sort().pop() || '';
+  const openOf = (r) => S.tasks.filter((t) => D.merge.sameSeries(t, r) && t.status === 'open');
+  const lastDone = (r) => S.tasks.filter((t) => D.merge.sameSeries(t, r) && t.status === 'done' && t.closed).map((t) => t.closed).concat(D.isYMD(r.last_done) ? [r.last_done] : []).sort().pop() || '';
 
   function routineRow(r) {
     const nx = r._nx, openN = openOf(r).length, od = openOf(r).filter(D.late).length, ld = lastDone(r);

@@ -18,7 +18,7 @@ ROOT = os.path.dirname(HERE.rstrip('/')) + '/'
 FONTS = HERE + 'fonts/'
 SH = HERE + 'shots/'
 TMP = HERE + 'tmp/'
-APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.0.0.apk')
+APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.3.0.apk')
 os.makedirs(TMP, exist_ok=True)
 
 for name, f in {
@@ -31,8 +31,9 @@ SLAB, ACC, INK, INK2, INK3, INK4 = HexColor('#183DAA'), HexColor('#1D4ED8'), Hex
 RULE, PAPER, WASH, WASH2, SURF = HexColor('#D5DCEE'), HexColor('#F6F8FD'), HexColor('#EEF2FB'), HexColor('#E1E8F7'), HexColor('#FFFFFF')
 STONE_AMBER = HexColor('#F2B23E')
 MK = json.load(open(SH + 'marks.json')) if os.path.exists(SH + 'marks.json') else {}
-VER = '3.0'
-PG = dict(start=2, windows=3, android=4, other=5, first=6, accounts=7, today=8, score=9, tasks=10, open=11, layouts=12, screens=13, routines=14, phone=15, yours=16, looks=17, workspace=18, settings=19, keys=20, backup=21, claude=22, help=23)
+VER = '3.3'
+SAY = 'Set up DueDesk for me from this zip, and make its scheduled task.'
+PG = {k: i + 2 for i, k in enumerate(('start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'windows', 'android', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
 TEAL, PLUM, RUST, FOREST, AMBER, RED = HexColor('#0F766E'), HexColor('#7A2E8E'), HexColor('#B4441B'), HexColor('#1F7A3D'), HexColor('#B45309'), HexColor('#C2261F')
 TINT = {SLAB: HexColor('#EAEFFB'), ACC: HexColor('#EAEFFB'), TEAL: HexColor('#E3F3F1'), PLUM: HexColor('#F3E8F6'), RUST: HexColor('#FBEBE3'), FOREST: HexColor('#E6F3EA'), AMBER: HexColor('#FCF1DF'), INK: WASH}
 
@@ -46,10 +47,13 @@ ST = {
     'cell': style(size=9.2, lead=12.8), 'cellb': style('SansB', 9.2, 12.8, INK), 'white': style(size=10.4, lead=15, color=white),
 }
 
+SPILL = []   # text that ran into the page foot: build.py stops on it
+
 def P(c, text, x, y, w, st='body'):
     """Draw a paragraph whose top edge is at y. Returns the y of its bottom edge."""
     p = Paragraph(text, ST[st] if isinstance(st, str) else st)
     _, ph = p.wrap(w, 10000)
+    if y - ph < 38: SPILL.append((c.getPageNumber(), round(y - ph), text[:60]))
     p.drawOn(c, x, y - ph)
     return y - ph
 

@@ -79,7 +79,7 @@
     const rv = S.review, strip = [];
     if (P.todayReview !== false && rv && clean(rv.headline)) { const open = !!P.briefOpen, at = rv.at ? (D.dayOf(rv.at) === T ? 'today ' : D.shortD(D.dayOf(rv.at)) + ' ') + D.hmOf(rv.at) : '', att = D.attLine ? D.attLine() : '';
       strip.push(h('div', { class: 'brief' + (open ? ' open' : '') }, h('button', { type: 'button', class: 'brief-h', id: 'brief', 'aria-expanded': String(open), title: open ? 'Show less' : 'Show what was read and done', on: { click: () => { D.savePrefs({ briefOpen: !open }); D.render(); } } }, ic('bolt', 'sm'), h('b', { text: 'Latest review' }), h('span', { class: 'at', text: at }), open ? null : h('span', { class: 'hl', text: rv.headline }), ic('down', 'sm')), open ? h('div', { class: 'brief-b' }, h('p', { text: rv.headline }), clean(rv.recap) ? h('p', { class: 'recap', text: rv.recap }) : null, att ? h('p', { class: 'recap', text: att }) : null) : null)); }
-    for (const f of ['routineNudge', 'backupNudge']) if (D[f]) { const x = D[f](); if (x) strip.push(x); }
+    for (const f of ['collectNudge', 'routineNudge', 'backupNudge']) if (D[f]) { const x = D[f](); if (x) strip.push(x); }
     if (strip.length) w.append(h('div', { class: 'strips' }, strip));
 
     const task = (t) => D.taskRow(t), make = {
@@ -101,7 +101,7 @@
     const main = col('main'), second = col('second'), side = col('side'); side.setAttribute('role', 'complementary'); side.setAttribute('aria-label', 'At a glance');
     if (!main.querySelector('.grp') && !second.querySelector('.grp')) {
       const nx = B.week.concat(B.nextweek, B.later.filter((t) => t.due)).filter(okT).slice(0, 5), el = D.elsewhere((sp) => S.tasks.filter((t) => t.area === sp && (D.overdue(t) || (D.live(t) && D.mine(t) && t.due === T))).length);
-      main.append(F.length ? D.empty('Nothing in ' + F.map((c) => c || 'No category').join(' or ') + ' today', 'Clear the category to see the rest.', D.btn('Show all', () => { ui.tcat = []; D.render(); })) : el ? D.empty('Nothing needs you in ' + ui.space + ' today', D.cap(el.text) + '.', el.btn) : D.empty('A clean page', S.tasks.length ? 'Nothing open is due. Add something, or enjoy the quiet.' : 'Add your first task to get going.', D.btn('New task', () => D.newTask(), { cls: 'pr', icon: 'plus' })),
+      main.append(F.length ? D.empty('Nothing in ' + F.map((c) => c || 'No category').join(' or ') + ' today', 'Clear the category to see the rest.', D.btn('Show all', () => { ui.tcat = []; D.render(); })) : el ? D.empty('Nothing needs you in ' + ui.space + ' today', D.cap(el.text) + '.', el.btn) : D.empty('A clean page', S.tasks.length ? 'Nothing open is due. Add something, or enjoy the quiet.' : D.collecting() === 'wait' ? 'Your tasks arrive here once Claude has collected them. You can also add one yourself.' : D.collecting() === 'on' ? 'Your tasks arrive here with the next collection. You can also add one yourself.' : 'Let Claude collect your tasks, or add one yourself.', D.btn('New task', () => D.newTask(), { cls: 'pr', icon: 'plus' })),
         nx.length ? D.group('t-coming', 'Coming up next', nx, (t) => D.taskRow(t)) : '');
     }
     w.append(h('div', { class: 'tg' + (second.children.length ? '' : ' no2') + (side.children.length ? '' : ' no3') }, main, second, side));
@@ -116,9 +116,9 @@
     for (const [l, d] of [['Next working day', D.workNext(D.addDays(T, 1))], ['Next Monday', mon], ['Next Friday', D.addDays(mon, 4)], ['In two weeks', D.addDays(T, 14)]]) if (dates.length < 3 && !dates.some((x) => x[2] === d)) dates.push([String(dates.length + 1), l, d]);
     D.dialog(function build(box, close) {
       const again = () => { box.textContent = ''; build(box, close); const f = box.querySelector('[data-focus]') || box; f.focus({ preventScroll: true }); };
-      const act = async (t, how, patch) => { const prev = {}; for (const k in patch) prev[k] = t[k] === undefined ? '' : t[k]; prev.due0 = t.due0 || ''; if (!(await D.act.patchTask(t, patch, ''))) return; tally[how]++; hist.push([t.id, prev, how]); i++; ask = ''; again(); };
+      const act = async (t, how, patch) => { const was = Object.assign({}, t); if (!(await D.act.patchTask(t, patch, ''))) return; tally[how]++; hist.push([was, Object.keys(patch).concat(['due0']), how]); i++; ask = ''; again(); };
       const does = { d: (t) => act(t, 'done', { status: 'done', closed: T, closed_by: 'me', snooze: '', hint: '' }), t: (t) => act(t, 'today', { due: T, snooze: '' }), n: () => { ask = ask === 'n' ? '' : 'n'; again(); }, w: () => { ask = ask === 'w' ? '' : 'w'; again(); }, x: (t) => act(t, 'drop', { status: 'dropped', closed: T, closed_by: 'me', snooze: '', hint: '' }) };
-      const skip = () => { tally.skip++; hist.push([null, null, 'skip']); i++; ask = ''; again(); }, undo = async () => { const u = hist.pop(); if (!u) return; tally[u[2]]--; i--; ask = ''; if (u[0]) await D.act.patchTask(S.taskById[u[0]] || { id: u[0] }, u[1], '', true); again(); };
+      const skip = () => { tally.skip++; hist.push([null, null, 'skip']); i++; ask = ''; again(); }, undo = async () => { const u = hist.pop(); if (!u) return; tally[u[2]]--; i--; ask = ''; if (u[0]) await D.act.putBack('tasks', u[0], u[1], ''); again(); };
       const toWait = (t) => { const e = D.$('#bl-who'); act(t, 'wait', { kind: 'waiting', who: clean(e ? e.value : t.who) || t.who }); };
       const t = S.taskById[ids[i]]; box.tabIndex = -1;
       if (i >= ids.length || !t) { const s = D.score(), up = s.value - start.value, said = [[tally.done, 'done'], [tally.today, 'moved to today'], [tally.date, 'given a new date'], [tally.wait, 'waiting on someone'], [tally.drop, 'dropped'], [tally.skip, 'left as they were']].filter((x) => x[0]).map((x) => x[0] + ' ' + x[1]);

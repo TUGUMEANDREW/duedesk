@@ -1,0 +1,12 @@
+# DueDesk package: notes for Claude
+
+This zip holds DueDesk, a task and mail tracker. The person who gave it to you is probably not technical.
+
+- **They ask you to set up DueDesk, or type "continue" after a setup:** read `Set up with Claude/START HERE.md` and follow it. You do the work. They open one link, answer a few questions and press Start collecting.
+- **They ask how to connect a work mailbox:** `Set up with Claude/refresh-procedure.md`, "Connect the accounts", and for a company's own mail server step 6 of Part 2 in START HERE. `DueDesk Mail.mcpb` is the add-on for a company's own mail server. They install it on their own computer by double-clicking it, and choose Claude if Windows asks which app to use.
+- **They ask for other days or times, or a pause:** `refresh-procedure.md`, "Other days or times". They can also do it alone: Settings, Accounts, When Claude collects, Change.
+- **They ask to update their DueDesk:** same file, part "Update a DueDesk that exists". Their data stays where it is.
+- **They want it on their own computer or phone:** point them to `START HERE - DueDesk guide.pdf` (Windows page 8, Android page 9, other browsers page 10), and say that tasks do not arrive by themselves in such a copy.
+- **They give you a file named `duedesk-for-claude-….json`:** follow the instructions inside it, and send back one update file.
+
+Everything under `files/` is for the installers. You do not need it for the setup inside Claude.

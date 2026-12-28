@@ -1,0 +1,126 @@
+{
+  "manifest_version": "0.4",
+  "name": "duedesk-mail",
+  "display_name": "DueDesk Mail",
+  "version": "1.0.2",
+  "description": "Lets Claude read your work mailbox from this computer, for DueDesk. It cannot send or delete.",
+  "long_description": "For mailboxes that Claude cannot connect to by itself, such as a company's own mail server. Type the address and its normal password once. The mail server is found for you.\n\nClaude can then read your mail and its attachments, and save drafts for you to check and send. It has no way to send, delete, move or mark mail.\n\nYour password is kept in this computer's own password store. It goes only to your mail server, over an encrypted connection. A small list on this computer remembers which mails belong together, as codes only, without addresses or text.\n\nThis computer must be on, with the Claude app open, when Claude reads this mail.",
+  "author": {
+    "name": "DueDesk"
+  },
+  "license": "MIT",
+  "icon": "icon.png",
+  "keywords": [
+    "email",
+    "imap",
+    "work mail",
+    "tasks",
+    "duedesk"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
+      "env": {
+        "DUEDESK_ADDRESS_1": "${user_config.address1}",
+        "DUEDESK_PASSWORD_1": "${user_config.password1}",
+        "DUEDESK_ADDRESS_2": "${user_config.address2}",
+        "DUEDESK_PASSWORD_2": "${user_config.password2}",
+        "DUEDESK_ADDRESS_3": "${user_config.address3}",
+        "DUEDESK_PASSWORD_3": "${user_config.password3}",
+        "DUEDESK_SERVERS": "${user_config.servers}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "mail_check",
+      "description": "Checks that each mailbox can be read"
+    },
+    {
+      "name": "mail_list",
+      "description": "Lists mail received and sent since a moment"
+    },
+    {
+      "name": "mail_search",
+      "description": "Finds mail by words, person or subject"
+    },
+    {
+      "name": "mail_read",
+      "description": "Reads messages"
+    },
+    {
+      "name": "mail_thread",
+      "description": "Reads a whole conversation"
+    },
+    {
+      "name": "mail_attachment",
+      "description": "Reads an attached file"
+    },
+    {
+      "name": "mail_save_draft",
+      "description": "Saves a draft for you to check and send yourself"
+    }
+  ],
+  "user_config": {
+    "address1": {
+      "type": "string",
+      "title": "Your work email address",
+      "description": "For example jane@company.com. Not for mail you open in Gmail or Outlook on the web: Claude connects to those by itself, under Connectors.",
+      "required": true
+    },
+    "password1": {
+      "type": "string",
+      "title": "Its password",
+      "description": "Your normal password for this mailbox: the one you type when you open your work mail. Only a Gmail, Yahoo or iCloud address needs an \"app password\" here instead; the DueDesk guide shows how. It is kept in this computer's password store.",
+      "sensitive": true,
+      "required": true
+    },
+    "address2": {
+      "type": "string",
+      "title": "Second mailbox (you can leave this empty)",
+      "description": "Another work address. School mail that opens in Gmail goes under Connectors instead.",
+      "required": false
+    },
+    "password2": {
+      "type": "string",
+      "title": "Password of the second mailbox",
+      "description": "The same rule: the normal password of that mailbox. Leave empty if there is none.",
+      "sensitive": true,
+      "required": false
+    },
+    "address3": {
+      "type": "string",
+      "title": "Third mailbox (you can leave this empty)",
+      "description": "Another address",
+      "required": false
+    },
+    "password3": {
+      "type": "string",
+      "title": "Password of the third mailbox",
+      "description": "The same rule: the normal password of that mailbox. Leave empty if there is none.",
+      "sensitive": true,
+      "required": false
+    },
+    "servers": {
+      "type": "string",
+      "title": "Mail server (leave this empty)",
+      "description": "Only if Claude says it could not find your mail server: type the name your IT person gives you, for example mail.company.com",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  }
+}

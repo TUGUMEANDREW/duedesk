@@ -1,0 +1,346 @@
+/* DueDesk merge rules: one engine for every way data comes in.
+   The app's Import uses it, and so does Claude's refresh (tools/build-helper.mjs puts this same file into the helper Claude runs).
+   Pure functions: no page, no storage, no clock. Both sides pass plain objects: { tasks: { id: doc }, mail: { id: doc }, ... }.
+
+   What it promises:
+   1. What the owner changed stays, field by field. A newer change by the owner always wins over Claude.
+   2. A task the owner closed is never reopened, and what the owner deleted never comes back.
+   3. Notes, mail links and checklist steps are joined. A ticked step is never unticked. An owner's note is never dropped.
+   4. The same piece of work is one task, even when it arrives under another id. Two different ones never share an id.
+   5. Nothing is ever removed by a merge.
+
+   Owner marks: the page writes mine: { field: time } on every change. Version 3.0 kept one time per document (me_at);
+   mine['*'] carries that old time, and stands for "any field may be the owner's". */
+(function (root) {
+  'use strict';
+  const M = {};
+  M.VERSION = '3.3.0';
+  M.COLLS = ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox', 'config', 'meta', 'stats'];
+
+  /* ---------- small helpers ---------- */
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const arr = (x) => (Array.isArray(x) ? x : x == null || x === '' ? [] : [x]);
+  const str = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+  const norm = (x) => str(x).toLowerCase().replace(/^((re|fw|fwd):\s*)+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const same = (a, b) => a === b || JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+  const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : isObj(x) ? Object.keys(x).sort().reduce((o, k) => { o[k] = sorted(x[k]); return o; }, {}) : x);
+  const ms = (t) => { const n = Date.parse(String(t || '')); return isFinite(n) ? n : 0; };
+  const later = (a, b) => (ms(b) > ms(a) ? b : a) || '';
+  const blank = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+  const YMD = /^\d{4}-\d{2}-\d{2}$/;
+  const words = (t) => new Set(norm(t).split(' ').filter((w) => w.length > 1));
+  /* how alike two titles are, 0 to 1 */
+  M.alike = (a, b) => { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / (A.size + B.size - n); };
+  const hit = (a, b) => { const B = new Set(arr(b).map(String)); return arr(a).some((x) => B.has(String(x))); };
+  const union = (a, b) => { const out = arr(a).slice(), seen = new Set(out.map((x) => JSON.stringify(sorted(x)))); for (const x of arr(b)) { const k = JSON.stringify(sorted(x)); if (!seen.has(k)) { seen.add(k); out.push(x); } } return out; };
+
+  /* ---------- the owner's marks ---------- */
+  /* when did the owner last set this field? { t: time, sure: true } when the page marked the field itself */
+  const own = (d, f, outer) => { const m = isObj(d.mine) ? d.mine : null; if (m && m[f]) return { t: ms(m[f]), sure: true }; if (m && m['*']) return { t: ms(m['*']), sure: false }; const t = m ? 0 : ms(d.me_at || (outer && !isObj(outer.mine) && outer.me_at)); return { t, sure: false }; };
+  M.ownerTime = (d, f) => own(d || {}, f).t;
+  const NOT_OWN = { mine: 1, me_at: 1, claude_at: 1, hint: 1 }; /* the hint is Claude's remark, even when the page clears it */
+  /* what the page stores with an owner's change. A document from 3.0 keeps its old time under '*'. */
+  M.mark = function (doc, fields, at) {
+    const was = isObj(doc && doc.mine) ? doc.mine : doc && doc.me_at ? { '*': doc.me_at } : {}, mine = Object.assign({}, was);
+    for (const f of fields) if (!NOT_OWN[f]) mine[f] = at;
+    return mine;
+  };
+
+  /* ---------- notes and history ---------- */
+  const lineKey = (l) => (isObj(l) ? str(l.d) + '|' + str(l.by || '') + '|' + norm(l.t) : '|' + norm(l));
+  const KEEP_AUTO = 60;
+  /* the owner's notes are never dropped; only the oldest automatic lines go when there are very many */
+  M.trimLog = function (log) { const rows = arr(log).filter((l) => isObj(l) && str(l.t)); let over = rows.filter((l) => l.by !== 'me').length - KEEP_AUTO; return over > 0 ? rows.filter((l) => l.by === 'me' || over-- <= 0) : rows; };
+  M.joinLog = function (a, b) {
+    const seen = new Set(arr(a).map(lineKey)), add = arr(b).filter((l) => isObj(l) && str(l.t) && !seen.has(lineKey(l)) && seen.add(lineKey(l)));
+    if (!add.length) return arr(a);
+    return M.trimLog(arr(a).concat(add).map((l, i) => [l, i]).sort((x, y) => ms(x[0].d) - ms(y[0].d) || x[1] - y[1]).map((x) => x[0]));
+  };
+  /* steps are joined by their words; a tick from either side stays */
+  const joinSubs = (a, b) => { const out = arr(a).map((x) => Object.assign({}, x)), at = new Map(out.map((x, i) => [norm(x.t), i])); for (const x of arr(b)) { if (!isObj(x) || !str(x.t)) continue; const i = at.get(norm(x.t)); if (i == null) { at.set(norm(x.t), out.length); out.push({ t: str(x.t), d: !!x.d }); } else if (x.d && !out[i].d) out[i].d = true; } return out; };
+
+  /* ---------- one document into another ---------- */
+  /* fields that travel together: the first one decides for the rest */
+  const GROUPS = { tasks: [['status', 'closed', 'closed_by']], alerts: [['status', 'resolved_at']], events: [['date', 'start', 'end', 'all_day']] };
+  /* set by the owner or the page only: taken over once, never changed by an update */
+  const OWNERS = { tasks: ['pin', 'quad', 'snooze', 'due0'], events: ['quad'], series: ['since', 'next'] };
+  /* identity: kept once it is there */
+  const FIXED = { tasks: ['key', 'source', 'opened', 'series', 'period'], events: ['source'], series: ['key'], alerts: ['date'] };
+  const JOIN = { tasks: ['mail'], events: ['gids'], alerts: [] };
+  const LIVES = { hint: 1 }; /* Claude's own remark: an empty one clears it */
+  const closedByOwner = (d) => !!d.status && d.status !== 'open' && d.closed_by === 'me';
+
+  /* whose value wins for one field? true = take the incoming one */
+  const takes = function (f, cur, inc, o) {
+    const cv = cur[f], iv = inc[f], c = own(cur, f, o.outerCur), i = own(inc, f, o.outerInc);
+    if (LIVES[f]) return !o.older;
+    if (c.sure) return i.sure && i.t > c.t; /* the owner set it here: only a newer change by the owner elsewhere beats that */
+    if (i.sure) return i.t >= c.t; /* the owner set it elsewhere, after anything done here */
+    if (iv === null) return !c.t || i.t >= c.t; /* an explicit "clear this" from Claude */
+    if (blank(iv) && !blank(cv)) return false; /* an empty field never erases a filled one */
+    if (c.t && i.t < c.t) return false; /* 3.0 document: the owner touched it after the incoming copy was made */
+    return !o.older || blank(cv); /* a file older than what is here only fills gaps */
+  };
+  const takesStatus = function (coll, cur, inc, o) {
+    const c = own(cur, 'status'), i = own(inc, 'status'), curOpen = coll === 'tasks' ? cur.status === 'open' || !cur.status : cur.status !== 'resolved', incOpen = coll === 'tasks' ? inc.status === 'open' || !inc.status : inc.status !== 'resolved';
+    if (c.sure) return i.sure && i.t > c.t;
+    if (i.sure) return i.t >= c.t;
+    if (coll === 'tasks') {
+      if (closedByOwner(cur)) return false;
+      if (curOpen && !incOpen) return inc.closed_by === 'me' ? i.t >= c.t : !o.older && (!c.t || i.t >= c.t || o.at > c.t); /* the owner's tick on another copy, or proof that the work is done */
+      return !o.older && (!c.t || i.t >= c.t);
+    }
+    if (!curOpen && incOpen && c.t) return false; /* the owner resolved it */
+    return !(c.t && i.t < c.t) && !o.older;
+  };
+
+  /* returns only what changes in cur; {} when nothing does. kept lists the fields where the owner's word stood against the incoming one. */
+  M.mergeDoc = function (coll, cur, inc, o) {
+    o = Object.assign({}, o); const patch = {}, kept = [], ci = ms(inc.claude_at) || ms(o.exported), cc = ms(cur.claude_at); o.older = !!(ci && cc && ci < cc); o.at = ci;
+    const done = new Set(['id', 'mine', 'me_at', 'claude_at']), put = (f, v) => { if (!same(cur[f], v)) patch[f] = copy(v); };
+    for (const g of GROUPS[coll] || []) {
+      const lead = g[0]; for (const f of g) done.add(f); if (inc[lead] === undefined || g.every((f) => inc[f] === undefined || same(cur[f] == null ? '' : cur[f], inc[f] == null ? '' : inc[f]))) continue;
+      if (lead === 'status' ? takesStatus(coll, cur, inc, o) : takes(lead, cur, inc, o)) { for (const f of g) if (inc[f] !== undefined) put(f, inc[f]); else if (lead === 'status' && cur[f]) put(f, ''); } else kept.push(lead);
+    }
+    for (const f of Object.keys(inc)) {
+      if (done.has(f)) continue; const iv = inc[f], cv = cur[f]; if (iv === undefined || same(cv, iv)) continue;
+      if (f === 'log') { const j = M.joinLog(cv, iv); if (j.length !== arr(cv).length || !same(j, arr(cv))) put(f, j); continue; }
+      if (f === 'subs') { const c = own(cur, f), i = own(inc, f); if (c.sure && !(i.sure && i.t > c.t)) { if (!same(joinSubs(cv, iv), arr(cv))) kept.push(f); } else if (i.sure && i.t > c.t) put(f, iv); else put(f, joinSubs(cv, iv)); continue; }
+      if ((JOIN[coll] || []).includes(f)) { const u = union(cv, iv); if (u.length !== arr(cv).length) put(f, u); continue; }
+      if ((OWNERS[coll] || []).includes(f)) { const c = own(cur, f), i = own(inc, f); if (i.sure && i.t > c.t) put(f, iv); else if (blank(cv) && !blank(iv) && iv !== false && !c.t) put(f, iv); continue; }
+      if ((FIXED[coll] || []).includes(f)) { if (blank(cv) && !blank(iv)) put(f, iv); continue; }
+      if (takes(f, cur, inc, o)) put(f, iv === null ? '' : iv); else if (!blank(iv)) kept.push(f);
+    }
+    /* marks from both sides, the newest time for each field */
+    const real = Object.keys(patch).length > 0;
+    if (isObj(inc.mine)) { const m = Object.assign({}, isObj(cur.mine) ? cur.mine : cur.me_at ? { '*': cur.me_at } : {}); for (const f in inc.mine) m[f] = later(m[f], inc.mine[f]); if (!same(m, cur.mine)) patch.mine = m; }
+    else if (isObj(cur.mine) && inc.me_at && real && ms(inc.me_at) > ms(cur.mine['*'])) patch.mine = Object.assign({}, cur.mine, { '*': inc.me_at });
+    if (inc.me_at && ms(inc.me_at) > ms(cur.me_at) && (real || patch.mine)) patch.me_at = inc.me_at;
+    if (inc.claude_at && ms(inc.claude_at) > ms(cur.claude_at) && real) patch.claude_at = inc.claude_at; /* a new stamp alone is not a change */
+    return { patch, kept };
+  };
+
+  /* ---------- routines and their periods ---------- */
+  M.sameSeries = (t, r) => { const s = str(t && t.series); return !!s && (s === str(r.id) || s === str(r.key)); };
+  const PERIOD = /(\d{4}-W\d{2}|\d{4}-\d{2}-\d{2}|\d{4}-\d{2}(?:-w(?:\d{1,2}|last))?)$/;
+  const shape = (k) => (/W\d{2}$/.test(k) ? 'week' : YMD.test(k) ? 'day' : /^\d{4}-\d{2}$/.test(k) ? 'month' : k ? 'wd' : '');
+  /* the period a routine task stands for, read from its id or its label */
+  M.periodOf = (t) => { for (const s of [t && t.key, t && t.id]) { const m = PERIOD.exec(str(s)); if (m) return m[1]; } return ''; };
+  const firstDue = (t) => str(t.due0) || str(t.due);
+  /* is this task the one for period p { key, label, due } of routine r? The period in its id decides; without one, the first due date or the label does. */
+  M.isPeriod = function (t, r, p) {
+    if (!M.sameSeries(t, r)) { const k = str(t.key), id = str(t.id); if (![r.key, r.id].some((x) => str(x) && (k === x + '-' + p.key || id === 'R-' + x + '-' + p.key || id === 'S-' + x + '-' + p.key))) return false; }
+    const tp = M.periodOf(t); if (tp && p.key && shape(tp) === shape(p.key)) return tp === p.key;
+    return (!!p.due && firstDue(t) === p.due) || (!!p.label && norm(t.period) === norm(p.label));
+  };
+
+  /* the task a routine opens for one period; the page and the helper make the same one */
+  M.routineTask = (r, p) => { const sk = r.key || r.id; return { title: r.title, source: 'routine', area: r.area || '', kind: 'action', status: 'open', priority: r.priority || 'Normal', opens: p.opens, due: p.due, deadline: '', period: p.label || '', series: sk, key: sk + '-' + p.key, who: r.who || '', next: '', log: [], mail: [], opened: p.opens, closed: '', closed_by: '', snooze: '', hint: '', cat: r.cat || '', quad: '', bin: '', event: '', me_at: '', claude_at: '' }; };
+  /* Routines due by today, from the dates the page left in "next". It gives the same tasks as the page, so whichever comes first wins and the other finds them. */
+  M.openRoutines = function (data, today) {
+    const T = (data && data.tasks) || {}, R = (data && data.series) || {}, del = data && data.meta && data.meta.deleted, list = Object.keys(T).map((id) => Object.assign({}, T[id], { id })), out = [];
+    for (const rid of Object.keys(R)) {
+      const r = Object.assign({}, R[rid], { id: rid }); if (!r.active) continue; const sk = r.key || rid;
+      const due = arr(r.next).filter((p) => isObj(p) && p.key && YMD.test(str(p.opens)) && p.opens <= today && (!YMD.test(str(r.since)) || p.due >= r.since));
+      for (const p of due.slice(isObj(r.rule) && r.rule.unit === 'day' ? -1 : -2)) { const id = 'R-' + sk + '-' + p.key; if (T[id] || M.isGone(del, 'tasks/' + id) || list.some((t) => M.isPeriod(t, r, p))) continue; out.push({ path: 'tasks/' + id, op: 'set', data: M.routineTask(r, p) }); }
+    }
+    return out;
+  };
+
+  /* ---------- is it the same thing? ---------- */
+  const routineish = (t) => t.source === 'routine' || t.source === 'return' || !!str(t.series);
+  const sameWork = function (a, b, canon) { /* two tasks with different ids; canon turns a routine's id or label into its id */
+    if (routineish(a) || routineish(b)) {
+      if (!routineish(a) || !routineish(b)) return false; const sa = canon(str(a.series)), sb = canon(str(b.series)), ka = str(a.key), kb = str(b.key), pa = M.periodOf(a), pb = M.periodOf(b);
+      if (ka && ka === kb && PERIOD.test(ka)) return true;
+      if (!((sa && sa === sb) || (ka && ka === kb) || (!sa && !sb && M.alike(a.title, b.title) >= 0.8))) return false;
+      if (pa && pb && shape(pa) === shape(pb)) return pa === pb;
+      return (!!firstDue(a) && firstDue(a) === firstDue(b)) || (!!str(a.period) && norm(a.period) === norm(b.period));
+    }
+    if (a.source === 'mine' && b.source === 'mine') return false; /* two tasks the owner typed are two tasks */
+    const key = !!str(a.key) && a.key === b.key, mail = hit(a.mail, b.mail), like = M.alike(a.title, b.title), due = !!str(a.due) && a.due === b.due;
+    /* a is what is here, b what comes in. Closed here and open there: a later message about it is a new round of work, not the old task. */
+    if (a.status && a.status !== 'open' && (b.status === 'open' || !b.status) && str(b.opened) > str(a.closed) && (arr(b.mail).length ? arr(b.mail).some((r) => !arr(a.mail).includes(r)) : !key)) return false;
+    return (key && (like >= 0.5 || mail || due)) || (mail && like >= 0.6) || (like >= 0.9 && due) || (like === 1 && !str(a.due) && !str(b.due));
+  };
+  /* one id, two different things: numbers such as T101 or A7 get used again when a file was made without the current data */
+  const NUMBERED = /^[A-Za-z]{1,2}\d{1,5}$/;
+  const clash = function (id, a, b) { if (!NUMBERED.test(id) || !str(a.title) || !str(b.title)) return false; if (str(a.key) && a.key === b.key) return false; if (hit(a.mail, b.mail)) return false; if (M.alike(a.title, b.title) >= 0.34) return false; return str(a.opened || a.date) !== str(b.opened || b.date) || (!!str(a.key) && !!str(b.key)); };
+  /* Claude calls new documents new-1, new-2: the merge gives them the next free number, so a number is never used twice */
+  const FRESH = /^new-/i;
+  const freeId = (id, taken, letter) => { const m = FRESH.test(id) ? [id, letter] : /^([A-Za-z]{1,2})(\d{1,5})$/.exec(id); if (m) { let n = 0; for (const k of taken) { const x = /^([A-Za-z]{1,2})(\d{1,5})$/.exec(k); if (x && x[1] === m[1]) n = Math.max(n, Number(x[2])); } return m[1] + (n + 1); } for (let i = 2; ; i++) if (!taken.has(id + '-' + i)) return id + '-' + i; };
+
+  const sameRow = (a, b) => (str(a.thread) && str(b.thread) ? a.thread === b.thread : (norm(a.subject) === norm(b.subject) && norm(a.from) === norm(b.from)) || (norm(a.subject) === norm(b.subject) && !!str(a.time) && a.time === b.time));
+  const rowClash = (a, b) => (str(a.thread) && str(b.thread) ? a.thread !== b.thread : !!norm(a.subject) && !!norm(b.subject) && !sameRow(a, b) && M.alike(a.subject, b.subject) < 0.34 && norm(a.from) !== norm(b.from));
+
+  /* ---------- one mail day into another ---------- */
+  const joinAtt = (a, b) => { const out = arr(a).map((x) => Object.assign({}, x)); for (const x of arr(b)) { if (!isObj(x)) continue; const i = out.findIndex((y) => norm(y.name) === norm(x.name)); if (i < 0) { out.push(x); continue; } const old = out[i]; out[i] = old.read === true && x.read !== true ? old : Object.assign({}, old, x); for (const k of ['tasks', 'events', 'people']) if (arr(old[k]).length || arr(x[k]).length) out[i][k] = union(old[k], x[k]); } return out; };
+  const mergeRow = function (cur, inc, o) {
+    const out = Object.assign({}, cur);
+    for (const f of Object.keys(inc)) {
+      if (f === 'id' || f === 'mine') continue; const iv = inc[f], cv = cur[f]; if (same(cv, iv)) continue;
+      if (f === 'att') { out.att = joinAtt(cv, iv); continue; }
+      if (f === 'n') { out.n = Math.max(Number(cv) || 0, Number(iv) || 0) || 1; continue; }
+      if (takes(f, cur, inc, o)) out[f] = iv === null ? '' : iv;
+    }
+    if (isObj(inc.mine)) { out.mine = Object.assign({}, cur.mine); for (const f in inc.mine) out.mine[f] = later(out.mine[f], inc.mine[f]); }
+    return out;
+  };
+  const mergeMail = function (cur, inc, o) {
+    const patch = {}, older = !!(inc.read_to && cur.read_to && ms(inc.read_to) < ms(cur.read_to)), oo = Object.assign({}, o, { outerCur: cur, outerInc: inc, older }), rows = arr(cur.rows).slice(), at = new Map(rows.map((r, i) => [String(r.id), i]));
+    for (const r of arr(inc.rows)) { if (!isObj(r)) continue; const i = at.get(String(r.id)); if (i == null) { at.set(String(r.id), rows.length); rows.push(copy(r)); } else rows[i] = mergeRow(rows[i], r, oo); }
+    if (!same(rows, arr(cur.rows))) patch.rows = rows;
+    for (const f of Object.keys(inc)) { if (['id', 'rows', 'mine', 'me_at', 'box', 'date', 'read_to', 'counts'].includes(f)) continue; if (!blank(inc[f]) && !same(cur[f], inc[f]) && (!older || blank(cur[f]))) patch[f] = copy(inc[f]); }
+    if (inc.read_to && ms(inc.read_to) > ms(cur.read_to)) patch.read_to = inc.read_to;
+    if (isObj(inc.counts) && !older && !same(cur.counts, inc.counts)) patch.counts = inc.counts;
+    if (inc.me_at && ms(inc.me_at) > ms(cur.me_at)) patch.me_at = inc.me_at;
+    return patch;
+  };
+
+  /* ---------- what was deleted, and what was renamed ---------- */
+  /* meta/deleted: { ids: { "tasks/M1": time }, alias: { "cat/Study": "Learning" } } */
+  M.isGone = (del, path) => !!(isObj(del) && isObj(del.ids) && del.ids[path]);
+  M.bury = function (del, paths, at) { /* returns the new meta/deleted document; the oldest entries go after a year or past 3,000 */
+    const ids = Object.assign({}, isObj(del) && isObj(del.ids) ? del.ids : {}); for (const p of paths) ids[p] = at;
+    const list = Object.keys(ids).filter((p) => ms(at) - ms(ids[p]) < 366 * 864e5).sort((a, b) => ms(ids[b]) - ms(ids[a])).slice(0, 3000), out = {}; for (const p of list) out[p] = ids[p];
+    return Object.assign({}, isObj(del) ? del : {}, { ids: out });
+  };
+  M.unbury = (del, paths) => { const ids = Object.assign({}, isObj(del) && isObj(del.ids) ? del.ids : {}); if (!paths.some((p) => ids[p])) return isObj(del) ? del : {}; for (const p of paths) delete ids[p]; return Object.assign({}, isObj(del) ? del : {}, { ids }); };
+  const follow = (alias, kind, v) => { let x = v; for (let i = 0; i < 8 && alias[kind + '/' + x] !== undefined; i++) x = alias[kind + '/' + x]; return x; };
+
+  /* ---------- everything ---------- */
+  /* opt: { kind: 'update' | 'backup' | 'run', now, exported }
+     Returns { writes: [{ path, op: 'set' | 'merge', data }], stats }. Applying the writes to base gives the merged data. */
+  M.plan = function (base, incoming, opt) {
+    opt = Object.assign({ kind: 'update', now: '', exported: '' }, opt); base = base || {};
+    const inc = copy(incoming || {}), B = (c) => (isObj(base[c]) ? base[c] : {}), I = (c) => (isObj(inc[c]) ? inc[c] : {}), withId = (id, d) => Object.assign({}, d, { id });
+    const writes = [], stats = { added: {}, updated: {}, same: 0, kept: [], deleted: [], joined: [], renumbered: [], skipped: [], maybe: [] }, bump = (o, c) => { o[c] = (o[c] || 0) + 1; };
+    const del = isObj(B('meta').deleted) ? B('meta').deleted : {}, alias = isObj(del.alias) ? del.alias : {}, gone = (p) => M.isGone(del, p), o = { exported: opt.exported };
+    const live = {}; /* what each collection will hold, so two incoming documents are checked against each other too */
+    for (const c of M.COLLS) live[c] = Object.assign({}, B(c));
+    const add = (c, id, d) => { const doc = copy(d); delete doc.id; for (const k of Object.keys(doc)) if (doc[k] === null) doc[k] = ''; writes.push({ path: c + '/' + id, op: 'set', data: doc }); live[c][id] = doc; bump(stats.added, c); };
+    const change = (c, id, patch) => { if (!Object.keys(patch).length) { stats.same++; return; } const w = writes.find((x) => x.path === c + '/' + id); if (w) Object.assign(w.data, patch); else { writes.push({ path: c + '/' + id, op: 'merge', data: patch }); bump(stats.updated, c); } live[c][id] = Object.assign({}, live[c][id], patch); };
+
+    /* names the owner changed since: an old name follows to the new one */
+    if (Object.keys(alias).length) { const fix = (d) => { if (d.cat) d.cat = follow(alias, 'cat', d.cat); if (d.area) d.area = follow(alias, 'space', d.area); }; for (const c of ['tasks', 'events', 'series', 'alerts']) for (const id in I(c)) if (isObj(I(c)[id])) fix(I(c)[id]); for (const id in I('mail')) for (const r of arr(I('mail')[id].rows)) if (isObj(r)) fix(r); }
+
+    /* mail first: rows get their final ids, so tasks can point at them */
+    const rowMap = {}, dayMap = {};
+    for (const id of Object.keys(I('mail'))) {
+      const d = I('mail')[id]; if (!isObj(d)) continue; let to = id;
+      if (!live.mail[id] && d.box && d.date) { const hitId = Object.keys(live.mail).find((k) => live.mail[k].box === d.box && live.mail[k].date === d.date); if (hitId) to = hitId; }
+      dayMap[id] = to; const have = arr(live.mail[to] && live.mail[to].rows), ids = new Set(have.map((r) => String(r.id)));
+      d.rows = arr(d.rows).filter(isObj).map((r, n) => { const rid = str(r.id) || to + '#' + (n + 1), old = have.find((x) => String(x.id) === rid); let nid = rid;
+        if (!old || rowClash(old, r)) { const twin = have.find((x) => sameRow(x, r)); if (twin) nid = String(twin.id); else if (old) { for (let i = 2; ids.has(nid); i++) nid = rid + '-' + i; stats.renumbered.push(rid + ' is now ' + nid); } }
+        ids.add(nid); if (nid !== rid) rowMap[rid] = nid; return Object.assign({}, r, { id: nid }); });
+    }
+    const refs = (list) => arr(list).map((x) => rowMap[x] || x);
+
+    /* tasks: which one here is it? */
+    const isOpen = (t) => !t.status || t.status === 'open', taskMap = {}, used = new Set(), T = I('tasks'), ids = Object.keys(T).filter((id) => isObj(T[id]));
+    const apart = {}; for (const id of ids) { apart[id] = new Set(arr(T[id].not_same).map(String)); delete T[id].not_same; } /* whoever made the file read both and says they are two */
+    const rowTask = {}; for (const m of Object.values(live.mail)) for (const r of arr(m.rows)) if (r && r.task) rowTask[r.id] = r.task;
+    for (const k in live.tasks) for (const r of arr(live.tasks[k].mail)) if (!rowTask[r] || !live.tasks[rowTask[r]]) rowTask[r] = k;
+    for (const id of ids) { const t = T[id]; if (t.mail !== undefined) t.mail = refs(t.mail); if (live.tasks[id] && !clash(id, live.tasks[id], t)) { taskMap[id] = id; used.add(id); } }
+    const named = new Set(used); /* tasks the file calls by their own id: whoever made it knows them, so a new one beside them is meant */
+    const serOf = {}; for (const src of [I('series'), live.series]) for (const k of Object.keys(src)) if (isObj(src[k])) { if (str(src[k].key)) serOf[str(src[k].key)] = k; serOf[k] = k; } const canon = (x) => serOf[x] || x;
+    const loose = ids.filter((id) => !taskMap[id]), index = Object.keys(live.tasks).map((k) => withId(k, live.tasks[k]));
+    for (const id of loose) { const t = withId(id, T[id]); const m = index.find((x) => !used.has(x.id) && !apart[id].has(x.id) && sameWork(x, t, canon)); if (m) { taskMap[id] = m.id; used.add(m.id); } }
+    /* The same mail read again, in other words. One task came from it and one comes in: the same work, if the words fit a little, or if the owner made, closed or removed that task. */
+    for (const id of loose) { if (taskMap[id] || routineish(T[id])) continue; const m = arr(T[id].mail).map((r) => rowTask[r]).find((k) => k && live.tasks[k] && !used.has(k) && !apart[id].has(k) && !routineish(live.tasks[k]) && (live.tasks[k].source === 'mine' || !isOpen(live.tasks[k]) || M.alike(T[id].title, live.tasks[k].title) >= 0.3) && !(!isOpen(live.tasks[k]) && arr(T[id].mail).some((r) => !arr(live.tasks[k].mail).includes(r)))); if (!m) continue; const rivals = loose.filter((x) => !taskMap[x] && hit(T[x].mail, live.tasks[m].mail)), others = index.filter((x) => x.id !== m && !routineish(x) && hit(x.mail, T[id].mail)); if (rivals.length === 1 && !others.length) { taskMap[id] = m; used.add(m); } }
+    /* the same mail, but more than one task on either side, or words that do not fit: said out loud */
+    for (const id of loose) { if (taskMap[id] || routineish(T[id]) || !isOpen(T[id])) continue; const c = index.filter((x) => !routineish(x) && !apart[id].has(x.id) && !used.has(x.id) && arr(T[id].mail).length && arr(T[id].mail).every((r) => arr(x.mail).includes(r))).sort((a, b) => M.alike(b.title, T[id].title) - M.alike(a.title, T[id].title))[0]; if (c) stats.maybe.push({ id, title: str(T[id].title), like: c.id, why: 'from the same mail as ' + c.id + ' "' + str(c.title) + '"' + (isOpen(c) ? '' : ', which is closed') }); }
+    /* the same mail thread on another day: the open task made from it is the one meant, when it is the only one and the words fit. When they do not fit, it is said out loud and left as two. */
+    const thr = {}, open = {}, note = (row, k) => { const th = thr[row]; if (th && live.tasks[k] && isOpen(live.tasks[k])) (open[th] = open[th] || new Set()).add(k); };
+    for (const src of [live.mail, I('mail')]) for (const m of Object.values(src)) for (const r of arr(m && m.rows)) if (isObj(r) && str(r.thread)) thr[r.id] = str(r.thread);
+    for (const r in rowTask) note(r, rowTask[r]); for (const k in live.tasks) for (const r of arr(live.tasks[k].mail)) note(r, k);
+    const threadsOf = (id) => Array.from(new Set(arr(T[id].mail).map((r) => thr[r]).filter(Boolean)));
+    for (const id of loose) { if (taskMap[id] || routineish(T[id]) || !isOpen(T[id]) || stats.maybe.some((x) => x.id === id)) continue; for (const th of threadsOf(id)) { const c = open[th] ? Array.from(open[th]).filter((k) => !apart[id].has(k)) : []; if (c.length !== 1 || named.has(c[0])) continue; const rivals = loose.filter((x) => !taskMap[x] && threadsOf(x).includes(th)); if (!used.has(c[0]) && rivals.length === 1 && M.alike(T[id].title, live.tasks[c[0]].title) >= 0.4) { taskMap[id] = c[0]; used.add(c[0]); break; } stats.maybe.push({ id, title: str(T[id].title), like: c[0], why: 'the same mail thread as ' + c[0] + ' "' + str(live.tasks[c[0]].title) + '"' }); break; } }
+    for (const id of loose) { if (taskMap[id] || routineish(T[id]) || !isOpen(T[id]) || stats.maybe.some((x) => x.id === id)) continue; const m = index.find((x) => isOpen(x) && !routineish(x) && !apart[id].has(x.id) && (M.alike(x.title, T[id].title) >= 0.5 || (M.alike(x.title, T[id].title) >= 0.4 && !!str(x.who) && norm(x.who) === norm(T[id].who)))); if (m) stats.maybe.push({ id, title: str(T[id].title), like: m.id, why: 'almost the same words as ' + m.id + ' "' + str(m.title) + '"' }); }
+    const buried = (c) => Object.keys(isObj(del.ids) ? del.ids : {}).filter((p) => p.indexOf(c + '/') === 0).map((p) => p.slice(c.length + 1));
+    const takenT = new Set(Object.keys(live.tasks).concat(ids, buried('tasks')));
+    for (const id of loose) if (!taskMap[id] && !gone('tasks/' + id)) { if (live.tasks[id] || FRESH.test(id)) { const n = freeId(id, takenT, 'T'); if (!FRESH.test(id)) stats.renumbered.push(id + ' is now ' + n); taskMap[id] = n; takenT.add(n); } else { taskMap[id] = id; takenT.add(id); } }
+
+    /* events, routines, alerts: the same question */
+    const eventMap = {}, E = I('events'), usedE = new Set();
+    for (const id of Object.keys(E)) { const e = E[id]; if (!isObj(e)) continue; if (live.events[id]) { eventMap[id] = id; usedE.add(id); continue; } const m = Object.keys(live.events).find((k) => { const x = live.events[k]; return !usedE.has(k) && (hit(x.gids, e.gids) || (norm(x.title) && norm(x.title) === norm(e.title) && x.date === e.date && (str(x.start).slice(0, 16) === str(e.start).slice(0, 16) || x.all_day || e.all_day))); }); eventMap[id] = m || id; if (m) usedE.add(m); }
+    const R = I('series'), serMap = {};
+    for (const id of Object.keys(R)) { const r = R[id]; if (!isObj(r)) continue; serMap[id] = live.series[id] ? id : Object.keys(live.series).find((k) => { const x = live.series[k]; return (str(r.key) && (x.key === r.key || k === r.key)) || x.key === id || (norm(x.title) && norm(x.title) === norm(r.title)); }) || id; }
+    const deadSeries = (t) => { const s = str(t.series); if (!s) return ''; if (Object.keys(live.series).some((k) => k === s || live.series[k].key === s)) return ''; return gone('series/' + s) ? del.ids['series/' + s] : ''; };
+    const alertMap = {}, L = I('alerts'), takenA = new Set(Object.keys(live.alerts).concat(Object.keys(L), buried('alerts')));
+    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (live.alerts[id] && !clash(id, live.alerts[id], a)) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => { const x = live.alerts[k]; return (str(x.mail) && str(x.mail) === str(a.mail) && x.type === a.type) || (norm(x.title) && norm(x.title) === norm(a.title) && x.date === a.date); }); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
+
+    /* links follow the final ids; a link to something the owner deleted is dropped */
+    const toTask = (x) => { const k = str(x); if (!k) return x; const n = taskMap[k] || k; return gone('tasks/' + n) && !live.tasks[n] ? '' : n; }, toEvent = (x) => eventMap[x] || x;
+    for (const id in I('mail')) for (const r of arr(I('mail')[id].rows)) { if (r.task) r.task = toTask(r.task); for (const a of arr(r.att)) if (isObj(a)) { if (arr(a.tasks).length) a.tasks = arr(a.tasks).map(toTask).filter(Boolean); if (arr(a.events).length) a.events = arr(a.events).map(toEvent); } }
+    for (const id in E) if (isObj(E[id]) && E[id].task) E[id].task = toTask(E[id].task);
+    for (const id in L) if (isObj(L[id])) { if (L[id].task) L[id].task = toTask(L[id].task); if (L[id].event) L[id].event = toEvent(L[id].event); }
+    for (const id of ids) if (T[id].event) T[id].event = toEvent(T[id].event);
+
+    const bring = function (c, id, to, d) {
+      if (gone(c + '/' + to) || gone(c + '/' + id)) { if (!live[c][to]) { stats.deleted.push(c + '/' + id); return; } }
+      if (id !== to && live[c][to]) stats.joined.push(c + '/' + id + ' is ' + to);
+      if (!live[c][to]) { add(c, to, d); return; }
+      const m = M.mergeDoc(c, live[c][to], d, o); for (const f of m.kept) stats.kept.push(c + '/' + to + '.' + f); change(c, to, m.patch);
+    };
+    for (const id of ids) { const t = T[id], to = taskMap[id] || id; if (!live.tasks[to]) { const dead = deadSeries(t); if (dead && ms(t.opens || t.opened || opt.now) >= ms(String(dead).slice(0, 10))) { stats.deleted.push('tasks/' + id); continue; } if (!str(t.title)) { stats.skipped.push('tasks/' + id + ': no title'); continue; } } bring('tasks', id, to, t); }
+    for (const id of Object.keys(eventMap)) { if (!live.events[eventMap[id]] && arr(E[id].gids).some((g) => gone('gid/' + g))) { stats.deleted.push('events/' + id); continue; } bring('events', id, eventMap[id], E[id]); } /* a calendar entry the owner removed stays out, whatever number it comes with */
+    for (const id of Object.keys(serMap)) { if (R[id].key && gone('series/' + R[id].key) && !live.series[serMap[id]]) { stats.deleted.push('series/' + id); continue; } bring('series', id, serMap[id], R[id]); }
+    for (const id of Object.keys(alertMap)) bring('alerts', id, alertMap[id], L[id]);
+    for (const id of Object.keys(dayMap)) { const d = I('mail')[id], to = dayMap[id]; if (live.mail[to]) change('mail', to, mergeMail(live.mail[to], d, o)); else add('mail', to, d); }
+
+    /* newsletters: rows of one day are joined */
+    for (const id of Object.keys(I('news'))) { const d = I('news')[id]; if (!isObj(d)) continue; const cur = live.news[id]; if (!cur) { add('news', id, d); continue; } const key = (r) => norm(r.sender) + '|' + norm(r.title), rows = arr(cur.rows).slice(); for (const r of arr(d.rows)) { if (!isObj(r)) continue; const i = rows.findIndex((x) => key(x) === key(r)); if (i < 0) rows.push(r); else rows[i] = Object.assign({}, rows[i], r); } change('news', id, same(rows, arr(cur.rows)) ? {} : { rows }); }
+
+    /* messages to Claude: the words stay the owner's, the answer is Claude's */
+    for (const id of Object.keys(I('inbox'))) { const d = I('inbox')[id]; if (!isObj(d)) continue; const cur = live.inbox[id]; if (!cur) { if (opt.kind === 'backup' && !gone('inbox/' + id)) add('inbox', id, d); else stats.skipped.push('inbox/' + id + ': not a message here'); continue; } const p = {}; for (const f of ['reply', 'status', 'replied_at']) if (!blank(d[f]) && d[f] !== cur[f] && !(f === 'status' && d[f] === 'new')) p[f] = d[f]; change('inbox', id, p); }
+
+    /* settings */
+    const C = I('config');
+    const joinItems = (id, key, tomb) => { const d = C[id]; if (!isObj(d) || !arr(d.items).length) return; const cur = live.config[id], dead = (x) => tomb && (gone(tomb + '/' + key(x)) || alias['cat/' + x.name] !== undefined); if (!cur) { const items = arr(d.items).filter((x) => isObj(x) && !dead(x)); if (items.length) add('config', id, Object.assign({}, d, { items })); return; } const items = arr(cur.items).slice(), seen = new Set(items.map(key)); for (const x of arr(d.items)) if (isObj(x) && key(x) && !seen.has(key(x)) && !dead(x)) { seen.add(key(x)); items.push(x); } change('config', id, items.length === arr(cur.items).length ? {} : { items }); };
+    joinItems('rules', (x) => norm(x.text), 'rules'); joinItems('categories', (x) => norm(x.name), 'cats'); joinItems('holidays', (x) => str(x.date), '');
+    if (isObj(C.app)) { const cur = live.config.app; if (!cur) { if (opt.kind !== 'run') { const d = Object.assign({}, C.app); for (const k of M.APP_OWN) delete d[k]; if (Object.keys(d).length) add('config', 'app', d); } else add('config', 'app', C.app); } else { const p = {}; for (const k in C.app) if (!blank(C.app[k]) && !same(cur[k], C.app[k]) && (opt.kind === 'run' || !M.APP_OWN.includes(k))) p[k] = C.app[k]; change('config', 'app', p); } }
+    if (opt.kind === 'backup') for (const id of ['workspace', 'logo']) if (isObj(C[id]) && (!live.config[id] || (id === 'workspace' && !live.config[id].setupDone))) { if (live.config[id]) change('config', id, C[id]); else add('config', id, C[id]); }
+    for (const id of Object.keys(C)) if (!['rules', 'categories', 'holidays', 'app'].includes(id) && !(opt.kind === 'backup' && ['workspace', 'logo'].includes(id))) stats.skipped.push('config/' + id + ': your own settings stay');
+
+    /* the last review, the weather and the weekly counts: the newest */
+    const X = I('meta'), newest = (id, f) => { const d = X[id], cur = live.meta[id]; if (!isObj(d)) return; if (!cur) add('meta', id, d); else if (ms(d[f]) >= ms(cur[f]) && !same(cur, d)) { writes.push({ path: 'meta/' + id, op: 'set', data: d }); live.meta[id] = d; bump(stats.updated, 'meta'); } };
+    /* two collections can fill one tracker, one in the cloud and one on a computer. Each speaks for the accounts it read:
+       what the other one read, and how far, stays */
+    if (isObj(X.review)) { const cur = live.meta.review, was = (cur && isObj(cur.sources) && cur.sources) || {}, now = isObj(X.review.sources) ? X.review.sources : {}, all = Object.assign({}, was); for (const id in now) all[id] = M.source(was[id], now[id]); X.review = Object.assign({}, X.review, { sources: all }); if (cur && ms(X.review.at) < ms(cur.at) && !same(all, was)) change('meta', 'review', { sources: all }); }
+    newest('review', 'at'); newest('weather', 'date'); if (opt.kind === 'run') newest('refresh', 'finished_at');
+    if (isObj(X.deleted) && isObj(X.deleted.ids)) { const add2 = Object.keys(X.deleted.ids).filter((p) => { const [c, k] = [p.slice(0, p.indexOf('/')), p.slice(p.indexOf('/') + 1)]; return !(live[c] && live[c][k]) && !gone(p); }); if (add2.length) { const next = Object.assign({}, del, { ids: Object.assign({}, del.ids, add2.reduce((a, p) => { a[p] = X.deleted.ids[p]; return a; }, {})) }); if (live.meta.deleted) change('meta', 'deleted', { ids: next.ids }); else add('meta', 'deleted', next); } }
+    const wk = I('stats').weeks; if (isObj(wk) && isObj(wk.weeks)) { const cur = live.stats.weeks; if (!cur) add('stats', 'weeks', wk); else { const w = Object.assign({}, cur.weeks); for (const k in wk.weeks) w[k] = Object.assign({}, w[k], wk.weeks[k]); change('stats', 'weeks', same(w, cur.weeks) ? {} : { weeks: w }); } }
+    stats.writes = writes.length;
+    return { writes, stats, data: live };
+  };
+  /* how far an account was read, after one more run: never backwards, and "waiting" (not this run's to read) says nothing new */
+  M.source = (was, now) => { if (!isObj(now)) return was; if (!isObj(was)) return now; if (now.state === 'waiting') return was; const d = Object.assign({}, now); if (ms(was.read_to) > ms(d.read_to) || (!d.read_to && was.read_to)) d.read_to = was.read_to; return d; };
+  /* config/app fields that belong to one tracker: a file never changes them */
+  M.APP_OWN = ['trigger_id', 'cron', 'schedule', 'work_trigger_id', 'work_cron', 'work_schedule', 'work_now', 'connectors', 'chat_url', 'link', 'procedure', 'names', 'helper'];
+
+  /* ---------- after a write: was anything of the owner's lost? Returns plain sentences, empty when all is well. ---------- */
+  M.verify = function (before, after) {
+    const out = [], B = (c) => (before && before[c]) || {}, A = (c) => (after && after[c]) || {}, del = A('meta').deleted;
+    for (const c of ['tasks', 'events', 'series', 'alerts']) for (const id in B(c)) {
+      const b = B(c)[id], a = A(c)[id]; if (!a) { if (!M.isGone(del, c + '/' + id)) out.push(c + '/' + id + ' is missing'); continue; }
+      let again = false; if (c === 'tasks') { again = closedByOwner(b) && a.status === 'open'; if (closedByOwner(b) && a.status === 'open' && !(own(a, 'status').sure && own(a, 'status').t > own(b, 'status').t)) out.push('tasks/' + id + ' was closed by the owner and is open again'); const have = new Set(arr(a.log).map(lineKey)); for (const l of arr(b.log)) if (isObj(l) && l.by === 'me' && !have.has(lineKey(l))) out.push('tasks/' + id + ' lost the note "' + str(l.t).slice(0, 60) + '"'); for (const x of arr(b.subs)) if (x && x.d) { const y = arr(a.subs).find((z) => norm(z.t) === norm(x.t)); if (y && !y.d && !(own(a, 'subs').t > own(b, 'subs').t)) out.push('tasks/' + id + ' has a ticked step that is open again'); } }
+      if (isObj(b.mine)) for (const f in b.mine) if (f !== '*' && f !== 'log' && f !== 'subs' && !(again && /^(status|closed|closed_by)$/.test(f)) && !same(a[f] == null ? '' : a[f], b[f] == null ? '' : b[f]) && !(isObj(a.mine) && ms(a.mine[f]) > ms(b.mine[f]))) out.push(c + '/' + id + ': the owner set ' + f + ', and it changed');
+    }
+    const seen = {}; for (const id in A('tasks')) { const t = A('tasks')[id], p = M.periodOf(Object.assign({}, t, { id })); if (!routineish(t) || !p || !str(t.series)) continue; const k = (Object.keys(A('series')).find((x) => x === t.series || A('series')[x].key === t.series) || str(t.series)) + '|' + p; if (seen[k]) out.push('tasks/' + id + ' and tasks/' + seen[k] + ' are the same routine and period'); else seen[k] = id; }
+    return out;
+  };
+  /* mail summaries older than 30 days and newsletters older than 7 go, except mail an open task still points at. The messages themselves stay in the mailbox. */
+  M.stale = function (data, today) {
+    const age = (d) => (YMD.test(str(d)) ? (ms(today) - ms(d)) / 864e5 : 0), need = new Set(), D = (c) => (data && data[c]) || {}; for (const t of Object.values(D('tasks'))) if (t && (t.status === 'open' || !t.status)) for (const r of arr(t.mail)) need.add(String(r));
+    const open = new Set(Object.keys(D('tasks')).filter((id) => D('tasks')[id] && (D('tasks')[id].status === 'open' || !D('tasks')[id].status)));
+    return Object.keys(D('mail')).filter((id) => age(D('mail')[id].date) > 30 && !arr(D('mail')[id].rows).some((r) => r && (need.has(String(r.id)) || open.has(r.task)))).map((id) => 'mail/' + id).concat(Object.keys(D('news')).filter((id) => age(D('news')[id].date || id) > 7).map((id) => 'news/' + id));
+  };
+  /* writes onto data, for a home that keeps everything in one object */
+  M.apply = function (data, writes) { for (const w of writes) { const i = w.path.indexOf('/'), c = w.path.slice(0, i), id = w.path.slice(i + 1); data[c] = data[c] || {}; data[c][id] = w.op === 'set' ? copy(w.data) : Object.assign({}, data[c][id], copy(w.data)); } return data; };
+  M.util = { isObj, arr, str, norm, ms, same, blank };
+
+  if (typeof module === 'object' && module && module.exports) module.exports = M;
+  if (root && root.D) root.D.merge = M;
+})(typeof window !== 'undefined' ? window : null);

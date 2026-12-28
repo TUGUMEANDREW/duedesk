@@ -14,13 +14,13 @@ def cover(c):
     txt(c, 'DueDesk', M + 50, H - 87, 'SerifB', 25, white)
     caps(c, 'Version ' + VER + '   /   Install and setup guide', M, H - 152, size=9, color=HexColor('#C9D6FA'))
     P(c, 'Mail and tasks,<br/>in order.', M, H - 172, CW, style('SerifB', 43, 47, white))
-    P(c, 'A tracker for tasks and the mail behind them. It runs on Windows, on Android, in any browser and inside Claude, '
-         'and it keeps your data with you.', M, H - 282, 410, style('Sans', 13, 19.5, HexColor('#DCE5FB')))
+    P(c, 'Claude reads your mail, chat and calendar and turns them into tasks. You do the work and stay in charge. '
+         'It lives inside Claude, or on your own Windows PC, Android phone or browser.', M, H - 282, 410, style('Sans', 13, 19.5, HexColor('#DCE5FB')))
     c.setFillColor(Color(0, 0, 0, alpha=0.18)); c.roundRect(M - 4, 84, W, 404, 9, stroke=0, fill=1); c.setFillAlpha(1)
     shot(c, 'today', M, H - 352, W - M + 110, r=7, shadow=False)
     c.setFillColor(SLAB); c.rect(0, 0, W, 84, stroke=0, fill=1)
     x = M
-    for label in ('Windows', 'Android', 'Any browser', 'Inside Claude'):
+    for label in ('Inside Claude', 'Windows', 'Android', 'Any browser'):
         w = stringWidth(label, 'SansM', 9.6) + 22
         c.setStrokeColor(HexColor('#8FA6EC')); c.setLineWidth(0.8); c.roundRect(x, 40, w, 21, 10.5, stroke=1, fill=0)
         txt(c, label, x + 11, 46.8, 'SansM', 9.6, white)
@@ -32,78 +32,61 @@ def cover(c):
 def start(c):
     page(c, PG['start'], 'Start here', SLAB)
     y = h1(c, 'Start here', H - 62,
-           'DueDesk runs as a small app on your computer or phone. It needs no account, and what you put in it stays on your own device. '
-           'This guide takes you from the zip file to a working tracker in about five minutes.')
-    top = y - 26
-    lw = 272
-    caps(c, 'What is in the package', M, top, color=SLAB)
-    rule(c, M, top - 7, lw, SLAB, 1.1)
-    yy = top - 20
-    rows = [
-        ('pdf', 'START HERE - DueDesk guide.pdf', 'This guide.'),
-        ('cmd', 'Install DueDesk on Windows.cmd', 'One double-click installs the Windows app (%s).' % pg('windows')),
-        ('cmd', 'Uninstall DueDesk from Windows.cmd', 'Takes it off again. Asks before touching your data.'),
-        ('apk', 'DueDesk for Android.apk', 'The Android app. Copy it to your phone (%s).' % pg('android')),
-        ('dir', 'Claude setup (optional)', 'Lets Claude fill DueDesk from your mail (%s).' % pg('claude')),
-        ('dir', 'files', 'What the installers use: the app, the Windows scripts, the Android source, licences. Leave it next to the installers.'),
-    ]
+           'DueDesk keeps what you owe, what is owed to you and what your inbox asks for, on one desk. Claude does the collecting. First choose where your DueDesk lives.')
+    y -= 20
+    # the main way
+    hh = 222
+    box(c, M, y, CW, hh, SURF, PLUM, 9, 1.4)
+    c.setFillColor(PLUM); c.roundRect(M, y - hh, 6, hh, 3, stroke=0, fill=1)
+    pill(c, 'Best for most people', M + 22, y - 22, TINT[PLUM], PLUM)
+    txt(c, Pg('claude'), W - M - 16, y - 22, 'SansB', 9.6, PLUM, 'r')
+    P(c, 'Inside Claude: your tasks arrive by themselves', M + 22, y - 32, CW - 40, style('SerifB', 17, 21, INK))
+    P(c, 'Claude reads your mail, chat and calendar at the times you choose and turns them into tasks. You see the same DueDesk on your computer and your phone. You need a paid Claude plan.', M + 22, y - 58, CW - 44, 'body')
+    sw = (CW - 44) / 3
+    for i, (t, b) in enumerate((('Make a project', 'Name it DueDesk and add the zip under Context.'),
+                                ('Send one sentence', '"%s"' % SAY),
+                                ('Answer and start', 'Open the link, answer five short questions, press Start collecting. That is all.'))):
+        x = M + 22 + i * sw
+        c.setFillColor(PLUM); c.circle(x + 10, y - 110, 10, stroke=0, fill=1); txt(c, str(i + 1), x + 10, y - 113.7, 'SansB', 10.4, white, 'c')
+        txt(c, t, x + 26, y - 113.5, 'SansB', 10.2, INK)
+        P(c, b, x + 26, y - 120, sw - 40, 'cap')
+    rule(c, M + 22, y - 182, CW - 44, RULE, 0.7)
+    P(c, 'Page %d shows each step with a picture. Page %d connects your mailboxes: work, school and personal. Page %d says what Claude does each day, and what always stays yours.' % (PG['claude'], PG['mail'], PG['collect']), M + 22, y - 189, CW - 44, 'cell')
+    y -= hh + 18
+    caps(c, 'Or keep it on one device', M, y, color=SLAB); rule(c, M, y - 7, CW, SLAB, 1.1)
+    y = P(c, 'It works without an account and without the internet, and your tasks stay on that device. Claude cannot reach such a copy, so tasks come in when you type them or when you swap a file with Claude.', M, y - 13, CW, 'cell') - 10
+    paths = [(TEAL, 'Windows PC', 'Its own window, a desktop icon and a Start menu entry.', Pg('windows'), '2 minutes'),
+             (FOREST, 'Android phone', 'A real app on the phone. No Play Store.', Pg('android'), '3 minutes'),
+             (RUST, 'Mac, Linux, any browser', 'Open one file and bookmark it.', Pg('other'), '1 minute')]
+    w3 = (CW - 24) / 3; hh = 82
+    for i, (col, name, what, where, mins) in enumerate(paths):
+        x = M + i * (w3 + 12)
+        box(c, x, y, w3, hh, SURF, RULE, 6); c.setFillColor(col); c.roundRect(x, y - hh, 4, hh, 2, stroke=0, fill=1)
+        txt(c, name, x + 14, y - 18, 'SansB', 10.4, INK); P(c, what, x + 14, y - 24, w3 - 24, 'cap')
+        pill(c, where, x + 14, y - hh + 12, TINT[col], col); txt(c, mins, x + w3 - 12, y - hh + 12, 'Sans', 8.4, INK4, 'r')
+    y -= hh + 20
+    caps(c, 'What is in the package', M, y, color=SLAB); rule(c, M, y - 7, CW, SLAB, 1.1)
+    y -= 15
+    rows = [('pdf', 'START HERE - DueDesk guide.pdf', 'This guide.'),
+            ('mail', 'DueDesk Mail.mcpb', "Lets Claude read a company's own mail server (%s)." % pg('pcmail')),
+            ('dir', 'Set up with Claude', 'What Claude uses to set DueDesk up for you. You do not open it.'),
+            ('txt', 'CLAUDE.md', 'One note that shows Claude where to begin.'),
+            ('cmd', 'Install DueDesk on Windows.cmd', 'One double-click installs the Windows app.'),
+            ('cmd', 'Uninstall DueDesk from Windows.cmd', 'Takes it off again. Asks before touching your data.'),
+            ('apk', 'DueDesk for Android.apk', 'The Android app.'),
+            ('dir', 'files', 'What the installers use, and licences. Leave it next to them.')]
     for kind, name, what in rows:
-        if kind == 'dir':
-            folder_icon(c, M + 2, yy - 15, 17, 14)
-        else:
-            file_icon(c, M + 4, yy - 16.5, 13, 16.5, {'pdf': RED, 'cmd': TEAL, 'txt': INK3, 'apk': FOREST}[kind])
-        txt(c, name, M + 28, yy - 8.5, 'MonoM', 8.9, INK)
-        y2 = P(c, what, M + 28, yy - 12, lw - 30, 'cap')
-        yy = y2 - 9
-        rule(c, M + 28, yy + 4, lw - 28, WASH2, 0.6)
-    left_bottom = yy
-
-    rx, rw = M + lw + 26, CW - lw - 26
-    caps(c, 'Pick your path', rx, top, color=SLAB)
-    rule(c, rx, top - 7, rw, SLAB, 1.1)
-    yy = top - 18
-    paths = [
-        (TEAL, 'Windows PC', 'Its own window, a desktop icon and a Start menu entry.', Pg('windows'), '2 minutes'),
-        (FOREST, 'Android phone', 'A real app on the phone. No account, no Play Store.', Pg('android'), '3 minutes'),
-        (PLUM, 'Mac, Linux or any browser', 'Open one file and bookmark it. Or host it once for a team.', Pg('other'), '1 minute'),
-        (RUST, 'Inside Claude', 'Same data on every device, filled from your mail by Claude.', Pg('claude'), '15 minutes'),
-    ]
-    for col, name, what, where, mins in paths:
-        hh = 26 + ph(what, rw - 26, 'cap') + 22
-        box(c, rx, yy, rw, hh, SURF, RULE, 6)
-        c.setFillColor(col); c.roundRect(rx, yy - hh, 4, hh, 2, stroke=0, fill=1)
-        txt(c, name, rx + 14, yy - 17, 'SansB', 10.6, INK)
-        y2 = P(c, what, rx + 14, yy - 23, rw - 26, 'cap')
-        pill(c, where, rx + 14, y2 - 13, TINT[col], col)
-        txt(c, mins, rx + rw - 12, y2 - 13, 'Sans', 8.4, INK4, 'r')
-        yy -= hh + 8
-    bottom = min(left_bottom, yy) - 10
-    y = note(c, 'Good to know before you start',
-             'DueDesk starts empty. Nothing is sent anywhere, and there is nothing to sign in to. Each device keeps its own copy of your tasks, '
-             'so to use two devices you either move a backup file between them (%s) or connect Claude (%s).' % (pg('backup'), pg('claude')), M, bottom, CW, SLAB)
-    y -= 30
-    caps(c, 'The five-minute route', M, y, color=SLAB)
-    rule(c, M, y - 7, CW, SLAB, 1.1)
-    y -= 34
-    stops = [('Unzip', 'Extract the zip file to a folder.', Pg('windows')), ('Install', 'Windows, Android, or open files, then app, in a browser.', 'Pages %d to %d' % (PG['windows'], PG['other'])),
-             ('Set up', 'Six short steps, then a one-minute tour.', Pg('first')), ('Add a task', 'Type it the way you would say it.', Pg('tasks')),
-             ('Back up', 'One small file. Do it once a week.', Pg('backup'))]
-    sw = CW / 5
-    c.setStrokeColor(HexColor('#B9C6EE')); c.setLineWidth(1.4); c.line(M + 11, y, M + 4 * sw + 11, y)
-    for i, (t, b, where) in enumerate(stops):
-        x = M + i * sw
-        c.setFillColor(PAPER); c.circle(x + 11, y, 14, stroke=0, fill=1)
-        c.setFillColor(SLAB); c.circle(x + 11, y, 11, stroke=0, fill=1)
-        txt(c, str(i + 1), x + 11, y - 3.7, 'SansB', 10.4, white, 'c')
-        txt(c, t, x, y - 29, 'SansB', 9.6, INK)
-        y2 = P(c, b, x, y - 34, sw - 14, 'cap')
-        pill(c, where, x, y2 - 16, TINT[SLAB], SLAB, size=7.8, padx=6)
+        if kind == 'dir': folder_icon(c, M + 1, y - 12, 13, 10.5)
+        else: file_icon(c, M + 2.5, y - 12.6, 10, 12.6, {'pdf': RED, 'mail': PLUM, 'cmd': TEAL, 'txt': PLUM, 'apk': FOREST}[kind])
+        txt(c, name, M + 24, y - 9.4, 'MonoM', 8.4, INK); txt(c, what, M + 222, y - 9.4, 'Sans', 8.7, INK3)
+        y -= 17.2
+    note(c, 'Already keep tasks in DueDesk on a computer or phone?', 'In that copy, open Settings, Data and backup, and press <b>Save a backup</b>. When you make the project in Claude, add that file under Context next to the zip. Your tasks, notes and settings move in with you.', M, y - 8, CW, PLUM)
     c.showPage()
 
 
 def windows(c):
     page(c, PG['windows'], 'Install on Windows', TEAL)
-    y = h1(c, 'Install on Windows', H - 62, 'Two minutes. You need Windows 10 or 11. No administrator password is needed.')
+    y = h1(c, 'Install on Windows', H - 62, 'Two minutes. You need Windows 10 or 11. No administrator password is needed. This copy lives on this PC. For tasks that arrive by themselves, start on %s instead.' % pg('claude'))
     y -= 24
     lw, ix, iw, ih = 300, M + 322, CW - 322, 76
 
@@ -117,7 +100,7 @@ def windows(c):
     arrow(c, fx + 68, fy - 40, fx + 104, fy - 40, TEAL, 1.6, 6)
     folder_icon(c, fx + 116, fy - 58, 44, 36)
     y = min(step(c, 1, 'Unzip the package',
-                 'Right-click <b>DueDesk-3.0.zip</b> and choose <b>Extract All...</b>, then <b>Extract</b>. A folder called <b>DueDesk-3.0</b> opens. Installing from inside the zip does not work.',
+                 'Right-click <b>DueDesk-%s.zip</b> and choose <b>Extract All...</b>, then <b>Extract</b>. A folder called <b>DueDesk-%s</b> opens. Installing from inside the zip does not work.' % (VER, VER),
                  M, y0, lw, TEAL), y0 - ih - 12)
     # 2
     y0 = y; fx, fy = frame(y0)
@@ -187,7 +170,7 @@ def windows(c):
 
 def android(c):
     page(c, PG['android'], 'Install on Android', FOREST)
-    y = h1(c, 'Install on Android', H - 62, 'Three minutes. You need Android 7 or newer. The app asks for no permissions and cannot go online.')
+    y = h1(c, 'Install on Android', H - 62, 'Three minutes. You need Android 7 or newer. The app asks for no permissions and cannot go online, so its tasks stay on this phone. If you use DueDesk inside Claude (%s), open its link on the phone instead, signed in to Claude.' % pg('claude'))
     y -= 22
     caps(c, 'Option A: the app file', M, y, color=FOREST); rule(c, M, y - 7, CW, FOREST, 1.1)
     y -= 22
@@ -256,7 +239,8 @@ def android(c):
          '<b>3.</b> DueDesk opens full screen and keeps working without a signal.' % pg('other'), M, y - 16, half, 'cell')
     x2 = M + half + 22
     caps(c, 'iPhone and iPad', x2, y, color=FOREST); rule(c, x2, y - 7, half, FOREST, 1.1)
-    P(c, 'There is no app file for iPhone. Use the online copy:<br/><b>1.</b> Open the link in Safari.<br/>'
+    P(c, 'There is no app file for iPhone. Use DueDesk inside Claude (%s), or an online copy (%s):<br/><b>1.</b> Open its link in Safari.<br/>' % (pg('claude'), pg('other')) +
+         ''
          '<b>2.</b> Tap <b>Share</b>, then <b>Add to Home Screen</b>.<br/><b>3.</b> Open DueDesk from the new icon.', x2, y - 16, half, 'cell')
     c.showPage()
 
@@ -273,9 +257,9 @@ def other_ways(c):
          'The <b>files/app</b> folder has no server part. Upload it as it is to any web space that uses https: a company web server, GitHub Pages, '
          'Netlify or Cloudflare Pages. Open the link once and install it: Chrome and Edge show an install icon in the address bar, phones use '
          '<b>Add to Home screen</b>. After the first visit it works offline. Every device still keeps its own tasks.'),
-        ('C', 'Inside Claude', 'Shared data and automatic mail reviews',
-         'If you use Claude, DueDesk can live there as a private page with its own database. Then your computer and phone show the same tasks, '
-         'and Claude can add tasks from your mail every morning. Setup takes about 15 minutes and is on %s.' % pg('claude')),
+        ('C', 'Inside Claude', 'The only way in which tasks arrive by themselves',
+         'DueDesk lives in your Claude account as a private page with its own database. Your computer and phone show the same tasks, '
+         'and Claude adds new ones from your mail at the times you choose. The three steps are on %s.' % pg('claude')),
     ]
     for letter, title, sub, body in blocks:
         hh = ph(body, CW - 62, 'body') + 44
@@ -291,21 +275,21 @@ def other_ways(c):
     y -= 6
     yes, no = '<font color="#1F7A3D"><b>Yes</b></font>', '<font color="#8791AD">No</font>'
     y = table(c, M, y, [128, 80, 82, 108, 105], [
-        ['Way to run it', 'Setup', 'Works offline', 'Same data on all devices', 'Claude fills it'],
-        ['<b>Windows app</b>', '2 minutes', yes, 'By backup file', 'By update file'],
-        ['<b>Android app</b>', '3 minutes', yes, 'By backup file', 'By update file'],
-        ['<b>From the folder</b>', '1 minute', yes, 'By backup file', 'By update file'],
-        ['<b>Online copy</b>', '10 minutes, once', 'After first visit', 'By backup file', 'By update file'],
-        ['<b>Inside Claude</b>', '15 minutes', no, '<font color="#1F7A3D"><b>Automatic</b></font>', '<font color="#1F7A3D"><b>Automatic</b></font>'],
+        ['Way to run it', 'Setup', 'Works offline', 'Same data on all devices', 'Claude collects'],
+        ['<b>Windows app</b>', '2 minutes', yes, 'By backup file', 'When you swap files'],
+        ['<b>Android app</b>', '3 minutes', yes, 'By backup file', 'When you swap files'],
+        ['<b>From the folder</b>', '1 minute', yes, 'By backup file', 'When you swap files'],
+        ['<b>Online copy</b>', '10 minutes, once', 'After first visit', 'By backup file', 'When you swap files'],
+        ['<b>Inside Claude</b>', 'Three steps', no, '<font color="#1F7A3D"><b>Yes, always</b></font>', '<font color="#1F7A3D"><b>When you choose</b></font>'],
     ], color=PLUM)
-    P(c, 'A backup file moves everything from one device to another (%s). An update file is a small file Claude writes for you to import (%s).' % (pg('backup'), pg('claude')),
+    P(c, 'A backup file moves everything from one device to another (%s). Swapping files means that you save a file for Claude and import the update it sends back (%s).' % (pg('backup'), pg('collect')),
       M, y - 10, CW, 'small')
     c.showPage()
 
 
 def first_run(c):
     page(c, PG['first'], 'First run', SLAB)
-    y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Press <b>Continue</b> to go on and <b>Back</b> to go back.')
+    y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Inside Claude, step 4 asks <b>when your tasks should be ready</b>, and step 6 is <b>Start collecting</b> (%s).' % pg('claude'))
     y -= 16
     gap = 16
     w = (CW - 2 * gap) / 3
@@ -338,26 +322,27 @@ def first_run(c):
 
 def accounts(c):
     page(c, PG['accounts'], 'Accounts', TEAL)
-    y = h1(c, 'Accounts: work, personal, school, Slack', H - 62, 'Tell DueDesk which mailboxes, Slack workspaces and calendars you follow. It gives each one a name, a space and a slicer, and shows you exactly how to connect it. It never asks for a password.')
+    y = h1(c, 'Accounts: work, personal, school, Slack', H - 62, 'This list tells Claude what to read, and shows how to connect each account. DueDesk never asks for a password.')
     y -= 20
     lw = 300
-    hh = shot(c, 'set-accounts', M, y, CW, crop=(0.19, 0.08, 1.0, 0.50))
+    hh = shot(c, 'claude-collect', M, y, 352, crop=(0.40, 0.17, 1.0, 0.61))
+    P(c, 'This is the list inside Claude. Each row has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off for a while. ', M + 372, y - 2, CW - 372, 'cell')
+    P(c, '<b>The label on the right.</b> Read today: all is well. Not connected yet: press <b>How to connect</b>. Could not be read: the line under the address says why.', M + 372, y - 96, CW - 372, 'cell')
     y -= hh + 18
     y0 = y
     y = step(c, 1, 'Open Settings, then Accounts', '<b>Settings</b> is at the bottom of the sidebar (on a phone: <b>More</b>, then <b>Settings</b>). <b>Accounts</b> is the first item under Your workspace.', M, y, lw, TEAL)
     y = step(c, 2, 'Press "Add an account"', 'Pick what it is: <b>Work mail</b>, <b>Personal mail</b>, <b>School mail</b>, <b>Slack</b>, <b>Calendar</b> or <b>Other mail</b>. A second personal mailbox is just another <b>Personal mail</b>.', M, y, lw, TEAL)
-    y = step(c, 3, 'Type the address', 'DueDesk guesses the provider from it (gmail.com is Gmail, outlook.com is Outlook). Choose <b>How Claude reads it</b> and the <b>Space</b>, then press <b>Add account</b>.', M, y, lw, TEAL)
-    y = step(c, 4, 'Follow the steps it shows', 'A window called <b>Connect</b> lists what to do for that account. Press <b>Copy setup note</b> and paste it to Claude (inside Claude the button is <b>Send to Claude</b>).', M, y, lw, TEAL)
+    y = step(c, 3, 'Type the address', 'DueDesk knows Gmail and Outlook from the address. For any other it asks <b>Who runs this mailbox?</b> <b>Not sure</b> is a fine answer. Choose the <b>Space</b> and press <b>Add account</b>.', M, y, lw, TEAL)
+    y = step(c, 4, 'Follow the steps it shows', 'A window called <b>Connect</b> lists what to do for that mailbox, with the sentences ready to copy. %s shows the same steps with pictures.' % Pg('mail'), M, y, lw, TEAL)
     x2, w2 = M + lw + 22, CW - lw - 22
-    sh = shot(c, 'acc-how', x2, y0 + 2, w2, crop=(0.22, 0.08, 0.78, 0.72))
+    sh = shot(c, 'acc-form', x2, y0 + 2, w2, crop=(0.20, 0.085, 0.80, 0.75))
     yy = y0 + 2 - sh - 10
-    P(c, 'Each account row also has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off.', x2, yy, w2, 'cap')
-    y = min(y, yy - 30) - 6
+    y = min(y, yy) - 6
     table(c, M, y, [118, CW - 118], [
         ['How Claude reads it', 'What it means'],
-        ['Claude connector', 'Claude reads it in the cloud, through a connector you approve in Claude (Settings, then Connectors): Gmail, Google Calendar, Slack, or Microsoft 365 where your plan has it. You sign in to Google, Microsoft or Slack, never to DueDesk.'],
-        ['On my computer', 'A mail tool on your own computer reads it (for example an IMAP mailbox, or a second Gmail account), and Claude reaches it when that computer is linked to Claude. The password stays in that tool.'],
-        ['Update files', 'You ask Claude for a review and import the file it gives you: Settings, Data and backup, Import, <b>Choose a file</b>.'],
+        ['Claude, directly', 'Claude connects to the mailbox by itself, through a connector that you switch on once. Your computer can be off. Gmail and Google Workspace (more than one address too), Microsoft 365 and Outlook.com, Zoho, Fastmail, Titan, Slack and calendars (%s).' % pg('mail')],
+        ['DueDesk Mail', "For a company's own mail server. A small add-on on your computer reads it, when that computer is on and the Claude app is open (%s)." % pg('pcmail')],
+        ['Update files', 'For a copy on your own device: save a file for Claude, and import the update file it sends back (%s).' % pg('collect')],
     ], color=TEAL)
     c.showPage()
 

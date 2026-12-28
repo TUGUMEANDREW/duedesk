@@ -1,6 +1,7 @@
 {
   "app": "duedesk",
-  "version": 2,
+  "kind": "update",
+  "version": 3,
   "exported": "2027-01-05T07:31:00+03:00",
   "data": {
     "tasks": {

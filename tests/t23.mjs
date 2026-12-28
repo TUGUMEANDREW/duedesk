@@ -73,13 +73,13 @@ for (const vp of [{width:1400,height:900},{width:390,height:844}]) {
   await p.locator('.ob .ckl input').uncheck();
   await p.getByRole('button', { name: /Open DueDesk/ }).click(); await p.waitForTimeout(900);
   const acc = await p.evaluate(()=>D.store.ws.accounts);
-  ok('first run saved the accounts', acc.length===3 && acc.some(a=>a.id==='personal'&&a.prov==='google'&&a.via==='cloud'&&a.area==='Personal') && acc.some(a=>a.id==='slack'&&a.prov==='slack') && acc.some(a=>a.id==='work'&&a.via==='computer'), acc);
+  ok('first run saved the accounts', acc.length===3 && acc.some(a=>a.id==='personal'&&a.prov==='google'&&a.via==='cloud'&&a.area==='Personal') && acc.some(a=>a.id==='slack'&&a.prov==='slack') && acc.some(a=>a.id==='work'&&a.via==='cloud'&&!a.prov), acc);
   await p.evaluate(()=>D.openSetting('sources')); await p.waitForTimeout(300);
   ok('Accounts section lists them', (await p.locator('.acct').count())===3);
   await p.locator('#acc-add').click(); await p.locator('#acc-k-personal').click(); await p.locator('#acc-addr').fill('second@gmail.com'); await p.locator('#acc-addr').blur(); await p.waitForTimeout(200);
-  ok('second Gmail defaults to the computer', await p.locator('.seg[aria-label="How Claude reads it"] button[aria-pressed="true"]').innerText()==='On my computer');
+  ok('second Gmail: Claude reads it directly too', await p.locator('.seg[aria-label="How Claude reads it"] button[aria-pressed="true"]').innerText()==='Claude, directly' && await p.locator('#acc-prov').inputValue()==='google');
   await p.locator('#acc-save').click(); await p.waitForTimeout(400);
-  ok('how-to-connect opens after adding', await p.getByText('Connect Personal mail 2').isVisible() && (await p.locator('#acc-note').inputValue()).includes('box id "personal2"'));
+  ok('how-to-connect opens after adding', await p.getByText('Connect Personal mail 2').isVisible() && (await p.locator('.dlg .acc-steps').innerText()).includes('Add another account'));
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   ok('mail rows use the account names', await p.evaluate(()=>D.BOXL.personal2==='Personal mail 2'));
   ok('no password field anywhere', (await p.locator('input[type="password"]').count())===0);
