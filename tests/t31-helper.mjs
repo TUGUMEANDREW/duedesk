@@ -35,7 +35,7 @@ const start = { config: { workspace: { setupDone: true, owner: 'Dana', tz: 'Afri
   inbox: { I1: { text: 'Bank mail is High from now on', at: me, status: 'new', reply: '' }, I0: { text: 'Old', at: '2026-12-01T09:00:00+03:00', status: 'done', reply: 'Yes', replied_at: '2026-12-02T09:00:00+03:00' } },
   meta: { review: { at: '2027-01-03T07:30:00+03:00', sources: { work: { state: 'ok', read_to: '2027-01-03T07:28:00+03:00' } } }, deleted: { ids: { 'tasks/T9': me } } } };
 const db = new Db(start); db.list('db'); const br = run('brief', 'db', '--now', NOW).out;
-ok('brief: how far the mailbox was read', /work: Work mail, d@x\.com, space Work \| read from 2027-01-03T07:28/.test(br), br); ok('brief: an account that is off is said to be off', /old: .*OFF, do not read/.test(br));
+ok('brief: how far the mailbox was read', /work: Work mail, d@x\.com, space Work \| read from 2027-01-03T07:28/.test(br), br); ok('brief: an account that is off is said to be off', /TURNED OFF, do not read: old/.test(br));
 ok('brief: message, note and the owner\'s changes', /I1 .*Bank mail is High/.test(br) && /T1 .*Waiting for page 9/.test(br) && /T2 .*closed/.test(br) && /T3 .*removed/.test(br), br); ok('brief: paused rules stay out', /Bank mail is High/.test(br) && !/Old rule/.test(br)); ok('brief: open tasks with their keys', /T1 \| 2027-01-20 .*key agreement-w/.test(br));
 const up = { data: { tasks: {
     'new-1': { title: 'Send Dana the signed agreement', due: '2027-01-08', priority: 'high', area: 'work', cat: 'admin', source: 'email', mail: ['2027-01-05_work#1'], log: ['Dana asks again.'] }, /* the same work, found through its thread */

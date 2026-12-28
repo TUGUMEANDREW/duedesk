@@ -30,18 +30,25 @@ function clock(base, nowArg) {
   return { tz, today: p.year + '-' + p.month + '-' + p.day, now: p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute + ':' + p.second + (off < 0 ? '-' : '+') + two(Math.floor(a / 60)) + ':' + two(a % 60) };
 }
 const accounts = (base) => { const cfg = base.config || {}, own = arr(cfg.workspace && cfg.workspace.accounts).filter((a) => a && a.id); return own.concat(arr(cfg.app && cfg.app.mailboxes).filter((b) => b && b.id && !own.some((a) => a.id === b.id))); };
+/* two kinds of run: "cloud" reads what Claude connects to by itself, "computer" what DueDesk Mail reads on the owner's computer.
+   With no cloud account at all, the computer's run is the only one and reads everything */
+const inRun = (base, where) => { const on = accounts(base).filter((a) => a.on !== false), pc = on.filter((a) => a.via === 'computer'); return !where ? on : where === 'computer' ? (pc.length === on.length ? on : pc) : on.filter((a) => a.via !== 'computer'); };
 const spaces = (base) => arr(base.config && base.config.workspace && base.config.workspace.spaces).map((s) => s && s.id).filter(Boolean);
 const cats = (base) => arr(base.config && base.config.categories && base.config.categories.items).map((c) => c && c.name).filter(Boolean);
 const readTo = (base, id) => { const s = base.meta.review && base.meta.review.sources && base.meta.review.sources[id]; let t = s && s.read_to ? s.read_to : ''; for (const m of Object.values(base.mail)) if (m && m.box === id && ms(m.read_to) > ms(t)) t = m.read_to; return t; };
 const isOpen = (t) => !t.status || t.status === 'open';
 
 /* ---------- brief: what Claude needs to know before it reads any mail ---------- */
-function brief(db, k) {
+function brief(db, k, where) {
   const b = db.base, L = [], since = b.meta.review && b.meta.review.at, ws = (b.config && b.config.workspace) || {}, say = (s) => L.push(s);
   say('Owner: ' + (ws.owner || 'not named') + '. Now: ' + k.now + ' (' + k.tz + '). Last collection: ' + (since || 'none, this is the first run') + '.');
   if (!ws.setupDone) say('NOTE: the owner has not answered the first questions in DueDesk yet.');
-  say('\nACCOUNTS (read each one that is on)'); const A = accounts(b); if (!A.length) say('none listed. Read the mail and calendar connectors you have, file mail under box "work" or "personal", and say so in your report.');
-  for (const a of A) say('- ' + a.id + ': ' + [a.label, a.address, a.prov || a.provider, 'space ' + (a.area || 'by content')].filter(Boolean).join(', ') + (a.on === false ? ' | OFF, do not read' : (a.kind === 'calendar' ? '' : ' | read from ' + (readTo(b, a.id) || '14 days ago (never read)')) + (a.via === 'computer' ? ' | through a mail tool on the owner\'s computer. If you have no such tool here, list it as unreachable' : '')));
+  const A = accounts(b), mine = inRun(b, where), rest = A.filter((a) => a.on !== false && !mine.includes(a)), srcs = (b.meta.review && b.meta.review.sources) || {};
+  const line = (a) => '- ' + a.id + ': ' + [a.label, a.address, a.prov || a.provider, 'space ' + (a.area || 'by content')].filter(Boolean).join(', ') + (a.kind === 'calendar' ? '' : ' | read from ' + (readTo(b, a.id) || '14 days ago (never read)')) + (a.via === 'computer' ? ' | with DueDesk Mail (mail_check, mail_list, mail_thread, mail_attachment)' : '');
+  say('\nACCOUNTS TO READ NOW' + (where ? ' (this is the ' + where + ' run)' : '')); if (!A.length) say('none listed. Read the mail and calendar connectors you have, file mail under box "work" or "personal", and say so in your report.'); else if (!mine.length) say('none for this run.'); mine.forEach((a) => say(line(a)));
+  if (rest.length) { say('\nREAD BY THE ' + (where === 'computer' ? 'CLOUD' : 'COMPUTER') + ' RUN, so leave them out here, also in sources:'); rest.forEach((a) => say('- ' + a.id + ': ' + [a.label, a.address].filter(Boolean).join(', ') + ' | ' + (srcs[a.id] && srcs[a.id].read_to ? 'read to ' + srcs[a.id].read_to : 'not read yet'))); }
+  const off = A.filter((a) => a.on === false); if (off.length) say('\nTURNED OFF, do not read: ' + off.map((a) => a.id).join(', ')); if (!where && mine.some((a) => a.via === 'computer') && mine.some((a) => a.via !== 'computer')) say('NOTE: say which run this is: add "--where cloud" or "--where computer".');
+  const rv = b.meta.review; if (rv && rv.headline && ms(k.now) - ms(rv.at) < 20 * 36e5) say('\nTHE LAST REVIEW, ' + rv.at + '\nHeadline: ' + str(rv.headline) + '\nRecap: ' + str(rv.recap) + (rest.length ? '\nYours takes its place in DueDesk, so keep in it what is still true.' : ''));
   say('\nSPACES: ' + (spaces(b).join(', ') || 'none') + '\nCATEGORIES: ' + (arr(b.config.categories && b.config.categories.items).map((c) => c.name + (c.about ? ' (' + c.about + ')' : '')).join('; ') || 'none, leave cat out'));
   const rules = arr(b.config.rules && b.config.rules.items).filter((r) => r && !r.paused && !r.demo); say('\nTHE OWNER\'S RULES'); rules.length ? rules.forEach((r) => say('- ' + str(r.text))) : say('none');
   const msgs = Object.keys(b.inbox).filter((id) => b.inbox[id].status !== 'done' && !b.inbox[id].reply); say('\nMESSAGES WAITING FOR AN ANSWER'); msgs.length ? msgs.forEach((id) => say('- ' + id + ' (' + str(b.inbox[id].at).slice(0, 16) + '): ' + str(b.inbox[id].text))) : say('none');
@@ -56,7 +63,7 @@ function brief(db, k) {
 }
 
 /* ---------- the update file, checked field by field before it goes anywhere ---------- */
-function tidy(up, base, k) {
+function tidy(up, base, k, where) {
   const src = isObj(up) && isObj(up.data) ? up.data : up, bad = [], data = {}; if (!isObj(src)) die('update.json holds no collections');
   const SP = spaces(base), CT = cats(base), pick = (list, v) => list.find((x) => norm(x) === norm(v)), oneOf = (d, f, list, p) => { if (d[f] === undefined || d[f] === null) return; const h = pick(list, d[f]); if (h) d[f] = h; else { bad.push(p + ': ' + f + ' "' + d[f] + '" is not one of ' + list.join(', ')); delete d[f]; } };
   const date = (d, f, p) => { const v = d[f]; if (v === undefined || v === null || v === '') return; const m = /^(\d{4}-\d{2}-\d{2})(T|$)/.exec(String(v)); if (m && isFinite(Date.parse(m[1])) && new Date(m[1]).toISOString().slice(0, 10) === m[1]) d[f] = m[1]; else { bad.push(p + ': ' + f + ' "' + v + '" is not a date like 2027-01-31'); delete d[f]; } };
@@ -72,10 +79,11 @@ function tidy(up, base, k) {
   each('events', (d, id, p, isNew) => { if (isNew && !str(d.title)) { bad.push(p + ' is new and has no title'); return false; } if (d.start && !d.date) d.date = String(d.start).slice(0, 10); date(d, 'date', p); if (isNew && !d.date) { bad.push(p + ' has no date'); return false; } place(d, p, isNew); https(d, 'link', p); log(d); if (isNew) d.source = d.source || 'gcal'; d.claude_at = k.now; });
   each('alerts', (d, id, p, isNew) => { if (isNew && !str(d.title)) { bad.push(p + ' is new and has no title'); return false; } oneOf(d, 'type', ['phishing', 'payment', 'security', 'data', 'deadline'], p); date(d, 'date', p); date(d, 'due', p); place(d, p, isNew); if (isNew) { d.status = 'open'; d.date = d.date || k.today; } d.claude_at = k.now; });
   each('series', (d, id, p, isNew) => { delete d.active; delete d.next; delete d.since; if (isNew) { if (!str(d.title)) { bad.push(p + ' has no title'); return false; } d.active = false; d.suggested = true; d.key = d.key || id; } place(d, p, isNew); });
-  const boxes = accounts(base).map((a) => a.id);
+  const boxes = accounts(base).map((a) => a.id), mine = inRun(base, where).map((a) => a.id), other = accounts(base).filter((a) => a.on !== false).map((a) => a.id).filter((id) => !mine.includes(id));
   each('mail', (d, id, p) => {
     const m = /^(\d{4}-\d{2}-\d{2})_(.+)$/.exec(id); if (m) { d.date = d.date || m[1]; d.box = d.box || m[2]; } date(d, 'date', p); if (!d.box || !d.date) { bad.push(p + ' needs box and date'); return false; } if (id !== d.date + '_' + d.box) { bad.push(p + ': its id must be ' + d.date + '_' + d.box); return false; }
-    if (boxes.length && !boxes.includes(d.box) && d.box !== 'slack') bad.push(p + ': there is no account "' + d.box + '". Use one of ' + boxes.join(', '));
+    if (boxes.length && !boxes.includes(d.box) && d.box !== 'slack') bad.push(p + ': there is no account "' + d.box + '". Use one of ' + boxes.join(', ')); if (other.includes(d.box)) { bad.push(p + ': "' + d.box + '" is read by the other run, so it was left out'); return false; }
+    if (ms(d.read_to) > ms(k.now) + 6e5) { bad.push(p + ': read_to is in the future'); delete d.read_to; }
     d.rows = arr(d.rows).filter(isObj).map((r, i) => { const x = Object.assign({}, r), q = p + ' row ' + (i + 1); delete x.mine; x.id = str(x.id) || id + '#' + (i + 1); if (!str(x.subject) && !str(x.summary)) bad.push(q + ' has no subject and no summary'); oneOf(x, 'kind', ['people', 'mine', 'auto', 'phish'], q); oneOf(x, 'dir', ['in', 'out', 'both'], q); oneOf(x, 'priority', ['Critical', 'High', 'Normal', 'Low'], q); if (x.area && SP.length) oneOf(x, 'area', SP, q);
       if (x.task && !base.tasks[x.task] && !(isObj(src.tasks) && src.tasks[x.task])) { bad.push(q + ' points at ' + x.task + ', which does not exist'); delete x.task; } if (str(x.action) && !x.task && x.kind !== 'auto') bad.push(q + ' has an action and no task: "' + str(x.action).slice(0, 60) + '"');
       if (x.att !== undefined) x.att = arr(x.att).filter((a) => isObj(a) && str(a.name)).map((a) => { if (a.read !== true && !str(a.why)) bad.push(q + ': "' + a.name + '" was not read and has no reason in why'); return a; }); return x; });
@@ -83,7 +91,10 @@ function tidy(up, base, k) {
   });
   each('news', (d) => { d.rows = arr(d.rows).filter(isObj); });
   each('inbox', (d, id, p, isNew) => { if (isNew) { bad.push(p + ' is not a message here'); return false; } for (const f of Object.keys(d)) if (!['status', 'reply', 'replied_at'].includes(f)) delete d[f]; if (d.reply) { d.status = 'done'; d.replied_at = d.replied_at || k.now; } });
-  if (isObj(src.meta) && isObj(src.meta.review)) { const r = Object.assign({}, src.meta.review); r.at = ms(r.at) ? r.at : k.now; r.by = r.by || 'Claude'; data.meta = { review: r }; if (!str(r.headline)) bad.push('meta/review has no headline'); } else bad.push('meta/review is missing');
+  if (isObj(src.meta) && isObj(src.meta.review)) { const r = Object.assign({}, src.meta.review); r.at = ms(r.at) ? r.at : k.now; r.by = r.by || 'Claude'; data.meta = { review: r }; if (!str(r.headline)) bad.push('meta/review has no headline');
+    /* every account of this run says how far it was read, and no account of the other run is spoken for */
+    const S = isObj(r.sources) ? Object.assign({}, r.sources) : {}; for (const id of Object.keys(S)) { if (!isObj(S[id])) { delete S[id]; continue; } S[id] = Object.assign({}, S[id]); if (other.includes(id)) { bad.push('meta/review: "' + id + '" is read by the other run, so it was left out of sources'); delete S[id]; continue; } if (ms(S[id].read_to) > ms(k.now) + 6e5) { bad.push('meta/review: read_to of "' + id + '" is in the future'); delete S[id].read_to; } if (S[id].state && S[id].state !== 'ok' && !str(S[id].note)) bad.push('meta/review: say in "note" why "' + id + '" could not be read, and what the owner can do'); }
+    const gap = mine.filter((id) => !S[id]); if (gap.length) bad.push('meta/review: sources says nothing about ' + gap.join(', ') + '. Give each one "state" and "read_to"'); r.sources = S; } else bad.push('meta/review is missing');
   if (isObj(src.config)) { data.config = {}; for (const id of Object.keys(src.config)) if (id === 'rules') data.config.rules = src.config.rules; else bad.push('config/' + id + ' is the owner\'s and was left out'); }
   for (const c of Object.keys(src)) if (!M.COLLS.includes(c)) bad.push('there is no collection called ' + c);
   return { data, bad };
@@ -98,8 +109,8 @@ function writeOut(out, writes, ver, base) {
 }
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-function plan(db, up, out, k) {
-  const { data, bad } = tidy(up, db.base, k), P = M.plan(db.base, data, { kind: 'run', now: k.now, exported: k.now }); let writes = P.writes;
+function plan(db, up, out, k, where) {
+  const { data, bad } = tidy(up, db.base, k, where), P = M.plan(db.base, data, { kind: 'run', now: k.now, exported: k.now }); let writes = P.writes;
   const rt = M.openRoutines(P.data, k.today); writes = writes.concat(rt);
   writes = writes.filter((w) => w.path !== 'meta/refresh'); const after = M.apply(clone(db.base), clone(writes)), lost = M.verify(db.base, after);
   if (lost.length) { lost.slice(0, 20).forEach((x) => console.log('- ' + x)); die('this would undo something of the owner\'s. Nothing was written. Correct update.json and run plan again.'); }
@@ -116,18 +127,22 @@ function plan(db, up, out, k) {
 }
 
 /* ---------- a new tracker: the three documents it starts with, and the owner's backup if there is one ---------- */
-function seed(dir, out, backup, k) {
+function seed(dir, out, backup, k, link) {
   const docs = {}; for (const f of fs.readdirSync(path.join(dir, 'database'))) if (/\.json$/.test(f)) docs[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(dir, 'database', f), 'utf8'));
+  if (link) { if (!/^https:\/\//.test(link)) die('--link needs the address of their DueDesk, https://…'); docs.app.link = link; }
   const base = {}; for (const c of M.COLLS) base[c] = {}; let writes = Object.keys(docs).map((id) => ({ path: 'config/' + id, op: 'set', data: docs[id] }));
   if (backup) { const b = JSON.parse(fs.readFileSync(backup, 'utf8')), data = isObj(b.data) ? b.data : b, start = M.apply(clone(base), clone(writes)), P = M.plan(start, data, { kind: 'backup', now: k.now, exported: b.exported || '' }); writes = writes.concat(P.writes.filter((w) => !/^config\/(procedure|helper)/.test(w.path))); const seen = {}; writes = writes.filter((w) => { const s = seen[w.path]; if (s) { Object.assign(s.data, w.data); return false; } seen[w.path] = w; return true; }); console.log('From the backup: ' + Object.keys(P.stats.added).map((c) => P.stats.added[c] + ' in ' + c).join(', ')); }
   console.log('To write, in order: ' + writeOut(out, writes, {}, base).join(', '));
 }
 
 /* ---------- command line ---------- */
-const [cmd, ...rest] = process.argv.slice(2), opt = (n) => { const i = rest.indexOf('--' + n); return i < 0 ? '' : rest.splice(i, 2)[1]; }, nowArg = opt('now'), backup = opt('backup'), json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return die(f + ' cannot be read as JSON: ' + e.message); } };
-if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks', 'mail', 'inbox', 'config', 'meta', 'alerts', 'series']); console.log(brief(db, clock(db.base, nowArg))); }
-else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg)); }
+const [cmd, ...rest] = process.argv.slice(2), opt = (n) => { const i = rest.indexOf('--' + n); return i < 0 ? '' : rest.splice(i, 2)[1]; }, nowArg = opt('now'), backup = opt('backup'), link = opt('link'), whereArg = opt('where'), json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return die(f + ' cannot be read as JSON: ' + e.message); } };
+if (whereArg && !['cloud', 'computer'].includes(whereArg)) die('--where is cloud or computer');
+/* brief notes which run this is next to the listing, so that plan knows it too */
+const whereOf = (dir) => { const f = path.join(dir, 'run.where'); if (whereArg) { fs.writeFileSync(f, whereArg); return whereArg; } return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''; };
+if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks', 'mail', 'inbox', 'config', 'meta', 'alerts', 'series']); console.log(brief(db, clock(db.base, nowArg), whereOf(rest[0]))); }
+else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg), whereOf(rest[0])); }
 else if (cmd === 'check' && rest[1]) { const a = readDb(rest[0]), b = readDb(rest[1]); need(b, ['tasks', 'events', 'alerts', 'series', 'meta']); const lost = M.verify(a.base, b.base); if (lost.length) { console.log('LOOK AT THESE:\n- ' + lost.join('\n- ')); process.exitCode = 1; } else console.log('Checked ' + plural(Object.keys(b.base.tasks).length, 'task') + ', ' + plural(Object.keys(b.base.events).length, 'event') + ' and ' + plural(Object.keys(b.base.mail).length, 'mail day') + '. Nothing of the owner\'s was lost, and no routine task is there twice.'); }
-else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg));
+else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg), link);
 else if (cmd === 'version') console.log('DueDesk helper ' + M.VERSION);
-else console.log('DueDesk helper ' + M.VERSION + '\n  brief <db>                      what to know before reading mail\n  plan <db> <update.json> <out>   check an update and make the batches to write\n  check <before> <after>          make sure nothing of the owner\'s was lost\n  seed <setup folder> <out> [--backup file]   the first documents of a new tracker');
+else console.log('DueDesk helper ' + M.VERSION + '\n  brief <db> --where cloud|computer   what to know before reading mail, and which accounts this run reads\n  plan <db> <update.json> <out>   check an update and make the batches to write\n  check <before> <after>          make sure nothing of the owner\'s was lost\n  seed <setup folder> <out> --link <their DueDesk> [--backup file]   the first documents of a new tracker');

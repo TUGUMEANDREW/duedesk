@@ -465,10 +465,11 @@
     const rf = S.refresh, rv = S.review;
     if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
     if (D.running()) return { cls: 'run', title: 'Refresh running', sub: rf.progress || 'Claude is reading your sources' };
-    const src = (rv && rv.sources) || {}, bad = Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok');
+    const src = (rv && rv.sources) || {}, own = D.ownProcedure(), bad = own ? Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok') : D.accounts().map((a) => [a, D.accountState(a)]).filter(([, x]) => x.k === 'bad' || x.k === 'late' || x.text === 'Not connected yet');
+    const why = ([a, x]) => a.label + (x.k === 'bad' ? ' could not be read' : x.k === 'new' ? ' is not connected' : a.via === 'computer' ? ' waits for your computer' : ' was not read yet');
     const at = rv && rv.at; const age = at ? D.diff(D.dayOf(at), D.TODAY) : 99;
     if (!at) return { cls: '', title: 'Connected to Claude', sub: D.collecting() === 'wait' ? 'One step left' : 'Nothing collected yet' };
-    return { cls: bad.length ? 'warn' : age > 1 ? 'warn' : '', title: at ? 'Read ' + (age === 0 ? 'today ' : age === 1 ? 'yesterday ' : D.shortD(D.dayOf(at)) + ' ') + D.hmOf(at) : 'Not refreshed yet', sub: bad.length ? plural(bad.length, 'source') + ' waiting' : 'All sources up to date' };
+    return { cls: bad.length ? 'warn' : age > 1 ? 'warn' : '', title: at ? 'Read ' + (age === 0 ? 'today ' : age === 1 ? 'yesterday ' : D.shortD(D.dayOf(at)) + ' ') + D.hmOf(at) : 'Not refreshed yet', sub: !bad.length ? (own ? 'All sources up to date' : 'All accounts up to date') : own ? plural(bad.length, 'source') + ' waiting' : bad.length > 1 ? plural(bad.length, 'account') + ' waiting' : why(bad[0]) };
   };
   D.toggleSide = () => { if (window.innerWidth <= 760) { ui.drawer = !ui.drawer; D.render(); return; } if (slim()) { ui.sideOpen = !ui.sideOpen; D.render(); return; } D.savePrefs({ rail: !P.rail }); D.render(); };
   /* a small tablet starts with icons only; opening it there does not change the choice made on a bigger screen */

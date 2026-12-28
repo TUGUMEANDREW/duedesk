@@ -18,7 +18,7 @@ every update installs in place and keeps everyone's data.
 
 ## For people who just want to use it
 
-You need `DueDesk-3.1.zip`. Set it up inside Claude in three steps:
+You need `DueDesk-3.2.zip`. Set it up inside Claude in three steps:
 
 1. Open https://claude.ai/code/projects/browse, press **New project**, name it
    DueDesk, add the zip under **Context** and press **Create project**.
@@ -91,7 +91,7 @@ After a change to `claude-setup/` or `app/js/05-merge.js`, run
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, the
-Android app, the guide and `dist/DueDesk-3.1.zip`, then tests the unzipped package.
+Android app, the guide and `dist/DueDesk-3.2.zip`, then tests the unzipped package.
 
 Two things are not in this repo and must be put back by hand before building the
 Android app:

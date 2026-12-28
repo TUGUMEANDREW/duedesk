@@ -1,5 +1,5 @@
 /* DueDesk offline cache. Only used when DueDesk is served from a web address (https). */
-const VERSION = 'duedesk-3.1.0';
+const VERSION = 'duedesk-3.2.0';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/00-util.js', 'js/05-merge.js', 'js/10-store.js', 'js/14-procedure.js', 'js/15-sample.js', 'js/20-model.js', 
   'js/25-score.js', 'js/26-recur.js', 'js/30-ui.js', 'js/32-parts.js', 'js/34-attach.js', 'js/36-sky.js', 'js/40-views.js', 'js/42-today.js', 'js/50-routines.js', 'js/52-insights.js', 'js/55-settings.js', 'js/57-accounts.js', 'js/60-dialogs.js', 'js/70-guide.js', 'js/90-main.js', 'icons/icon-192.png', 
   'icons/icon-512.png', 'icons/icon-maskable-512.png', 'fonts/dm-sans-latin-wght-normal.woff2', 'fonts/figtree-latin-wght-normal.woff2', 

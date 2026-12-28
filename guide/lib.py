@@ -18,7 +18,7 @@ ROOT = os.path.dirname(HERE.rstrip('/')) + '/'
 FONTS = HERE + 'fonts/'
 SH = HERE + 'shots/'
 TMP = HERE + 'tmp/'
-APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.1.0.apk')
+APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.2.0.apk')
 os.makedirs(TMP, exist_ok=True)
 
 for name, f in {
@@ -31,7 +31,7 @@ SLAB, ACC, INK, INK2, INK3, INK4 = HexColor('#183DAA'), HexColor('#1D4ED8'), Hex
 RULE, PAPER, WASH, WASH2, SURF = HexColor('#D5DCEE'), HexColor('#F6F8FD'), HexColor('#EEF2FB'), HexColor('#E1E8F7'), HexColor('#FFFFFF')
 STONE_AMBER = HexColor('#F2B23E')
 MK = json.load(open(SH + 'marks.json')) if os.path.exists(SH + 'marks.json') else {}
-VER = '3.1'
+VER = '3.2'
 PG = dict(start=2, claude=3, collect=4, windows=5, android=6, other=7, first=8, accounts=9, today=10, score=11, tasks=12, open=13, layouts=14, screens=15, routines=16, phone=17, yours=18, looks=19, workspace=20, settings=21, keys=22, backup=23, help=24)
 TEAL, PLUM, RUST, FOREST, AMBER, RED = HexColor('#0F766E'), HexColor('#7A2E8E'), HexColor('#B4441B'), HexColor('#1F7A3D'), HexColor('#B45309'), HexColor('#C2261F')
 TINT = {SLAB: HexColor('#EAEFFB'), ACC: HexColor('#EAEFFB'), TEAL: HexColor('#E3F3F1'), PLUM: HexColor('#F3E8F6'), RUST: HexColor('#FBEBE3'), FOREST: HexColor('#E6F3EA'), AMBER: HexColor('#FCF1DF'), INK: WASH}

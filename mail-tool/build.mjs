@@ -1,0 +1,20 @@
+/* Makes the one file a person double-clicks: node build.mjs [folder for the result] */
+import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url)), work = join(here, 'build'), pkg = join(work, 'pkg'), out = process.argv[2] || work;
+rmSync(work, { recursive: true, force: true }); mkdirSync(join(pkg, 'server'), { recursive: true }); mkdirSync(out, { recursive: true });
+const r = await build({ entryPoints: [join(here, 'src/index.js')], outfile: join(pkg, 'server/index.js'), bundle: true, platform: 'node', target: 'node20', format: 'esm', minify: true, legalComments: 'none', metafile: true, logLevel: 'warning', loader: { '.node': 'empty' }, external: ['@napi-rs/canvas', 'pdfjs-dist'], banner: { js: "import { createRequire as __cr } from 'node:module'; import { fileURLToPath as __fu } from 'node:url'; import { dirname as __dn } from 'node:path'; const require = __cr(import.meta.url), __filename = __fu(import.meta.url), __dirname = __dn(__filename);" } });
+
+writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'duedesk-mail', version: JSON.parse(readFileSync(join(here, 'manifest.json'), 'utf8')).version, private: true, type: 'module', main: 'server/index.js' }, null, 1) + '\n');
+
+/* the licences of everything that went in */
+const used = new Set(); for (const f of Object.keys(r.metafile.inputs)) { const m = /^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(f); if (m) used.add(f.slice(0, f.lastIndexOf('node_modules/' + m[1]) + ('node_modules/' + m[1]).length)); }
+const L = [...used].map((d) => { const p = JSON.parse(readFileSync(join(process.cwd(), d, 'package.json'), 'utf8')), lic = readdirSync(join(process.cwd(), d)).find((n) => /^(licen[cs]e|copying)/i.test(n)); return { name: p.name, version: p.version, licence: typeof p.license === 'string' ? p.license : (p.license && p.license.type) || '', text: lic ? readFileSync(join(process.cwd(), d, lic), 'utf8').trim() : '' }; }).sort((a, b) => a.name.localeCompare(b.name));
+writeFileSync(join(pkg, 'LICENSES.txt'), 'DueDesk Mail is under the MIT licence. It holds these open-source parts:\n\n' + L.map((x) => x.name + ' ' + x.version + ' (' + x.licence + ')').join('\n') + '\n\n' + L.map((x) => '='.repeat(70) + '\n' + x.name + ' ' + x.version + ' (' + x.licence + ')\n\n' + (x.text || 'No licence text comes with this part.')).join('\n\n') + '\n');
+cpSync(join(here, 'manifest.json'), join(pkg, 'manifest.json')); if (existsSync(join(here, 'icon.png'))) cpSync(join(here, 'icon.png'), join(pkg, 'icon.png'));
+const mcpb = join(here, 'node_modules/@anthropic-ai/mcpb/dist/cli/cli.js'), file = join(out, 'DueDesk Mail.mcpb'); execFileSync(process.execPath, [mcpb, 'validate', join(pkg, 'manifest.json')], { stdio: 'inherit' }); rmSync(file, { force: true }); execFileSync(process.execPath, [mcpb, 'pack', pkg, file], { stdio: ['ignore', 'ignore', 'inherit'] });
+console.log(file + ': ' + L.length + ' open-source parts, licences ' + [...new Set(L.map((x) => x.licence))].join(', '));

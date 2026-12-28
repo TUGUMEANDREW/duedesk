@@ -1198,6 +1198,8 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 @media (hover: none) { .sp-back { min-height: 40px; } .sp-h2 .seg button { min-height: 40px; } }
 .ob-acc { display: grid; gap: 6px; }
 .ob-acc .in { margin: 0 0 4px; }
+.ob-pw { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--ink-2); margin: 0 0 8px; } .ob-pw[hidden] { display: none; } .ob-pw .fh { color: var(--ink-3); }
+.acc-b .acc-w { color: var(--ink-2); }
 
 /* 3.1: how tasks get in, and what an import would do */
 .way { border: 1px solid var(--rule-2); border-radius: var(--r-3, 12px); padding: 16px 18px; margin: 12px 0; max-width: 720px; display: grid; gap: 8px; }

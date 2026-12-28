@@ -7,7 +7,7 @@ window.D.BY_HAND = [
  "## What to do",
  "",
  "1. Read `data`: `config.workspace.accounts` (which accounts to follow), `config.rules` (the owner's standing rules: follow them), `inbox` (messages to you: do what they ask and answer them), `tasks` and their `log` (what is known already; lines with `by: \"me\"` are the owner's notes), `mail` (what was read before), `meta.review.at` (when you last did this), `meta.deleted.ids` (what the owner deleted: leave it out).",
- "2. Read the mail received and sent since `meta.review.at`, or the last 14 days if there is none, and the calendar for the next 30 days. Open and read every real attachment. If you have no mail tool in this chat, say: \"Connect your mail at https://claude.ai/customize/connectors, then send the file again.\"",
+ "2. Read the mail received and sent since `meta.review.at`, or the last 14 days if there is none, and the calendar for the next 30 days. Open and read every real attachment. If you have no mail tool in this chat, say: \"Connect your mail at https://claude.ai/customize/connectors, then send the file again. For a company's own mail server, put in DueDesk Mail from the DueDesk folder first, and send the file in the Claude app on that computer.\"",
  "3. Write one JSON file called `duedesk-update-<today>.json` in the shape below and give it to the owner as a file.",
  "4. Then say in a few lines what needs them today, what is new and what you could not read, and tell them: \"In DueDesk, press Import the update file (Settings, Accounts) and choose this file.\"",
  "",

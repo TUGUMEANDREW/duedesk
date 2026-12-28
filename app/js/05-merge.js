@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
   const M = {};
-  M.VERSION = '3.1.0';
+  M.VERSION = '3.2.0';
   M.COLLS = ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox', 'config', 'meta', 'stats'];
 
   /* ---------- small helpers ---------- */
@@ -306,14 +306,19 @@
 
     /* the last review, the weather and the weekly counts: the newest */
     const X = I('meta'), newest = (id, f) => { const d = X[id], cur = live.meta[id]; if (!isObj(d)) return; if (!cur) add('meta', id, d); else if (ms(d[f]) >= ms(cur[f]) && !same(cur, d)) { writes.push({ path: 'meta/' + id, op: 'set', data: d }); live.meta[id] = d; bump(stats.updated, 'meta'); } };
+    /* two collections can fill one tracker, one in the cloud and one on a computer. Each speaks for the accounts it read:
+       what the other one read, and how far, stays */
+    if (isObj(X.review)) { const cur = live.meta.review, was = (cur && isObj(cur.sources) && cur.sources) || {}, now = isObj(X.review.sources) ? X.review.sources : {}, all = Object.assign({}, was); for (const id in now) all[id] = M.source(was[id], now[id]); X.review = Object.assign({}, X.review, { sources: all }); if (cur && ms(X.review.at) < ms(cur.at) && !same(all, was)) change('meta', 'review', { sources: all }); }
     newest('review', 'at'); newest('weather', 'date'); if (opt.kind === 'run') newest('refresh', 'finished_at');
     if (isObj(X.deleted) && isObj(X.deleted.ids)) { const add2 = Object.keys(X.deleted.ids).filter((p) => { const [c, k] = [p.slice(0, p.indexOf('/')), p.slice(p.indexOf('/') + 1)]; return !(live[c] && live[c][k]) && !gone(p); }); if (add2.length) { const next = Object.assign({}, del, { ids: Object.assign({}, del.ids, add2.reduce((a, p) => { a[p] = X.deleted.ids[p]; return a; }, {})) }); if (live.meta.deleted) change('meta', 'deleted', { ids: next.ids }); else add('meta', 'deleted', next); } }
     const wk = I('stats').weeks; if (isObj(wk) && isObj(wk.weeks)) { const cur = live.stats.weeks; if (!cur) add('stats', 'weeks', wk); else { const w = Object.assign({}, cur.weeks); for (const k in wk.weeks) w[k] = Object.assign({}, w[k], wk.weeks[k]); change('stats', 'weeks', same(w, cur.weeks) ? {} : { weeks: w }); } }
     stats.writes = writes.length;
     return { writes, stats, data: live };
   };
+  /* how far an account was read, after one more run: never backwards, and "waiting" (not this run's to read) says nothing new */
+  M.source = (was, now) => { if (!isObj(now)) return was; if (!isObj(was)) return now; if (now.state === 'waiting') return was; const d = Object.assign({}, now); if (ms(was.read_to) > ms(d.read_to) || (!d.read_to && was.read_to)) d.read_to = was.read_to; return d; };
   /* config/app fields that belong to one tracker: a file never changes them */
-  M.APP_OWN = ['trigger_id', 'work_trigger_id', 'procedure', 'names', 'helper'];
+  M.APP_OWN = ['trigger_id', 'work_trigger_id', 'work_schedule', 'link', 'procedure', 'names', 'helper'];
 
   /* ---------- after a write: was anything of the owner's lost? Returns plain sentences, empty when all is well. ---------- */
   M.verify = function (before, after) {
