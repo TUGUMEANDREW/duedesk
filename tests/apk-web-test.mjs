@@ -33,7 +33,7 @@ console.log('saved', JSON.stringify(await p.evaluate(() => window.__host.saved))
 await p.evaluate(() => { window.__host.pending = JSON.stringify({ app: 'docket', data: { tasks: { 'x-imported': { title: 'Imported through the phone app', status: 'open', due: D.TODAY, area: 'Work', priority: 'High' } } } }); D.pickImport(); });
 await p.waitForTimeout(500);
 await p.screenshot({ path: (process.env.SHOTS || '/tmp') + '/apk-import.png' });
-await p.locator('.dlg .pick button').first().click(); await p.waitForTimeout(500);
+await p.locator('#imp-go, #imp-add').first().click(); await p.waitForTimeout(500);
 console.log('imported', await p.evaluate(() => !!D.store.tasks.find(t => t.id === 'x-imported')));
 // back button: open a task, then back closes it, back again goes to Today, back again exits
 await p.evaluate(() => D.go('tasks')); await p.waitForTimeout(300);

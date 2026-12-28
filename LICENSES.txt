@@ -1,15 +1,16 @@
-Cairn 2.2 - licence notes
-==========================
+DueDesk 3.1 - licence notes
+===========================
 
-Cairn
-------
-Cairn is a self-contained tracker made of plain web files (the "app" folder)
-and a small Android wrapper (the "android" folder). It contains no analytics,
-no advertising and no code that contacts a server.
+DueDesk
+-------
+DueDesk is a self-contained tracker made of plain web files (the "app" folder)
+and a small Android wrapper (the "android-source" folder). It contains no analytics
+and no advertising. It contacts one server only, open-meteo.com, and only when
+you switch the weather on. Inside Claude it uses the database of its own page.
 
 Bundled fonts
 -------------
-Every font in the app is in the "app/fonts" folder, so Cairn never downloads one.
+Every font in the app is in the "app/fonts" folder, so DueDesk never downloads one.
 
 Figtree, Inter, Geist, Manrope, DM Sans, Plus Jakarta Sans, Source Sans 3, Nunito Sans,
 Hanken Grotesk, Instrument Sans, Public Sans, Lexend, Onest, Fraunces and Source Serif 4
@@ -24,8 +25,8 @@ The full licence text is in:  app/fonts/LICENSE-IBM-Plex.txt
 Android app
 -----------
 The Android app is the "app" folder inside a standard Android WebView.
-Its own code is the single file android/source/java/app/cairn/tracker/MainActivity.java.
-It includes no third-party libraries. The file under android/source/compile-only-stub
+Its own code is the single file android-source/src/app/cairn/tracker/MainActivity.java.
+It includes no third-party libraries. The file under android-source/stubsrc
 only lets the code compile without the Android SDK and is not part of the app.
 
 Tools used to build the Android app (not included in this package)

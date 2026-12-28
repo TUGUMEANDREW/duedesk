@@ -1,7 +1,7 @@
 // Runs the app exactly as a recipient would: from the unzipped package, in a folder whose name has a space.
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
-const base = process.env.PKG_DIR || '/tmp/unz test/DueDesk-3.0/files';
+const base = process.env.PKG_DIR || '/tmp/unz test/DueDesk-3.1/files';
 const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
 const p = await ctx.newPage();
@@ -35,11 +35,11 @@ const w0 = await p.evaluate(() => document.querySelector('#pane .row').getBoundi
 await p.locator('#pane .row .row-t').first().click(); await p.waitForTimeout(500);
 out('open item', await p.evaluate((w0) => ({ mode: D.prefs.open, listWidthBefore: Math.round(w0), listWidthNow: Math.round(document.querySelector('#pane .row').getBoundingClientRect().width), title: (document.querySelector('.dtl h2, .dtl .ttl, [role=dialog] h2') || {}).innerText }), w0));
 await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-// import the example update file through the real picker, Merge
+// import the example update file through the real picker
 await p.evaluate(() => { D.prefs.sub.setup = 'data'; D.go('setup'); }); await p.waitForTimeout(500);
 const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Choose a file' }).click()]);
-await chooser.setFiles(base + '/../Claude setup (optional)/example-update.json'); await p.waitForTimeout(600);
-await p.locator('button', { hasText: 'Merge' }).first().click(); await p.waitForTimeout(800);
+await chooser.setFiles(base + '/../Set up with Claude/example-update.json'); await p.waitForTimeout(600);
+await p.locator('#imp-go').click(); await p.waitForTimeout(800);
 out('after import', await p.evaluate(() => ({ tasks: D.store.tasks.length, mail: D.store.mailRows.length, review: !!D.store.review, who: D.store.tasks.map(t => t.who).filter(Boolean) })));
 // backup download
 const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Save a backup' }).click()]);

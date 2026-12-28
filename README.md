@@ -2,19 +2,46 @@
 
 Mail and tasks, in order: everything that is due, on one desk.
 
-DueDesk is a task and mail tracker that runs as plain web files. It installs on
-Windows (as an app window), on Android (as an app), in any browser, or inside
-Claude, where Claude fills it from your mail.
+DueDesk is a task and mail tracker. Claude does the collecting: it reads your
+mail, chat and calendar every working day and turns them into tasks, without
+doubles and without touching what you changed. You add a task by hand only when
+it is in nobody's mail.
+
+It is a set of plain web files, so it also runs on Windows (as an app window),
+on Android (as an app) and in any browser. Claude cannot reach such a copy: there
+you swap a file with Claude when you want new tasks.
 
 Earlier versions were called Docket (2.0) and Cairn (2.1, 2.2). Some internal
 names still say `cairn` on purpose (browser storage keys `cairn.v1.*`, the
 Android package `app.cairn.tracker`, the Android bridge `CairnHost`), so that
-3.0 updates in place and keeps everyone's data.
+every update installs in place and keeps everyone's data.
 
 ## For people who just want to use it
 
-Download `DueDesk-3.0.zip` from the release, unzip it, and open
-**START HERE - DueDesk guide.pdf**. Every step and button is in there.
+You need `DueDesk-3.1.zip`. Set it up inside Claude in three steps:
+
+1. Open https://claude.ai/code/projects/browse, press **New project**, name it
+   DueDesk, add the zip under **Context** and press **Create project**.
+2. Send: *Set up DueDesk for me from this zip.*
+3. Open the link Claude gives you, answer the questions, go back to the chat and
+   send: *continue*.
+
+The guide in the zip (**START HERE - DueDesk guide.pdf**) shows each step with a
+picture, and how to install DueDesk on Windows, Android or in a browser.
+
+## How doubles and lost edits are prevented
+
+`app/js/05-merge.js` is the one place that decides what may be written, for an
+import in the app and for a collection by Claude (the helper script is built from
+the same file).
+
+- A task is recognised by the mail, thread, calendar event or routine period
+  behind it, whatever its id is.
+- Each change the owner makes is marked by field (`mine: { due: time }`). A marked
+  field is never overwritten by Claude or by an import.
+- Deleted items leave a mark in `meta/deleted`, so they do not come back.
+- Notes, mail links and checklists are joined, never replaced.
+- A save is whole or not at all. If it fails, the screen goes back to what is stored.
 
 ## Folder map
 
@@ -23,10 +50,10 @@ Download `DueDesk-3.0.zip` from the release, unzip it, and open
 | `app/` | The app: `index.html`, `css/`, `js/` (numbered, loaded in order, no build step), `fonts/`, `icons/` |
 | `windows/` | `Install DueDesk on Windows.cmd`, `install.ps1`, the uninstaller and the icon |
 | `android/` | The Android wrapper (a WebView around `app/`), its build script and signer |
-| `claude-setup/` | Optional: how to let Claude fill DueDesk from your mail |
-| `guide/` | The PDF guide: `build.py` draws it, `readme-shots.mjs` takes its screenshots |
+| `claude-setup/` | What Claude follows: `START HERE.md` (set up and update), `refresh-procedure.md` (each collection), `by-hand.md` (swapping files), `helper-cli.js` (plans and checks every write), `CLAUDE.md` (goes to the top of the zip) |
+| `guide/` | The PDF guide: `build.py` draws it and stops if text runs off a page, `readme-shots.mjs` takes its screenshots |
 | `tests/` | Playwright tests (see below) |
-| `tools/` | `build-artifact.py` (the copy that runs inside Claude), `mkicons.py` |
+| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `mkicons.py` |
 
 ## Run it locally
 
@@ -46,18 +73,25 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node tests/t21.mjs desk phone migrate` | Behaviour on desktop and phone, and moving data from earlier versions |
 | `node tests/t22.mjs` | Settings, looks, slicers, routines and the rest of 2.2 |
 | `node tests/t23.mjs` | Ways back from Settings, actions on rows, Accounts |
+| `node tests/t31-merge.mjs` | The merge engine: doubles, owner's changes, deletes, notes, routines, threads |
+| `node tests/t31-helper.mjs` | The helper script Claude runs: plan, check, first documents |
+| `node tests/t31-app.mjs` | Imports, undo, failed saves, two windows, and the page inside Claude with a pretend database (build the page first) |
 | `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |
 | `node tests/apk-web-test.mjs` | The Android build's web layer with a fake Android bridge |
 | `node tests/pkg-test.mjs` | The app run from the unzipped package |
 
 `t21 real` needs `tests/mock-real.js`, which holds real tracker data and is
-never committed.
+never committed. The `t31` tests take `LIVE=<export file>` for a pass over real
+data; they print counts only.
+
+After a change to `claude-setup/` or `app/js/05-merge.js`, run
+`node tools/build-helper.mjs` (`--check` says whether it is needed).
 
 ## Build a release
 
-`./release.sh` checks the code, builds the Claude copy, the Android app, the
-guide and `dist/DueDesk-3.0.zip`, then tests the unzipped package.
+`./release.sh` checks the code, builds the page and helper for Claude, the
+Android app, the guide and `dist/DueDesk-3.1.zip`, then tests the unzipped package.
 
 Two things are not in this repo and must be put back by hand before building the
 Android app:
@@ -71,4 +105,5 @@ Android app:
 
 - The Windows installer on a real Windows PC.
 - The Android app on a real phone (its web layer is tested in Chrome).
-- Live weather, and the Send to Claude button inside Claude.
+- Live weather.
+- The three-step setup by a second person in their own Claude account.

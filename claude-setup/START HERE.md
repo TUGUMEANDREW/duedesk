@@ -37,6 +37,8 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
    >
    > I will then connect your mail, collect your tasks for the first time and turn on the daily collection.
 
+If this project has a memory or notes you can write, save three lines there: the link of their DueDesk, where the unpacked zip is, and that the setup waits for "continue". Their "continue" may reach you in another chat.
+
 Then stop and wait.
 
 ## Part 2. When they type "continue"
@@ -76,7 +78,7 @@ Then stop and wait.
 
 ## Update a DueDesk that exists
 
-Their data stays where it is. You replace the page and two documents.
+For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stays where it is. You replace the page and two documents.
 
 1. Read what the page declares and its live version. List `config` and note the versions of `app`, `procedure_duedesk` and `helper_duedesk`.
 2. If `config/app.procedure` names something other than `config/procedure_duedesk`, this tracker follows a procedure of its own. Stop and ask before you change anything.

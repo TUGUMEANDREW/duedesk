@@ -2,6 +2,7 @@
 // Also writes shots/marks.json: where named parts sit on each picture (as fractions), so the numbered markers in the PDF land on them.
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
+import { mock } from '../tests/claude-mock.mjs';
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = ROOT + 'guide/shots/';
 const APP = process.env.APP_URL || 'file://' + ROOT + 'app/index.html';
@@ -110,8 +111,9 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
   for (const [sec, theme] of [['type', 0], ['score', 0], ['matrix', 0], ['today', 0], ['slicers', 0]]) { void theme; await page.evaluate((s) => D.openPanel(s), sec); await shot('set-' + sec, { wait: 500 }); }
   await js(() => D.closePanel());
   for (const sec of ['index', 'workspace', 'cats', 'spaces', 'nav', 'data', 'install']) { await page.evaluate((s) => { D.prefs.sub.setup = s; D.go('setup'); document.querySelector('#pane').scrollTop = 0; }, sec); await shot('set-' + sec); }
-  // accounts
-  await page.evaluate(() => { D.prefs.sub.setup = 'sources'; D.go('setup'); document.querySelector('#pane').scrollTop = 0; }); await shot('set-accounts', { marks: { add: ['#acc-add', 0, 0.5, -11, 0], how: ['.acct .acc-a .btn', 0.5, 1, 0, 14] } });
+  // how tasks get in, then the accounts further down the same screen
+  await page.evaluate(() => { D.prefs.sub.setup = 'sources'; D.go('setup'); document.querySelector('#pane').scrollTop = 0; }); await shot('ways');
+  await page.evaluate(() => { const p = document.querySelector('#pane'), a = document.querySelector('.acct'); p.scrollTop += a.getBoundingClientRect().top - 190; }); await shot('set-accounts');
   await page.locator('#acc-add').click(); await shot('acc-kinds');
   await page.locator('#acc-k-personal').click(); await page.locator('#acc-addr').fill('alex.second@gmail.com'); await page.locator('#acc-addr').blur(); await page.waitForTimeout(250); await shot('acc-form');
   await page.locator('#acc-save').click(); await page.waitForTimeout(400); await shot('acc-how'); await page.keyboard.press('Escape');
@@ -121,9 +123,31 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose a file' }).click()]);
   await chooser.setFiles(UPDATE);
   await shot('import');
-  await page.locator('.dlg .pick button').first().click(); await page.waitForTimeout(500);
+  await page.locator('#imp-go').click(); await page.waitForTimeout(500);
   console.log('example import', JSON.stringify(await page.evaluate(() => ({ t1: !!D.store.taskById['example-T1'], t2: (D.store.taskById['example-T2'] || {}).kind, mail: D.store.mailRows.filter((r) => String(r.id).startsWith('example-')).length, by: D.store.review && D.store.review.by }))));
+  const backup = await page.evaluate(async () => JSON.stringify(await D.exportAll()));
   await a.ctx.close();
+  const n = await open({ width: 1280, height: 800 });
+  for (let i = 0; i < 5; i++) await n.page.getByRole('button', { name: 'Continue' }).click();
+  await n.page.locator('.ob .ckl input').uncheck(); await n.page.getByRole('button', { name: 'Open DueDesk' }).click(); await n.page.waitForTimeout(500); await quiet(n);
+  await n.page.evaluate((t) => D.importText('duedesk-backup-2027-01-05.json', t), backup); await n.shot('import-backup');
+  await n.ctx.close();
+}
+// ---------- inside Claude, with a pretend database ----------
+{
+  const page0 = fs.readFileSync(ROOT + 'dist/claude/duedesk-page.html', 'utf8'), docs = {};
+  for (const f of ['app', 'procedure_duedesk', 'helper_duedesk']) docs['config/' + f] = JSON.parse(fs.readFileSync(ROOT + 'dist/claude/database/' + f + '.json', 'utf8'));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, timezoneId: 'Europe/London', locale: 'en-GB' }), page = await ctx.newPage();
+  page.on('pageerror', (e) => errs.push('claude page: ' + e.message));
+  await page.route('**/duedesk.html', (r) => r.fulfill({ contentType: 'text/html', body: page0 })); await page.addInitScript(mock, docs); await page.goto('http://127.0.0.1:8765/duedesk.html'); await page.waitForTimeout(900);
+  const snap = async (name, wait) => { await page.mouse.move(3, 420); await page.waitForTimeout(wait || 400); await page.screenshot({ path: OUT + name + '.png' }); };
+  await page.locator('.ob input').first().fill('DueDesk'); await page.locator('.ob input').nth(1).fill('Alex');
+  for (let i = 1; i <= 5; i++) { if (i === 3) { await page.locator('#ob-acc-work').fill('alex@outlook.com'); await page.locator('#ob-acc-personal').fill('alex.home@gmail.com'); } await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(150); }
+  await page.getByRole('button', { name: 'Open DueDesk' }).click(); await page.waitForTimeout(1100); await snap('claude-next'); await page.keyboard.press('Escape');
+  await page.evaluate(async () => { await D.importAll({ data: D.sample() }, 'merge'); Object.assign(__db.docs['config/app'], { trigger_id: 'trig', schedule: 'Weekdays at 07:12' }); __db.tell('config/app'); D.savePrefs({ guideHide: true }); D.go('today'); }); await page.waitForTimeout(4200);
+  await page.evaluate(() => { const t = document.querySelector('#toasts'); if (t) t.textContent = ''; }); await snap('claude-today');
+  await page.evaluate(() => { D.openSetting('sources'); const p = document.querySelector('#pane'); p.scrollTop = p.scrollHeight; }); await snap('claude-collect');
+  await ctx.close();
 }
 // ---------- other looks ----------
 {

@@ -1,10 +1,10 @@
 #!/bin/bash
 # Rebuilds the DueDesk Android app from the web app folder. Needs: JDK 17+, python3, the four jars in tools/
 # (see the README) and the release key in signing/ (kept out of the repository).
-# The package id stays app.cairn.tracker and the key stays the 2.1 one, so 3.0 installs over Cairn 2.1/2.2 and keeps its data.
+# The package id stays app.cairn.tracker and the key stays the 2.1 one, so every DueDesk installs over Cairn 2.1/2.2 and keeps its data.
 set -e
 cd "$(dirname "$0")"
-V=${V:-3.0.0}
+V=${V:-3.1.0}
 APP=${1:-../app}
 X="--add-exports java.base/sun.security.x509=ALL-UNNAMED --add-exports java.base/sun.security.pkcs=ALL-UNNAMED"
 rm -rf build/classes proj/assets/app proj/build build/*.apk proj/classes.dex
