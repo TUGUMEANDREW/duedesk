@@ -37,6 +37,21 @@ const run = (base, inc, opt) => { const p = M.plan(base, inc, Object.assign({ ki
   const broken = cp(n.out); broken.tasks.T1.status = 'open'; broken.tasks.T2.log = []; broken.tasks.T2.due = '2027-01-07';
   ok('verify: finds a reopened task, a lost note and a changed date', M.verify(b, broken).length === 3, M.verify(b, broken));
 }
+/* 1b. the same mail read again, in other words */
+{
+  const row = (n, o) => Object.assign({ id: '2027-01-04_work#' + n, thread: 'th' + n, from: 'Dana', subject: 'S' + n }, o), day = (rows) => ({ '2027-01-04_work': { box: 'work', date: '2027-01-04', rows } });
+  const from = (n, o) => task(Object.assign({ key: 'k' + n, due: '', mail: ['2027-01-04_work#' + n] }, o)), n = (x) => Object.keys(x.tasks).length;
+  const base = { tasks: { T1: from(1, { title: 'Send the signed supply agreement to Omar' }), T2: owner(from(2, { title: 'Renew the office insurance' }), { status: 'done', closed: '2027-01-04', closed_by: 'me' }, T1), T3: from(3, { title: 'Book a room' }) }, mail: day([row(1, { task: 'T1' }), row(2, { task: 'T2' }), row(3, { task: 'T3' })]) };
+  const inc = (o) => ({ tasks: o, mail: day([row(1), row(2), row(3)]) });
+  const a = run(base, inc({ 'new-1': from(1, { title: 'Sign and return the supply agreement to Omar Reyes', key: 'other' }) })); ok('the same mail in other words is the same task', n(a.out) === 3 && a.stats.joined.length === 1 && !a.stats.maybe.length, a.stats);
+  const b = run(base, inc({ 'new-1': from(2, { title: 'Pay the insurance premium', key: 'other' }) })); ok('a ticked task does not come back from its own mail, whatever the words', n(b.out) === 3 && b.out.tasks.T2.status === 'done', b.stats);
+  const c = run(base, inc({ 'new-1': from(3, { title: 'Order lunch for twelve', key: 'other' }) })); ok('other work from the same mail is kept and said out loud', n(c.out) === 4 && c.stats.maybe.length === 1 && c.stats.maybe[0].like === 'T3', c.stats);
+  const d = run(base, inc({ 'new-1': from(3, { title: 'Order lunch for twelve', key: 'other', not_same: ['T3'] }) })); ok('told that it is other work, it asks no more and writes no such field', n(d.out) === 4 && !d.stats.maybe.length && !JSON.stringify(d.writes).includes('not_same'), d.stats);
+  const e = run(base, inc({ 'new-1': from(1, { title: 'Send the signed supply agreement to Omar', not_same: ['T1'] }) })); ok('not_same wins over equal words', n(e.out) === 4, e.stats);
+  const f = run(base, inc({ T3: { next: 'Ask reception' }, 'new-1': from(3, { title: 'Order lunch for twelve', key: 'other' }) })); ok('a new task beside one the file knows by its id is meant', n(f.out) === 4 && f.out.tasks.T3.next === 'Ask reception', f.stats);
+  const two = run(base, inc({ 'new-1': from(1, { title: 'Sign page nine', key: 'x' }), 'new-2': from(1, { title: 'Send the bank details', key: 'y' }) })); ok('two from one mail that has one task: both are asked about', two.stats.maybe.length === 2, two.stats.maybe);
+}
+
 /* 2. the owner on two copies: the newest change wins */
 {
   const base = { tasks: { T1: owner(task(), { priority: 'Low' }, T1) } }, other = { tasks: { T1: owner(task(), { priority: 'Critical' }, T3) } };

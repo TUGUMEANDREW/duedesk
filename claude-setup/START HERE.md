@@ -22,8 +22,11 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
    > This chat cannot set up DueDesk. Open https://claude.ai/code/projects/browse, press **New project**, name it DueDesk, add the zip under **Context**, press **Create project** and send the same sentence there.
 2. **Unpack** the zip into a new empty folder inside your working directory. The paths below start from this folder ("Set up with Claude").
 3. **Look for an earlier DueDesk.** List their artifacts. If one is called DueDesk and has a database with `config/app`, go to "Update a DueDesk that exists" and leave its data alone. If you are not sure it is theirs to replace, ask.
-4. **Publish the page.** Send `duedesk-page.html` as `index.html`, title `DueDesk`, icon `checklist`. It is private to them. Keep it so.
-5. **Declare what the page may use**, exactly this:
+4. **Publish the page.** Send `duedesk-page.html` as `index.html`, title `DueDesk`, icon `checklist`. It is private to them. Keep it so. The answer may warn that the page uses things it has not declared yet. That is expected, and step 5 settles it.
+5. **Declare what the page may use.** If the tool or the warning says that the person has to decide this, ask once and wait for their yes:
+   > The DueDesk page needs four things: its own private database for your tasks, saving files such as backups to your computer, installing as an app if you want that, and starting your daily collection when you press Collect now. It cannot read your mail. Shall I go on?
+
+   Then declare exactly this:
    ```json
    {"db":{"rules":[{"path":"","read":"view","write":"admin"}]},"user":{},"downloads":{},"desktop":{},"mcp":{"servers":[{"server":"Claude Code Remote","tools":["fire_trigger"]}]}}
    ```
@@ -58,7 +61,7 @@ Then stop and wait.
    For an account with `via: "computer"`, say that the daily collection runs in the cloud and cannot reach it, and that forwarding that mailbox to a connected one solves it, if its owner allows it.
 3. **Turn on the daily task.** One scheduled task that starts a new session each time.
    - Name: `DueDesk daily collection`.
-   - Time: their working days, at 07:12 in their time zone, unless they named a time. Example: `CRON_TZ=Africa/Kampala 12 7 * * 1-5`.
+   - Time: their working days, at 07:12 in their time zone, unless they named a time. Example: `CRON_TZ=Africa/Nairobi 12 7 * * 1-5`.
    - Connectors: only the ones their accounts need.
    - Text (fill in the capitals):
      ```

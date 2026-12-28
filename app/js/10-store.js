@@ -381,7 +381,7 @@
     const base = await D.db.all(), P = M.plan(base, data, { kind: D.fileKind(obj), now: D.nowISO(), exported: String((obj && obj.exported) || '') }), sum = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
     let writes = P.writes; if (S.mode === 'local') { const old = new Set(M.stale(P.data, D.TODAY)); writes = writes.filter((w) => !old.has(w.path)); }
     const isNew = (w) => w.op === 'set' && !(base[w.path.split('/')[0]] || {})[w.path.slice(w.path.indexOf('/') + 1)], added = writes.filter(isNew);
-    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
+    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
   };
   D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '');
   /* mode "replace" puts a backup in the place of everything here (this device only); any other mode merges, and a merge never removes anything */

@@ -103,13 +103,14 @@ function plan(db, up, out, k) {
   const rt = M.openRoutines(P.data, k.today); writes = writes.concat(rt);
   writes = writes.filter((w) => w.path !== 'meta/refresh'); const after = M.apply(clone(db.base), clone(writes)), lost = M.verify(db.base, after);
   if (lost.length) { lost.slice(0, 20).forEach((x) => console.log('- ' + x)); die('this would undo something of the owner\'s. Nothing was written. Correct update.json and run plan again.'); }
+  const s = P.stats;
+  if (s.maybe.length) { fs.rmSync(out, { recursive: true, force: true }); console.log('ONE PIECE OF WORK OR TWO? Nothing is ready to write until each of these is decided in update.json:\n  ' + s.maybe.map((x) => x.id + ' "' + x.title + '": ' + x.why).join('\n  ') + '\nThe same work: give the change under the id that exists, not under a new one. Two pieces of work: keep it, and add "not_same": ["' + s.maybe[0].like + '"] with the id it was compared to. Then run plan again.'); if (bad.length) console.log('\nPROBLEMS in update.json (' + bad.length + '). Correct them too:\n  ' + bad.slice(0, 40).join('\n  ')); process.exitCode = 2; return; }
   const files = writeOut(out, writes, db.ver, db.base), olds = M.stale(after, k.today).filter((p) => db.ver[p]), ans = Object.keys(db.base.inbox).filter((id) => { const m = db.base.inbox[id]; return m.status === 'done' && m.replied_at && ms(k.now) - ms(m.replied_at) > 14 * 864e5; }).map((id) => 'inbox/' + id), kill = olds.concat(ans).filter((p) => !writes.some((w) => w.path === p) && db.ver[p]).map((p) => ({ op: 'delete', path: p, ifVersion: db.ver[p] }));
   if (kill.length) fs.writeFileSync(path.join(out, 'deletes.json'), JSON.stringify(kill.slice(0, 50), null, 1));
-  const s = P.stats, ls = (o) => Object.keys(o).map((c) => o[c] + ' in ' + c).join(', ') || 'none';
+  const ls = (o) => Object.keys(o).map((c) => o[c] + ' in ' + c).join(', ') || 'none';
   console.log('New: ' + ls(s.added) + (rt.length ? ', and ' + plural(rt.length, 'routine task') + ' opened' : '') + '\nUpdated: ' + ls(s.updated) + '\nAlready there and the same: ' + s.same);
   const ids = writes.filter((w) => w.path.indexOf('tasks/') === 0 && !db.base.tasks[w.path.slice(6)]).map((w) => w.path.slice(6) + ' "' + w.data.title + '"' + (w.data.due ? ' due ' + w.data.due : '')); if (ids.length) console.log('New tasks:\n  ' + ids.join('\n  '));
   if (s.joined.length) console.log('Joined to what was there: ' + s.joined.join('; ')); if (s.kept.length) console.log('Kept as the owner set it: ' + s.kept.slice(0, 40).join(', ')); if (s.deleted.length) console.log('Left out, the owner deleted it: ' + s.deleted.join(', ')); if (s.skipped.length) console.log('Left out: ' + s.skipped.join('; '));
-  if (s.maybe.length) console.log('\nONE PIECE OF WORK OR TWO? Decide each one. If it is the same work, put the change under the id that exists in update.json and run plan again.\n  ' + s.maybe.map((x) => x.id + ' "' + x.title + '": ' + x.why).join('\n  '));
   if (bad.length) console.log('\nPROBLEMS in update.json (' + bad.length + '). The fields named were left out. Correct them and run plan again:\n  ' + bad.slice(0, 40).join('\n  '));
   console.log('\nTo write, in order: ' + (files.join(', ') || 'nothing') + (kill.length ? ', then the deletes in ' + path.join(out, 'deletes.json') : ''));
 }

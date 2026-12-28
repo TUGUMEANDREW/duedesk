@@ -51,7 +51,7 @@ def setup(c):
     # 2
     top = y; y = big(c, 2, 'Send one sentence', y)
     y = P(c, 'In the project\'s chat, type this and send it:<br/><font name="SansB" color="#7A2E8E">%s</font>' % SAY, tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude builds your page and answers with a link. That takes it a few minutes. If it asks to use a tool, allow it.', tx, y - 6, tw, 'cell')
+    y = P(c, 'Claude builds your page and answers with a link. That takes a few minutes. If it asks whether it may go on, or to use a tool, say yes.', tx, y - 6, tw, 'cell')
     fh = 84; ill_frame(c, ix, top, iw, fh, PLUM); chat(c, ix + 14, top - 12, iw - 28, SAY)
     box(c, ix + 14, top - 49, iw - 60, 25, SURF, RULE, 7); txt(c, 'Your DueDesk is ready:', ix + 25, top - 64.6, 'Sans', 8, INK2); txt(c, 'open it', ix + 25 + stringWidth('Your DueDesk is ready: ', 'Sans', 8), top - 64.6, 'SansB', 8, ACC)
     y = min(y, top - fh) - 17
@@ -95,7 +95,7 @@ def collect(c):
         ['You changed the due date, the category or any other field', 'That field is yours from then on. Claude may still add news beside it.'],
         ['You ticked a task, or deleted it', 'It stays ticked, and it stays deleted, also when the mail is read again.'],
         ['You and Claude both wrote notes', 'Both are kept, in order, each with who wrote it.'],
-        ['Two tasks look alike and Claude is not sure', 'It keeps both and tells you, so that you can join them.'],
+        ['Two tasks look alike', 'Claude must decide before it saves. If it keeps both, delete one.'],
     ], color=PLUM)
     y -= 18
     lw = 246
