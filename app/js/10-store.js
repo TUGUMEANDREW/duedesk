@@ -241,7 +241,7 @@
     /* a run writes here every few minutes: only its bar is drawn again (30-ui), so a half-typed note stays where it is */
     cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh'));
     one('meta/weather', (d) => { S.weather = d; });
-    one('meta/review', (d) => { const prev = S.review; S.review = d; if (prev && d && d.at && d.at !== prev.at && D.toast) D.toast('Claude finished a refresh at ' + D.hmOf(d.at) + '.'); });
+    one('meta/review', (d) => { const prev = S.review; S.review = d; if (prev && d && d.at && d.at !== prev.at && D.toast) D.toast((D.ownProcedure && D.ownProcedure() ? 'Claude finished a refresh at ' : 'Claude finished collecting at ') + D.hmOf(d.at) + '.'); });
   }
 
   const home = () => (S.mode === 'claude' ? remote : local);

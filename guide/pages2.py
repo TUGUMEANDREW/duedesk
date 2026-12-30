@@ -276,7 +276,7 @@ def settings_page(c):
             ('Score', 'The weekly goal, what the score rewards, where it shows, or off.'),
         ]),
         ('Your workspace', [
-            ('Accounts', 'Work mail, personal mail, school mail, Slack and calendars: add, connect, turn off. Plus the refresh (%s).' % ('page %d' % PG['accounts'])),
+            ('Accounts', 'Work mail, personal mail, school mail, Slack and calendars: add, connect, turn off. Also when Claude collects, and <b>Collect now</b> (%s).' % pg('fix')),
             ('Name, logo and basics', 'App name, your name, logo, time zone, first day of the week, start screen.'),
             ('Spaces', 'Add, rename, recolour or remove. Renaming moves the tasks with it.'),
             ('Categories', 'Names, colours, order, and the ones that always count as important.'),
@@ -367,7 +367,7 @@ def shortcuts(c):
 
 
 def backup(c):
-    page(c, PG['backup'], 'Look after your data', TEAL)
+    page(c, PG['backup'], 'Data and help', TEAL)
     y = h1(c, 'Backup, restore and moving', H - 62, 'On a computer or phone your tasks live on that device, so a backup is the only other copy. Inside Claude they live in your account, and a backup is still worth having.')
     y -= 24
     lw = 262
@@ -375,7 +375,7 @@ def backup(c):
     caps(c, 'Save a backup', M, y, color=TEAL); rule(c, M, y - 7, lw, TEAL, 1.1)
     y -= 22
     y = step(c, 1, 'Open Settings, then Data and backup', None, M, y, lw, TEAL, 9)
-    y = step(c, 2, 'Click Save a backup', 'You get one file named <font name="Mono" size="8.6">duedesk-backup-2027-01-05.json</font> with every task, event, routine and setting.', M, y, lw, TEAL, 9)
+    y = step(c, 2, 'Click Save a backup', 'You get one file named <font name="Mono" size="8.6">duedesk-backup-2026-12-30.json</font> with every task, event, routine and setting.', M, y, lw, TEAL, 9)
     y = step(c, 3, 'Keep it somewhere else', 'A cloud drive, a USB stick or an email to yourself. Once a week is a good habit.', M, y, lw, TEAL, 26)
     caps(c, 'Restore, or move to a new device', M, y, color=TEAL); rule(c, M, y - 7, lw, TEAL, 1.1)
     y -= 22
@@ -412,25 +412,26 @@ def backup(c):
 
 
 def help_page(c):
-    page(c, PG['help'], 'Help', INK)
+    page(c, PG['help'], 'Data and help', INK)
     y = h1(c, 'Help and facts', H - 62)
     y -= 20
     qa = [
         ('Windows says it protected my PC.', 'That is the check Windows runs on any downloaded script. Click <b>More info</b>, then <b>Run anyway</b> (%s).' % pg('windows')),
         ('The installer stops with an error.', 'Your computer may block scripts. Open <b>files</b>, then <b>app</b>, and double-click <b>index.html</b>. DueDesk runs the same in a browser tab.'),
-        ('Android will not install the file.', 'Check the phone runs Android 7 or newer and that you allowed the source (%s). If it still refuses, use the home screen shortcut instead.' % pg('android')),
+        ('Android will not install the file.', 'Check that it runs Android 7 or newer and that you allowed the source (%s). Still no? Use the home screen shortcut there.' % pg('android')),
         ('My computer and phone show different tasks.', 'Each device keeps its own data. Move a backup across (%s), or use DueDesk inside Claude, where both show the same (%s).' % (pg('backup'), pg('claude'))),
-        ('I used Cairn or Docket before.', 'Windows: the installer brings your tasks across. Android: DueDesk installs over Cairn and keeps them; from Docket, save a backup there and import it. Inside Claude, add the new zip to the project and send: Update my DueDesk from this zip.'),
-        ('I opened index.html from another folder and my tasks are gone.', 'They are not gone. A browser ties the data to the place the file was opened from. Open DueDesk from the original place, save a backup, and import it in the new one.'),
+        ('I used Cairn or Docket before.', 'Windows: the installer brings your tasks across. Android: DueDesk installs over Cairn and keeps them; from Docket, save a backup there and import it. Inside Claude: %s, "A new version".' % pg('fix') + ''),
+        ('I opened index.html from another folder and my tasks are gone.', 'They are not gone: a browser ties them to the place the file was opened from. Open the original, save a backup, and import it in the new one.'),
         ('I see no tasks, but I know I have some.', 'Look at the space beside the screen name. If it says Personal, only personal tasks show. Click it and choose Everything. Also check that no slicer is on: <b>Clear all</b> resets them.'),
-        ('No tasks arrive by themselves.', 'A copy on your computer or phone cannot receive them, because Claude cannot reach it. Set DueDesk up inside Claude (%s). If you did, open Settings, Accounts: it says for each mailbox when it was last read, and why not. A company\'s own mail server is read only while your computer is on and the Claude app is open (%s).' % (pg('claude'), pg('pcmail'))),
+        ('No tasks arrive by themselves.', 'Claude cannot reach a copy on your computer or phone. Set DueDesk up inside Claude (%s). If you did, open Settings, Accounts: it says when each mailbox was last read, and why not.' % pg('claude')),
         ('Claude says it cannot set up DueDesk.', 'That chat cannot publish a page. Make a project at claude.ai/code/projects/browse and send the sentence in its chat (%s).' % pg('claude')),
+        ('I pressed Collect now and nothing came.', 'Look at the bar at the top of DueDesk: it says what is happening, or why it did not start (%s).' % pg('fix')),
         ('How do I start again from nothing?', 'Settings, Data and backup, Erase everything. Save a backup first if you may want it back. To put only the look back, use <b>Reset this section</b> under Settings, Appearance.'),
     ]
     w = (CW - 26) / 2
     ys = [y, y]
     for i, (q, a) in enumerate(qa):
-        col = i % 2
+        col = 0 if ys[0] >= ys[1] else 1
         x = M + col * (w + 26)
         yy = P(c, q, x, ys[col], w, style('SansB', 10, 13.6, INK))
         yy = P(c, a, x, yy - 3, w, 'cell')
@@ -441,12 +442,12 @@ def help_page(c):
     y -= 12
     sha = hashlib.sha256(open(APK, 'rb').read()).hexdigest()
     table(c, M, y, [128, CW - 128], [
-        ['<b>Version</b>', 'DueDesk %s.0, December 2026. It updates 3.0 and 3.1 in place and keeps your tasks. Earlier names: Cairn (2.1, 2.2) and Docket (2.0).' % VER],
-        ['<b>Privacy</b>', 'No analytics, no advertising. On a device your data stays there. Inside Claude it is in a private page of your own account. The app goes online only for the weather, if you switch that on (open-meteo.com, not on Android).'],
+        ['<b>Version</b>', 'DueDesk %s.0, December 2026. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % VER],
+        ['<b>Privacy</b>', 'No analytics, no advertising. Your data stays on your device, or in a private page of your own Claude account. The weather, if you switch it on, comes from open-meteo.com.'],
         ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
-        ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker (kept from Cairn, so it updates in place). Requests no permissions.<br/>'
+        ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker. It asks for no permissions.<br/>'
                                'SHA-256 of the app file: <font name="Mono" size="7.2">%s</font>' % (sha[:32] + ' ' + sha[32:])],
-        ['<b>Fonts</b>', '16 font families, all under the SIL Open Font License 1.1. See files, LICENSES.txt.'],
-        ['<b>Storage</b>', 'A browser gives DueDesk about 5 MB, room for thousands of tasks. Settings, Data and backup shows how much is used, and <b>Free some space</b> clears old mail.'],
-    ], head=False, color=INK)
+        ['<b>Fonts</b>', '16 families, all under the SIL Open Font License 1.1 (files, LICENSES.txt).'],
+        ['<b>Storage</b>', 'About 5 MB in a browser: thousands of tasks. Old mail can go: Settings, Data and backup, <b>Free some space</b>.'],
+    ], head=False, color=INK, pad=5)
     c.showPage()

@@ -130,7 +130,7 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
   const n = await open({ width: 1280, height: 800 });
   for (let i = 0; i < 5; i++) await n.page.getByRole('button', { name: 'Continue' }).click();
   await n.page.locator('.ob .ckl input').uncheck(); await n.page.getByRole('button', { name: 'Open DueDesk' }).click(); await n.page.waitForTimeout(500); await quiet(n);
-  await n.page.evaluate((t) => D.importText('duedesk-backup-2027-01-05.json', t), backup); await n.shot('import-backup');
+  await n.page.evaluate((t) => D.importText('duedesk-backup-2026-12-30.json', t), backup); await n.shot('import-backup');
   await n.ctx.close();
 }
 // ---------- inside Claude, with a pretend database ----------
@@ -149,8 +149,13 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
   // the accounts, first with work mail still to connect, then with both collections on
   await page.evaluate(() => { D.openSetting('sources'); }); await page.waitForTimeout(500);
   await page.evaluate(() => D.accountHow(D.accounts().find((a) => a.id === 'work'))); await snap('mail-connect'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.evaluate(async () => { const now = D.nowISO(), c = Object.assign({}, D.store.review); c.at = now; c.by = 'Claude'; c.sources = { work: { state: 'ok', read_to: now }, personal: { state: 'ok', read_to: now } }; __db.docs['meta/review'] = c; __db.tell('meta/review'); Object.assign(__db.docs['config/app'], { work_trigger_id: 'trig_guide2', work_cron: 'x', work_schedule: 'Weekdays at 08:00' }); __db.tell('config/app'); }); await page.waitForTimeout(600);
-  await page.evaluate(() => { D.openSetting('sources'); document.querySelector('#pane').scrollTop = 0; }); await snap('claude-collect', 700);
+  await page.evaluate(async () => { const now = D.nowISO(), c = Object.assign({}, D.store.review); c.at = now; c.by = 'Claude'; c.sources = { work: { state: 'ok', read_to: now }, personal: { state: 'ok', read_to: now } }; __db.docs['meta/review'] = c; __db.tell('meta/review'); Object.assign(__db.docs['config/app'], { work_trigger_id: 'trig_guide2', work_cron: 'CRON_TZ=Europe/London 50 7 * * 1,2,3,4,5', work_schedule: 'Weekdays at 08:00' }); __db.tell('config/app'); }); await page.waitForTimeout(600);
+  await page.evaluate(() => { __db.docs['meta/refresh'] = { status: 'done', scope: 'cloud', finished_at: D.nowISO() }; __db.tell('meta/refresh'); D.fired = ''; }); await page.waitForTimeout(300); const hush = () => page.evaluate(() => { document.querySelector('#toasts').textContent = ''; }); await hush();
+  await page.evaluate(() => { D.openSetting('sources'); document.querySelector('#pane').scrollTop = 0; }); await page.waitForTimeout(300); await hush(); await snap('claude-collect', 500);
+  // Collect now: where the button is, then a collection on its way
+  const down = () => page.evaluate(() => { const p = document.querySelector('#pane'), b = document.querySelector('#collect-now'); p.scrollTop += b.getBoundingClientRect().bottom - innerHeight + 40; }), spot = (name, sel) => page.evaluate(([n, s]) => { const o = {}; for (const k of Object.keys(s)) { const [q, ax, ay, dx, dy] = s[k], r = document.querySelector(q).getBoundingClientRect(); o[k] = [(r.left + r.width * ax + (dx || 0)) / innerWidth, (r.top + r.height * ay + (dy || 0)) / innerHeight]; } return o; }, [name, sel]).then((o) => { marks[name] = o; });
+  await down(); await page.waitForTimeout(200); await spot('collect-idle', { change: ['#times-change', 0, 0.5, -14, 0], now: ['#collect-now', 1, 0.5, 14, 0], settings: ['#side .side-f, #side .sync', 0.75, 0.5] }); await snap('collect-idle', 300);
+  await page.evaluate(() => { const t = Date.now(), iso = (m) => new Date(t - m * 6e4).toISOString(); __db.docs['meta/refresh'] = { status: 'running', scope: 'cloud', started_at: iso(6), runs: { cloud: { status: 'running', started_at: iso(6), at: iso(0.2), pct: 42, progress: 'Personal mail read. Reading the calendar' } } }; __db.tell('meta/refresh'); __db.docs['config/app'].work_now = { at: new Date(t + 9e4).toISOString(), back: 'x' }; __db.tell('config/app'); D.go('today'); }); await page.waitForTimeout(500); await hush(); await snap('collect-run', 500);
   await ctx.close();
 }
 // ---------- other looks ----------

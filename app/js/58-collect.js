@@ -199,7 +199,7 @@
       const st = a.via === 'computer' ? ['next', 'Next, on your computer'] : !con ? ['find', a.address ? 'Claude finds out' : 'No address yet'] : ready ? ['ok', con + ' is connected'] : ['go', twin ? 'Add another account' : 'Connect ' + con];
       return h('div', { class: 'cn', 'data-cn': a.id, 'data-st': st[0] }, ic(icon), h('div', null, h('b', { text: a.label }), a.address ? h('span', { text: a.address }) : null), st[0] === 'go' ? h('a', { class: 'btn sm', href: D.CONNECTORS, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), h('span', { text: st[1] })) : h('span', { class: 'cn-s ' + st[0] }, st[0] === 'ok' ? ic('check', 'sm') : null, st[1])); };
     const rows = on.map(row), go = rows.some((r) => r.getAttribute('data-st') === 'go');
-    return [rows.length ? h('div', { class: 'cns' }, rows) : null, go ? h('p', { class: 'fh', text: 'Each button opens Claude\'s own page. Press Connect next to that name and sign in with your normal password. If it already says Connected, you are done there.' }) : null];
+    return [rows.length ? h('div', { class: 'cns' }, rows) : null, go ? h('p', { class: 'fh', text: 'Each button opens Claude\'s own page. Press Connect next to that name and sign in with your normal password. No Connect button next to it any more? Then it is connected already.' }) : null];
   };
   D.START_NOTE = 'Claude may ask once whether DueDesk may use "Claude Code Remote". That is what starts your collections. Approve it.';
   /* after the first questions, or from the reminder on Today */

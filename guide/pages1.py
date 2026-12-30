@@ -29,6 +29,40 @@ def cover(c):
     c.showPage()
 
 
+ABOUT = {'start': 'Inside Claude, or on one device', 'claude': 'One sentence and a few questions', 'mail': 'And which password', 'pcmail': 'The add-on DueDesk Mail', 'pchelp': 'Read it now, app passwords, first aid',
+         'collect': 'It never sends', 'fix': 'And what the bar says', 'windows': 'Its own window and icon', 'android': 'Also iPhone and iPad', 'other': 'Any browser, or online', 'first': 'The questions at the start',
+         'accounts': 'Add, change, turn off', 'today': 'What each part is', 'score': 'And clearing late work', 'tasks': 'Tabs, slicers, quick add', 'open': 'And four ways to show it', 'layouts': 'Table, Board, Matrix, print', 'screens': 'Events, Mail, Alerts, Insights',
+         'routines': 'In your own words', 'phone': 'And in step with your computer', 'yours': 'See each change at once', 'looks': 'Light, dark, your own', 'workspace': 'And spaces, and the logo', 'settings': 'What is where', 'keys': 'All of them', 'backup': 'And a new computer', 'help': 'Questions and answers'}
+
+
+def contents(c):
+    page(c, PG['contents'], 'Contents', SLAB)
+    y = h1(c, 'Contents', H - 62, 'Click a line to go there. "Contents" at the foot of each page brings you back.')
+    y -= 18
+    lw = 292; key = {n: k for k, n in PG.items()}; yy = y; last = ''
+    for n in sorted(TITLES):
+        if n == PG['contents']: continue
+        chapter, title, col = TITLES[n]
+        if chapter != last:
+            yy -= 7 if last else 0
+            caps(c, chapter, M, yy - 8, color=col); rule(c, M, yy - 13, lw, col, 0.9); yy -= 17; last = chapter
+        txt(c, title, M, yy - 9.5, 'SansM', 9.2, INK); tw = stringWidth(title, 'SansM', 9.2)
+        about = ABOUT[key[n]]
+        if M + tw + 10 + stringWidth(about, 'Sans', 7.8) < M + lw - 24: txt(c, about, M + tw + 8, yy - 9.5, 'Sans', 7.8, INK4)
+        txt(c, str(n), M + lw, yy - 9.5, 'SansB', 9.2, INK3, 'r'); c.linkAbsolute('', 'p%d' % n, (M, yy - 13, M + lw, yy)); yy -= 15.6
+    x2 = M + lw + 20; w2 = CW - lw - 20
+    want = [('Get tasks from my mail by themselves', 'claude'), ('Know which password to type', 'mail'), ('Add a second Gmail or school address', 'mail'), ("Connect my company's own mail", 'pcmail'), ('Read my mail right now', 'fix'), ('Change the days or the time', 'fix'),
+            ('It says "not started" or "stopped"', 'fix'), ('Update to a new version', 'fix'), ('Have it on my phone', 'phone'), ('Same tasks on phone and computer', 'phone'), ('Change the colours', 'looks'), ('Save a backup, or move to a new PC', 'backup'), ('Take it off my PC again', 'windows'), ('Something else is wrong', 'help')]
+    hh = 40 + len(want) * 24.5
+    box(c, x2, y, w2, hh, SURF, RULE, 8); caps(c, 'I want to', x2 + 14, y - 20, color=SLAB)
+    y2 = y - 32
+    for t, k in want:
+        rule(c, x2 + 14, y2, w2 - 28, WASH2, 0.7); txt(c, t, x2 + 14, y2 - 15.4, 'Sans', 8, INK2)
+        txt(c, str(PG[k]), x2 + w2 - 14, y2 - 15.4, 'SansB', 9.2, ACC, 'r'); c.linkAbsolute('', 'p%d' % PG[k], (x2 + 14, y2 - 23, x2 + w2 - 10, y2)); y2 -= 24.5
+    note(c, 'How to read this guide', 'Words in <b>bold</b> are what you see on the screen: buttons, menus and boxes. "Settings, Accounts" means: press Settings, then Accounts.', x2, y - hh - 14, w2, SLAB)
+    c.showPage()
+
+
 def start(c):
     page(c, PG['start'], 'Start here', SLAB)
     y = h1(c, 'Start here', H - 62,
@@ -51,7 +85,7 @@ def start(c):
         txt(c, t, x + 26, y - 113.5, 'SansB', 10.2, INK)
         P(c, b, x + 26, y - 120, sw - 40, 'cap')
     rule(c, M + 22, y - 182, CW - 44, RULE, 0.7)
-    P(c, 'Page %d shows each step with a picture. Page %d connects your mailboxes: work, school and personal. Page %d says what Claude does each day, and what always stays yours.' % (PG['claude'], PG['mail'], PG['collect']), M + 22, y - 189, CW - 44, 'cell')
+    P(c, '%s shows each step with a picture. %s connects your mailboxes: work, school and personal. %s is for reading your mail right now, and for what to do when something does not start.' % (Pg('claude'), Pg('mail'), Pg('fix')), M + 22, y - 189, CW - 44, 'cell')
     y -= hh + 18
     caps(c, 'Or keep it on one device', M, y, color=SLAB); rule(c, M, y - 7, CW, SLAB, 1.1)
     y = P(c, 'It works without an account and without the internet, and your tasks stay on that device. Claude cannot reach such a copy, so tasks come in when you type them or when you swap a file with Claude.', M, y - 13, CW, 'cell') - 10
@@ -85,7 +119,7 @@ def start(c):
 
 
 def windows(c):
-    page(c, PG['windows'], 'Install on Windows', TEAL)
+    page(c, PG['windows'], 'On one device', TEAL)
     y = h1(c, 'Install on Windows', H - 62, 'Two minutes. You need Windows 10 or 11. No administrator password is needed. This copy lives on this PC. For tasks that arrive by themselves, start on %s instead.' % pg('claude'))
     y -= 24
     lw, ix, iw, ih = 300, M + 322, CW - 322, 76
@@ -169,7 +203,7 @@ def windows(c):
 
 
 def android(c):
-    page(c, PG['android'], 'Install on Android', FOREST)
+    page(c, PG['android'], 'On one device', FOREST)
     y = h1(c, 'Install on Android', H - 62, 'Three minutes. You need Android 7 or newer. The app asks for no permissions and cannot go online, so its tasks stay on this phone. If you use DueDesk inside Claude (%s), open its link on the phone instead, signed in to Claude.' % pg('claude'))
     y -= 22
     caps(c, 'Option A: the app file', M, y, color=FOREST); rule(c, M, y - 7, CW, FOREST, 1.1)
@@ -246,7 +280,7 @@ def android(c):
 
 
 def other_ways(c):
-    page(c, PG['other'], 'Other ways to run it', PLUM)
+    page(c, PG['other'], 'On one device', PLUM)
     y = h1(c, 'Other ways to run DueDesk', H - 62, 'DueDesk is a folder of ordinary web files. Anything with a modern browser can run it.')
     y -= 24
     blocks = [
@@ -288,7 +322,7 @@ def other_ways(c):
 
 
 def first_run(c):
-    page(c, PG['first'], 'First run', SLAB)
+    page(c, PG['first'], 'First steps', SLAB)
     y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Inside Claude, step 4 asks <b>when your tasks should be ready</b>, and step 6 is <b>Start collecting</b> (%s).' % pg('claude'))
     y -= 16
     gap = 16
@@ -321,16 +355,16 @@ def first_run(c):
 
 
 def accounts(c):
-    page(c, PG['accounts'], 'Accounts', TEAL)
+    page(c, PG['accounts'], 'First steps', TEAL)
     y = h1(c, 'Accounts: work, personal, school, Slack', H - 62, 'This list tells Claude what to read, and shows how to connect each account. DueDesk never asks for a password.')
     y -= 20
     lw = 300
     hh = shot(c, 'claude-collect', M, y, 352, crop=(0.40, 0.17, 1.0, 0.61))
-    P(c, 'This is the list inside Claude. Each row has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off for a while. ', M + 372, y - 2, CW - 372, 'cell')
-    P(c, '<b>The label on the right.</b> Read today: all is well. No scheduled task yet: press <b>How to connect</b>. Could not be read: the line under the address says why.', M + 372, y - 96, CW - 372, 'cell')
+    P(c, 'This is the list inside Claude. Each row has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off for a while.', M + 372, y - 2, CW - 372, 'cell')
+    P(c, '<b>The label on the right.</b> "Read today": all is well. "No scheduled task yet": press <b>How to connect</b>. "Could not be read": the line under the address says why.', M + 372, y - 78, CW - 372, 'cell')
     y -= hh + 18
     y0 = y
-    y = step(c, 1, 'Open Settings, then Accounts', '<b>Settings</b> is at the bottom of the sidebar (on a phone: <b>More</b>, then <b>Settings</b>). <b>Accounts</b> is the first item under Your workspace.', M, y, lw, TEAL)
+    y = step(c, 1, 'Open Settings, then Accounts', '<b>Settings</b> is at the bottom of the sidebar (on a phone: <b>More</b>, then <b>Settings</b>). <b>Accounts</b> is the first item under "Your workspace".', M, y, lw, TEAL)
     y = step(c, 2, 'Press "Add an account"', 'Pick what it is: <b>Work mail</b>, <b>Personal mail</b>, <b>School mail</b>, <b>Slack</b>, <b>Calendar</b> or <b>Other mail</b>. A second personal mailbox is just another <b>Personal mail</b>.', M, y, lw, TEAL)
     y = step(c, 3, 'Type the address', 'DueDesk knows Gmail and Outlook from the address. For any other it asks <b>Who runs this mailbox?</b> <b>Not sure</b> is a fine answer. Choose the <b>Space</b> and press <b>Add account</b>.', M, y, lw, TEAL)
     y = step(c, 4, 'Follow the steps it shows', 'A window called <b>Connect</b> lists what to do for that mailbox, with the sentences ready to copy. %s shows the same steps with pictures.' % Pg('mail'), M, y, lw, TEAL)
@@ -376,7 +410,7 @@ def score(c):
     y = h1(c, 'Your score, and the backlog', H - 62, 'One number from 0 to 100 that rises when you close work. It is there to nudge you, not to grade you.')
     y -= 22
     lw = 172
-    sh = shot(c, 'today', M, y, lw, crop=(0.765, 0.375, 0.995, 0.815))
+    sh = shot(c, 'today', M, y, lw, crop=(0.752, 0.375, 0.99, 0.815))
     x2, w2 = M + lw + 24, CW - lw - 24
     yy = h2(c, 'What it adds up', x2, y + 2, w2) - 5
     parts = [(HexColor('#1D4ED8'), 'Pace', '40', 'What you closed in the last 7 days, against your weekly goal.'),

@@ -130,7 +130,7 @@
   /* what Collect now really reaches: a computer mailbox only when a task the page can start is linked to it */
   D.collectWords = function () {
     const on = D.accounts().filter((a) => a.on !== false), cloud = on.filter((a) => a.via !== 'computer'), pc = on.filter((a) => a.via === 'computer'), left = pc.filter((a) => D.pcUnlinked(a)), names = D.names;
-    if (!left.length) return '"Collect now" reads ' + (on.length > 1 ? 'all ' + on.length + ' accounts' : on.length ? names(on) : 'your accounts') + ' straight away. It takes a few minutes' + (pc.length ? '. ' + names(pc) + (pc.length > 1 ? ' need' : ' needs') + ' your computer on, with the Claude app open.' : '.');
+    if (!left.length) return '"Collect now" reads ' + (on.length > 1 ? (on.length === 2 ? 'both' : 'all ' + on.length) + ' accounts' : on.length ? names(on) : 'your accounts') + ' straight away. It takes a few minutes' + (pc.length ? '. ' + names(pc) + (pc.length > 1 ? ' need' : ' needs') + ' your computer on, with the Claude app open.' : '.');
     return '"Collect now" reads ' + (cloud.length ? names(cloud) : 'nothing in the cloud') + ' straight away. ' + names(left) + (left.length > 1 ? ' are' : ' is') + ' not included yet: ' + (left.length > 1 ? 'their' : 'its') + ' scheduled task ' + (D.workHand() ? 'is saved only on your computer.' : 'has not been made yet.');
   };
   D.sourcesSection = function () {

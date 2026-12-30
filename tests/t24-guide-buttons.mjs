@@ -15,13 +15,13 @@ const OS = ['Extract All...', 'Extract', 'Claude', 'More info', 'Run anyway', 'W
 // Files and folders in the zip, and what the installer prints.
 const PKG = { 'DueDesk is installed': 1, ['DueDesk-' + VER + '.zip']: 1, ['DueDesk-' + VER]: 1, 'DueDesk for Android.apk': 1, 'DueDesk Mail': 1, 'Set up with Claude': 1, 'files': 1, 'app': 1, 'files/app': 1, 'index.html': 1, 'example-update.json': 1, 'Uninstall DueDesk from Windows': 1 };
 // Emphasis in running text and table headings: not names of anything on screen.
-const PROSE = ['Where your password stays.', 'A.', 'B.', 'A second Gmail, or a school address at Google.', 'The label on the right.', '1.', '2.', '3.', 'Android app', 'By hand.', 'Always the same.', 'Yes, always', 'When you choose', 'when your tasks should be ready', 'At another time.', 'In DueDesk.', 'In the chat.', 'Right now.', "A task that is in nobody's mail?", 'Colours.', 'Dates.', 'Dates:', 'Category:', 'Priority:', 'Space:', 'Spaces.', 'Search.', 'Settings.', 'Back button.', 'It plays fair.', 'The stones.', 'Your goal, your rules.', 'Online copy', 'From the folder', 'Windows app', 'Inside Claude', 'Version', 'Privacy', 'Works on', 'Storage'];
+const PROSE = ['Where your password stays.', 'A.', 'B.', 'A second Gmail, or a school address at Google.', 'The label on the right.', '1.', '2.', '3.', 'Android app', 'By hand.', 'Always the same.', 'Yes, always', 'When you choose', 'when your tasks should be ready', 'At another time.', 'In DueDesk.', 'In the chat.', 'Right now.', "A task that is in nobody's mail?", 'Colours.', 'Dates.', 'Dates:', 'Category:', 'Priority:', 'Space:', 'Spaces.', 'Search.', 'Settings.', 'Back button.', 'It plays fair.', 'The stones.', 'Your goal, your rules.', 'Online copy', 'From the folder', 'Windows app', 'Inside Claude', 'Version', 'Privacy', 'Works on', 'Storage', 'bold', 'Another day or time:', 'Right now, or at another time.', 'On Windows or Android,', 'Do you have an older tracker that Claude fills?', 'Two DueDesks', 'company\'s own mail', 'normal', 'app password', 'More on'];
 // What claude.ai shows, read in its help pages in December 2026: the guide names these in the setup steps.
 /* on the pages of Yahoo, Apple and Google where an app password is made; the names are from their own help pages (28 Dec 2026) */
 const APP_PASS = ['Create app password', 'Generate password', 'Sign-In and Security', 'App-Specific Passwords', 'Create'];
-const CLAUDE_AI = ['Gmail', 'Microsoft 365', 'Titan Email', 'Add another account', 'mail.google.com', 'outlook.com', 'outlook.office.com', 'new chat', 'Scheduled', 'Run now', 'Save', 'Enabled', 'Quit', 'Desktop app', 'Manage', 'Advanced settings', 'Install Extension', 'New project', 'Context', 'Create project', 'Connect', 'a.', 'b.', 'c.', 'd.', 'e.', 'continue'];
+const CLAUDE_AI = ['Gmail', 'Microsoft 365', 'Titan Email', 'Add another account', 'mail.google.com', 'outlook.com', 'outlook.office.com', 'new chat', 'Scheduled', 'Run now', 'Save', 'Enabled', 'Quit', 'Desktop app', 'Manage', 'Advanced settings', 'Install Extension', 'New project', 'Context', 'Create project', 'Connect', 'a.', 'b.', 'c.', 'd.', 'e.', 'New', '+', 'Name', 'Work or school account', 'Settings', 'Extensions', 'Disconnect'];
 // Buttons that only show when DueDesk runs inside Claude: checked in the source, next to the Claude-mode test.
-const CLAUDE_ONLY = { 'Collect now': 'js/60-dialogs.js', 'Start collecting': 'js/60-dialogs.js', 'When Claude collects': 'js/60-dialogs.js', 'Only when I ask': 'js/58-collect.js', 'Open it in the Claude app': 'js/57-accounts.js', 'Try again': 'js/57-accounts.js', 'DueDesk work mail': 'js/57-accounts.js', 'Send to Claude': 'js/57-accounts.js', 'Tell Claude': 'js/40-views.js' };
+const CLAUDE_ONLY = { 'Collect now': 'js/30-ui.js', 'Start collecting': 'js/60-dialogs.js', 'When Claude collects': 'js/60-dialogs.js', 'Link it': 'js/60-dialogs.js', 'Only when I ask': 'js/58-collect.js', 'Open it in the Claude app': 'js/57-accounts.js', 'Try again': 'js/57-accounts.js', 'DueDesk work mail': 'js/57-accounts.js', 'Send to Claude': 'js/57-accounts.js', 'Tell Claude': 'js/40-views.js' };
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log('FAIL', n, d === undefined ? '' : JSON.stringify(d)); } };
 // package names
 const zipList = process.env.ZIP_LIST ? fs.readFileSync(process.env.ZIP_LIST, 'utf8') : '';
@@ -37,7 +37,7 @@ const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
 let hay = '';
 async function grab(p) { hay += '\n' + await p.evaluate(() => { const o = [document.body.innerText, document.body.textContent]; document.querySelectorAll('[aria-label],[title],[placeholder]').forEach((e) => o.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('placeholder') || '')); document.querySelectorAll('option').forEach((e) => o.push(e.textContent)); return o.join('\n'); }); }
 const wait = (p, t) => p.waitForTimeout(t || 350);
-for (const vp of [{ width: 1400, height: 900 }, { width: 390, height: 844 }]) {
+await Promise.all([{ width: 1400, height: 900 }, { width: 390, height: 844 }].map(async (vp) => {
   const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width < 700, isMobile: vp.width < 700 }); const p = await ctx.newPage();
   await p.goto('http://127.0.0.1:8765/index.html'); await wait(p, 900);
   for (let i = 0; i < 5; i++) { await grab(p); await p.getByRole('button', { name: 'Continue' }).click(); await wait(p, 150); }
@@ -80,8 +80,15 @@ for (const vp of [{ width: 1400, height: 900 }, { width: 390, height: 844 }]) {
   await p.evaluate(() => D.customise()); await wait(p, 450); await grab(p);
   await p.locator('#spanel button', { hasText: /^On top$/ }).first().click().catch((e) => console.log('no look change', e.message.slice(0, 80))); await wait(p, 400); await grab(p);
   await ctx.close();
-}
+}));
 await b.close();
+// What the guide says the bar at the top shows (page "Collect now, other times"): the same words as in the app.
+const code = ['js/30-ui.js', 'js/57-accounts.js', 'js/58-collect.js', 'js/60-dialogs.js'].map((f) => rd('app/' + f)).join('\n'); const page9 = rd('guide/pages_claude.py');
+for (const [inGuide, inApp] of [['Claude has started it. Waiting for the first sign.', 'Claude has started it. Waiting for the first sign.'], ['Starts at 11:09 on your computer.', "'Starts at ' + hm(r.at) + ' on your computer.'"], ['This never started.', 'This never started.'], ['No news since 10:40.', 'No news since '], ['Work mail: not started. Did not start at 11:09.', "'Did not start at ' + hm(r.t0) + '."], ['Collect now cannot start it', ": Collect now cannot start ' + (many ? 'them' : 'it')"], ['not connected yet', 'not connected yet'], ['Update my DueDesk from this zip', '']]) ok('the guide quotes the app: ' + inGuide, page9.includes(inGuide) && (!inApp || code.includes(inApp)));
+ok('the sentence that updates DueDesk is in the setup text too', /[Uu]pdate my DueDesk from this zip/.test(rd('claude-setup/CLAUDE.md') + rd('claude-setup/START HERE.md')));
+// Every "page N" of the package's own note is the page of that chapter.
+const PG = Object.fromEntries([.../^PG = .*?enumerate\(\((.*?)\)\)/ms.exec(rd('guide/lib.py'))[1].matchAll(/'(\w+)'/g)].map((m, i) => [m[1], i + 2])); const cm = rd('claude-setup/CLAUDE.md');
+ok('CLAUDE.md names the right pages', cm.includes('Windows page ' + PG.windows) && cm.includes('Android page ' + PG.android) && cm.includes('other browsers page ' + PG.other), PG);
 const norm = (s) => s.replace(/\s+/g, ' ');
 const H = norm(hay);
 const missing = [];
