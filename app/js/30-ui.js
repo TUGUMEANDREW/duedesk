@@ -141,17 +141,20 @@
   };
   D.mi = (label, onClick, o) => h('button', { type: 'button', class: 'mi' + (o && o.danger ? ' dg' : ''), role: o && o.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': o && o.checked != null ? String(!!o.checked) : null, on: { click: () => { if (!(o && o.keep)) D.closePop(); onClick(); } } },
     o && o.icon ? ic(o.icon, 'sm') : o && o.dot ? h('i', { class: 'dot', style: '--c:' + o.dot }) : null, h('span', { text: label }), o && o.right != null ? h('span', { class: 'r', text: o.right }) : o && o.checked ? ic('check', 'sm') : null);
-  D.closeDlg = () => { if (ui.dlg) { ui.dlg.remove(); ui.dlg = null; ui.dlgBuild = null; } };
+  D.closeDlg = () => { if (ui.dlg) { ui.dlg.remove(); ui.dlg = null; ui.dlgBuild = null; const f = ui.dlgEnd; ui.dlgEnd = null; if (f) f(); } };
+  /* the first questions stay until they are answered: a slip of the mouse or a key must not lose the answers */
+  D.firstAsk = () => !!ui.dlg && !S.ws.setupDone && !S.tasks.length && !!ui.dlg.querySelector('.ob');
   D.dialog = function (build, cls) {
     D.closeDlg(); D.closePop();
     const box = h('div', { class: cls || 'dlg', role: 'dialog', 'aria-modal': 'true' });
-    const sc = h('div', { class: 'scrim', on: { pointerdown: (ev) => { if (ev.target === sc) D.closeDlg(); } } }, box);
+    const sc = h('div', { class: 'scrim', on: { pointerdown: (ev) => { if (ev.target === sc && !D.firstAsk()) D.closeDlg(); } } }, box);
     ui.dlg = sc; ui.dlgBuild = () => { box.textContent = ''; build(box, D.closeDlg); };
     ui.dlgBuild(); layer().append(sc);
     const f = box.querySelector('[data-focus]') || box.querySelector('input, textarea, select, button'); if (f) f.focus();
     return box;
   };
-  D.redrawDlg = () => { if (ui.dlgBuild) { const a = document.activeElement, id = a && a.id; ui.dlgBuild(); if (id) { const e = document.getElementById(id); if (e) e.focus(); } } };
+  /* only a window that shows how the collection stands; a form that is being filled in stays as it is */
+  D.redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, id = a && a.id; ui.dlgBuild(); if (id) { const e = document.getElementById(id); if (e) e.focus(); } } };
   D.ask = function (title, body, okLabel, onOk, danger) {
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: title })), h('div', { class: 'dlg-b' }, h('p', { text: body, style: 'color:var(--ink-2)' })), h('div', { class: 'dlg-f' }, h('button', { type: 'button', class: 'btn', text: 'Cancel', on: { click: close } }), h('button', { type: 'button', class: 'btn ' + (danger ? 'dg' : 'pr'), 'data-focus': '1', text: okLabel, on: { click: () => { close(); onOk(); } } }))); });
   };
@@ -337,7 +340,7 @@
   }
   function peekTask(t) {
     const set = (patch, msg) => D.act.patchTask(t, patch, msg);
-    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title; setTimeout(() => autoGrow(title), 0);
+    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title; setTimeout(() => autoGrow(title), 0);
     const mails = S.mailRows.filter((r) => r.task === t.id || t.mail.includes(r.id)).slice(0, 12);
     const ev = t.event && S.eventById[t.event];
     const note = h('textarea', { class: 'in', id: 'pk-note', rows: '2', placeholder: S.mode === 'claude' ? 'Add a note. Claude reads it at the next refresh.' : 'Add a note. It is yours and is always kept.', 'aria-label': 'Add a note', on: { keydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const v = e.target.value; e.target.value = ''; D.act.note(t, v); } } } });
@@ -357,8 +360,8 @@
         prop('Category', D.select([['', 'None']].concat(S.catNames.map((c) => [c, c])), t.cat, (v) => set({ cat: v }, v ? 'Category: ' + v : 'Category cleared'), { bare: true, aria: 'Category' })),
         S.spaces.length ? prop('Space', D.select(S.spaces.map((s) => s.id), t.area, (v) => set({ area: v }, 'Moved to ' + v), { bare: true, aria: 'Space' })) : null,
         prop('Type', D.select([['action', 'To do'], ['reply', 'Reply owed'], ['waiting', 'Waiting on someone']], D.kindOf(t), (v) => set({ kind: v }, v === 'waiting' ? 'Marked as waiting' : 'Type saved'), { bare: true, aria: 'Type' })),
-        prop(t.kind === 'waiting' ? 'Waiting on' : 'Person', textIn(t.who, (v) => set({ who: v }, 'Saved'), 'Person', 'Add a person')),
-        prop('Link', h('div', { class: 'linkf' }, textIn(t.link, (v) => { if (v && !/^https?:\/\//i.test(v)) { D.toast('A link starts with https://', null, true); D.render(); return; } set({ link: v }, v ? 'Link saved' : 'Link removed'); }, 'Link', 'https://'), okLink ? h('a', { class: 'btn gh ico', href: t.link, target: '_blank', rel: 'noopener noreferrer', title: 'Open the link', 'aria-label': 'Open the link' }, ic('out', 'sm')) : null)),
+        prop(t.kind === 'waiting' ? 'Waiting on' : 'Person', textIn(t.who, (v) => set({ who: v }, 'Saved'), 'Person', 'Add a person', 'pk-who')),
+        prop('Link', h('div', { class: 'linkf' }, textIn(t.link, (v) => { if (v && !/^https?:\/\//i.test(v)) { D.toast('A link starts with https://', null, true); D.render(); return; } set({ link: v }, v ? 'Link saved' : 'Link removed'); }, 'Link', 'https://', 'pk-link'), okLink ? h('a', { class: 'btn gh ico', href: t.link, target: '_blank', rel: 'noopener noreferrer', title: 'Open the link', 'aria-label': 'Open the link' }, ic('out', 'sm')) : null)),
         t.period ? prop('Period', h('div', { class: 'val num', text: t.period })) : null,
         t.deadline && t.deadline !== t.due ? prop('Deadline', h('div', { class: 'val num', text: D.fullD(t.deadline) })) : null,
         prop('Source', h('div', { class: 'val' }, D.SRCL[src] || src, t.series ? h('span', { class: 'tag', text: 'Routine' }) : null)),
@@ -366,7 +369,7 @@
         t.status !== 'open' ? prop('Closed', h('div', { class: 'val', text: D.fullD(t.closed) + (t.closed_by ? ' by ' + ({ me: 'you', claude: 'Claude', sheet: 'the returns sheet' }[t.closed_by] || t.closed_by) : '') })) : null),
         h('p', { class: 'pk-id', text: 'Reference ' + t.id })),
       h('div', { class: 'pk-main' },
-        h('div', { class: 'pk-sec pk-next' }, h('h4', { text: 'Next step' }), textIn(t.next, (v) => set({ next: v }, 'Saved'), 'Next step', 'What happens next?')),
+        h('div', { class: 'pk-sec pk-next' }, h('h4', { text: 'Next step' }), textIn(t.next, (v) => set({ next: v }, 'Saved'), 'Next step', 'What happens next?', 'pk-next')),
         subsSec(t),
         ev ? h('div', { class: 'pk-sec' }, h('h4', { text: 'On the calendar' }), h('button', { type: 'button', class: 'mref', on: { click: () => D.open('event', ev.id) } }, h('div', { class: 'a' }, h('b', { text: ev.title }), h('span', { class: 'num', text: D.pretty(ev.date) + (D.evTime(ev) ? ' ' + D.evTime(ev) : '') })))) : null,
         mails.length ? h('div', { class: 'pk-sec' }, h('h4', null, 'Linked mail', h('span', { class: 'num', text: mails.length })), mails.map((r) => h('button', { type: 'button', class: 'mref', on: { click: () => D.open('mail', r.id) } }, h('div', { class: 'a' }, h('b', { text: r.from }), h('span', { class: 'num', text: D.shortD(r.date) + ' ' + String(r.time || '').slice(0, 5) })), h('div', { class: 's', text: r.summary || r.subject })))) : null,
@@ -375,7 +378,7 @@
   }
   function peekEvent(e) {
     const set = (patch, msg) => D.act.patchEvent(e, patch, msg), mineEv = e.source === 'mine';
-    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'aria-label': 'Event title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== e.title) set({ title: v }, 'Title saved'); else ev.target.value = e.title; } } }); title.value = e.title; setTimeout(() => autoGrow(title), 0);
+    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Event title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== e.title) set({ title: v }, 'Title saved'); else ev.target.value = e.title; } } }); title.value = e.title; setTimeout(() => autoGrow(title), 0);
     const t = e.task && S.taskById[e.task];
     return [pkHead(/^https:\/\//.test(e.link || '') ? h('a', { class: 'btn pr', href: e.link, target: '_blank', rel: 'noopener' }, ic('video', 'sm'), 'Join') : null,
       /^https:\/\//.test(e.gcal_link || '') ? h('a', { class: 'btn', href: e.gcal_link, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), 'Open in calendar') : null,
@@ -432,9 +435,9 @@
     if (mode === 'inline') { const row = document.querySelector('#pane .row.sel[data-type="' + s.type + '"]'); if (row) row.after(el); else mode = 'center'; }
     root.setAttribute('data-peek', mode); if (sc) sc.hidden = !(mode === 'center' || mode === 'sheet');
     const fresh = el.dataset.id !== s.type + s.id, top = fresh ? 0 : el.scrollTop;
-    el.hidden = false; el.textContent = ''; el.dataset.id = s.type + s.id; el.setAttribute('aria-label', 'Details'); el.setAttribute('role', mode === 'dock' || mode === 'inline' ? 'region' : 'dialog'); el.tabIndex = -1;
+    const typed = fresh ? null : keepTyped(el); el.hidden = false; el.textContent = ''; el.dataset.id = s.type + s.id; el.setAttribute('aria-label', 'Details'); el.setAttribute('role', mode === 'dock' || mode === 'inline' ? 'region' : 'dialog'); el.tabIndex = -1;
     D.put(el, s.type === 'task' ? peekTask(x) : s.type === 'event' ? peekEvent(x) : s.type === 'mail' ? peekMail(x) : peekAlert(x));
-    el.scrollTop = top;
+    if (typed) typed(); el.scrollTop = top;
     if (s.focus) { const f = document.getElementById(s.focus); delete s.focus; if (f) setTimeout(() => f.focus(), 0); }
     else if (fresh && mode !== 'dock') { try { el.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } if (mode === 'inline') el.scrollIntoView({ block: 'nearest' }); }
     if (fresh && D.guideDone) D.guideDone('open');
@@ -484,6 +487,7 @@
       out.push({ scope, k: 'run', t0, text: r.progress || 'Reading your accounts', pct: Math.round(Math.max(p, all ? Math.min(95, p + 20, e / all * 95) : 0, 2)), left: all ? all - e : null });
     }
     if (w) { const i = out.findIndex((x) => x.scope === 'computer'); if (i >= 0) out.splice(i, 1); out.push({ scope: 'computer', k: 'soon', at: Date.parse(w.at) }); }
+    else { const m = D.workMissed ? D.workMissed() : 0; if (m && now - m < 12 * 36e5) { const i = out.findIndex((x) => x.scope === 'computer'); if (i >= 0) out.splice(i, 1); out.push({ scope: 'computer', k: 'missed', t0: m }); } }
     return out;
   };
   const busyRun = (r) => r.k === 'asked' || r.k === 'run';
@@ -497,18 +501,19 @@
   const progLines = (inside) => {
     const hid = P.progHide || {}, L = [], no = D.startNo;
     if (no && no.r !== 'unsure') L.push({ key: 'no' + no.at, scope: 'cloud', name: runName('cloud') + ': not started', text: no.text + ' You pressed it at ' + hm(no.at) + '.', bad: true, hide: () => { D.startNo = null; } });
+    const on = msOf(S.app && S.app.left_on); if (on && S.app.cron === 'off' && hid.on !== on) L.push({ key: 'on' + on, scope: 'cloud', name: 'The scheduled task is still switched on', text: 'You collect only when you ask, but Claude did not switch it off again after the last start, so it may also run by itself. DueDesk tries again each minute.', bad: true, again: async () => { const r = await D.putOff(true); if (r && r !== 'ok') D.toast(D.whyNot(r, D.lastErr, true), null, true); }, hide: () => { D.savePrefs({ progHide: Object.assign({}, P.progHide, { on }) }); } });
     for (const r of D.runs()) {
-      const bad = r.k === 'lost' || r.k === 'quiet' || r.k === 'failed'; if (bad && (hid[r.scope] === r.t0 || (no && r.scope === 'cloud'))) continue; if (r.k === 'soon' && inside) continue;
+      const bad = r.k === 'lost' || r.k === 'quiet' || r.k === 'failed' || r.k === 'missed'; if (bad && (hid[r.scope] === r.t0 || (no && r.scope === 'cloud'))) continue; if (r.k === 'soon' && inside) continue;
       const late = r.k === 'soon' && Date.now() - r.at > 3 * 6e4, name = runName(r.scope), hide = bad ? () => { D.savePrefs({ progHide: Object.assign({}, P.progHide, { [r.scope]: r.t0 }) }); } : null;
       const text = r.k === 'run' ? r.text.replace(/[.\s]*$/, '.') + ' Started at ' + hm(r.t0) + '.' : r.k === 'asked' ? (r.sure ? 'Claude has started it. Waiting for the first sign.' : no && no.r === 'unsure' ? no.text : 'Asking Claude to start. If Claude asks for permission, allow it.')
-        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'lost' ? 'This never started. You asked for it at ' + hm(r.t0) + '.' : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
-      L.push({ key: r.scope + r.k + (r.t0 || r.at), scope: r.scope, name: r.k === 'failed' ? name + ': stopped' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
+        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'missed' ? 'Did not start at ' + hm(r.t0) + '. Your computer was probably off, or the Claude app was closed there. The usual time is set again.' : r.k === 'lost' ? 'This never started. You asked for it at ' + hm(r.t0) + '.' : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
+      L.push({ key: r.scope + r.k + (r.t0 || r.at), scope: r.scope, name: r.k === 'failed' ? name + ': stopped' : r.k === 'missed' ? name + ': not started' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
     }
     return L;
   };
   const progRow = (l) => { const lk = (text, fn) => h('button', { type: 'button', class: 'lk', text, on: { click: fn } }), done = !D.ownProcedure() && S.canWrite !== false;
     return h('div', { class: 'cprog-r' + (l.bad ? ' bad' : ''), 'data-run': l.scope, 'data-key': l.key },
-      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done ? [lk('Try again', () => D.collectNow()), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
+      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done ? [lk('Try again', () => (l.again ? l.again() : l.scope === 'computer' ? D.collectNow('', false, 'computer') : D.collectNow())), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
       l.bad ? null : h('div', { class: 'cprog-b' + (l.pct == null ? ' wait' : ''), role: 'progressbar', 'aria-label': 'Collecting ' + l.name, 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')), h('div', { class: 'cprog-s' })); };
   const fillProg = (box) => {
     const L = progLines(box.classList.contains('in')), say = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
@@ -579,16 +584,31 @@
     bn.append(picks.map((n) => b(n[0], n[1], n[2], (badge[n[0]] || [0])[0], (badge[n[0]] || [0, false])[1])), b('more', 'More', 'menu', picks.some((n) => n[0] === 'alerts') ? 0 : C.alerts));
   }
 
+  /* ---------- half-typed text ----------
+     Drawing a screen again replaces its fields. What is typed and not saved yet goes from the old field into the new one. A field that the page
+     keeps by itself (it has an "input" handler) is left alone, unless it asks for it with data-keep. */
+  document.addEventListener('input', (ev) => { const e = ev.target; if (e && 'value' in e) e.__typed = true; }, true);
+  document.addEventListener('change', (ev) => { const e = ev.target; if (e && e.__saves) e.__typed = false; }, true);
+  /* the browser tells of a change only when the person typed it in this very field, so a field that was filled again tells it itself */
+  document.addEventListener('focusout', (ev) => { const e = ev.target; if (!ui.drawing && e && e.__typed && e.__saves && e.isConnected) { e.__typed = false; e.dispatchEvent(new Event('change', { bubbles: true })); } });
+  const keepTyped = (root) => {
+    const F = () => Array.from(root.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea')), key = (e, all) => e.id || e.getAttribute('aria-label') + '|' + all.filter((x) => x.getAttribute('aria-label') === e.getAttribute('aria-label')).indexOf(e);
+    const old = F(), L = old.filter((e) => e.__typed && (!e.__live || e.dataset.keep) && (e.value !== '' || e.__saves)).map((e) => [key(e, old), e.value]);
+    return () => { if (!L.length) return; const now = F(); for (const [k, v] of L) { const e = now.find((x) => key(x, now) === k); if (e) { e.value = v; e.__typed = true; } } };
+  };
+
   /* ---------- render ---------- */
   let queued = false;
   D.render = function () { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; D.renderNow(); }); };
-  D.renderNow = function () {
+  D.renderNow = function () { ui.drawing = true; try { drawAll(); } finally { ui.drawing = false; } };
+  const drawAll = function () {
     const app = D.$('#app'), pane = D.$('#pane'); if (!app) return;
     const a = document.activeElement, keepId = a && a.id && !(ui.dlg && ui.dlg.contains(a)) && !(ui.pop && ui.pop.contains(a)) ? a.id : '', ss = keepId && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
     const key = ui.tab + '|' + (P.sub[ui.tab] || '') + '|' + ui.view, top = pane.dataset.key === key ? pane.scrollTop : 0;
     app.className = 'app' + (D.railOn() ? ' rail' : '') + (ui.drawer ? ' drawer' : '') + (ui.panel ? ' panel' : ''); if (D.hideTip) D.hideTip(); D.applyBrand();
     buildSide(); buildMobile();
     { const pk = document.getElementById('peek'), sc = document.getElementById('pscrim'); if (pk && sc && pk.parentNode !== sc.parentNode) sc.parentNode.insertBefore(pk, sc); } /* an item opened under its row goes home before the list is rebuilt */
+    const typed = pane.dataset.key === key ? keepTyped(pane) : null, sp = D.$('#spanel'), typed2 = sp ? keepTyped(sp) : null;
     pane.textContent = ''; pane.dataset.key = key;
     const view = D.views[ui.tab] || D.views.today;
     const wrap = h('div', { class: 'wrap' + (ui.tab !== 'today' ? ' sec' : '') });
@@ -598,9 +618,9 @@
     if (S.ws.demo) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'You are looking at sample data.' }), h('button', { type: 'button', text: 'Clear it and start fresh', on: { click: () => D.ask('Clear the sample data?', 'All sample tasks, mail and events are removed. Your settings stay.', 'Clear', () => D.clearDemo(), true) } })));
     if (!S.ready) wrap.append(h('div', { class: 'empty', style: 'margin-top:80px;border:0' }, h('b', { text: 'Opening your tracker' }), 'Loading tasks and mail.'));
     else view(wrap);
-    pane.append(wrap); fitWrap(); pane.scrollTop = top;
+    pane.append(wrap); if (typed) typed(); fitWrap(); pane.scrollTop = top;
     { const bar = wrap.querySelector('.bar'); wrap.style.setProperty('--bar-h', (bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0) + 'px'); wrap.classList.toggle('has-jb', !!wrap.querySelector('.jb')); }
-    if (D.buildPanel) D.buildPanel(); D.buildPeek(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
+    if (D.buildPanel) D.buildPanel(); if (typed2 && sp.isConnected) typed2(); D.buildPeek(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
     D.$('#fab').hidden = !!ui.sel || !!ui.panel || !!ui.multi || ui.tab === 'setup' || ui.tab === 'insights' || ui.tab === 'guide';
     if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) { e.focus(); if (ss && e.setSelectionRange) { try { e.setSelectionRange(ss[0], ss[1]); } catch (er) { /* not a text field */ } } } }
     if (ui.kb >= 0) { const rows = D.$$('#pane .row'); if (rows[ui.kb]) rows[ui.kb].classList.add('kb'); }

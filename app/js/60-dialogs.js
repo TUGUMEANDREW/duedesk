@@ -17,7 +17,7 @@
       const go = () => {
         let title = val('nt-title'); if (!title) { D.toast('Give the task a title.', null, true); D.$('#nt-title').focus(); return; }
         const f = { title, due: val('nt-due'), opens: val('nt-open'), priority: val('nt-pri') || 'Normal', area: val('nt-space'), kind: val('nt-kind') || 'action', who: val('nt-who'), next: val('nt-next') };
-        if (!f.due) { const q = D.parseLine(title, { cats: S.catNames, spaces: spaceOpts() }); if (q.title && (q.due || q.priority || q.cat)) { f.title = q.title; f.due = q.due; if (q.priority) f.priority = q.priority; if (q.cat) f.cat = q.cat; if (q.space) f.area = q.space; if (q.opens) f.opens = q.opens; } }
+        if (!f.due) { const q = D.parseLine(title, { task: true, cats: S.catNames, spaces: spaceOpts() }); if (q.title && (q.due || q.priority || q.cat)) { f.title = q.title; f.due = q.due; if (q.priority) f.priority = q.priority; if (q.cat) f.cat = q.cat; if (q.space) f.area = q.space; if (q.opens) f.opens = q.opens; } }
         if (val('nt-cat')) f.cat = val('nt-cat');
         const note = val('nt-note'); if (note) f.log = [{ d: D.nowISO(), t: note, by: 'me' }];
         close(); D.act.addTask(f);
@@ -103,7 +103,7 @@
       const fill = () => {
         const lq = D.lc(q).trim(), C = cmds().filter((c) => !lq || D.lc(c.title).includes(lq)), R = lq ? D.searchAll(q, 30) : [];
         items = (lq ? R.map((r) => ({ type: r.type, title: r.title, sub: r.sub, icon: r.type === 'task' ? 'tasks' : r.type === 'event' ? 'calendar' : r.type === 'mail' ? 'mail' : 'alert', run: () => { const tab = r.type === 'task' ? 'tasks' : r.type === 'event' ? 'events' : r.type === 'mail' ? 'mail' : 'alerts'; if (ui.tab !== tab && ui.tab !== 'today') D.go(tab); D.open(r.type, r.id); } })) : []).concat(C.slice(0, lq ? 6 : 40));
-        if (lq) items.push({ type: 'cmd', title: 'Add task: ' + q.trim(), icon: 'plus', run: () => { const p = D.parseLine(q, { cats: S.catNames, spaces: S.spaces.map((s) => s.id) }); const f = { title: p.title || q.trim() }; if (p.due) f.due = p.due; if (p.priority) f.priority = p.priority; if (p.cat) f.cat = p.cat; if (p.space) f.area = p.space; D.act.addTask(f); } });
+        if (lq) items.push({ type: 'cmd', title: 'Add task: ' + q.trim(), icon: 'plus', run: () => { const p = D.parseLine(q, { task: true, cats: S.catNames, spaces: S.spaces.map((s) => s.id) }); const f = { title: p.title || q.trim() }; if (p.due) f.due = p.due; if (p.priority) f.priority = p.priority; if (p.cat) f.cat = p.cat; if (p.space) f.area = p.space; D.act.addTask(f); } });
         if (kb >= items.length) kb = Math.max(0, items.length - 1);
         list.textContent = ''; let lastType = '';
         items.forEach((it, i) => { const grp = it.type === 'cmd' ? 'Actions' : it.type === 'task' ? 'Tasks' : it.type === 'event' ? 'Events' : it.type === 'mail' ? 'Mail' : 'Alerts'; if (grp !== lastType) { list.append(h('h5', { text: grp })); lastType = grp; }
@@ -161,13 +161,17 @@
   D.syncDialog = () => D.dialog((box, close) => { box.append(head(S.mode === 'claude' ? 'Collecting' : 'How tasks get in', close), h('div', { class: 'dlg-b set-sec' }, D.sourcesSection().slice(1))); }, 'dlg lg');
 
   /* ---------- backup, restore ---------- */
+  /* true once the file is really saved (or its text is copied); false when it was called off or failed */
+  let hostDone = null;
   D.saveFile = async function (filename, text, mime) {
-    if (S.downloads) { try { await S.downloads.save({ filename, data: text }); D.toast('Saved ' + filename); } catch (e) { if (!e || e.code !== 'declined') D.toast('The file could not be saved here.', null, true); } return; }
-    if (D.host()) { try { D.host().save(String(filename), String(text)); } catch (e) { D.toast('The file could not be saved here.', null, true); } return; }
-    if (!window.claude) { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: mime || 'application/json' })); a.href = url; a.setAttribute('download', filename); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); D.toast('Saved ' + filename + ' to your downloads.'); return; }
-    D.dialog((box, close) => { box.append(head(mime ? 'Copy the file' : 'Copy your backup', close), h('div', { class: 'dlg-b' }, h('p', { style: 'color:var(--ink-3)', text: 'This view cannot save files. Copy the text and keep it in a file named ' + filename + '.' }), h('textarea', { class: 'in code', id: 'bk-text', rows: '8', readonly: '' }, text)), h('div', { class: 'dlg-f' }, D.btn('Copy', () => { navigator.clipboard.writeText(text).then(() => D.toast('Copied'), () => D.toast('Select the text and copy it by hand.', null, true)); }, { cls: 'pr' }), D.btn('Close', close))); });
+    if (S.downloads) { try { await S.downloads.save({ filename, data: text }); D.toast('Saved ' + filename); return true; } catch (e) { if (!e || e.code !== 'declined') D.toast('The file could not be saved here.', null, true); return false; } }
+    /* the Android app asks where to put it, and says so through D.hostSaved */
+    if (D.host()) { if (hostDone) hostDone(false); try { const p = new Promise((r) => { hostDone = r; }); D.host().save(String(filename), String(text)); return await p; } catch (e) { hostDone = null; D.toast('The file could not be saved here.', null, true); return false; } }
+    if (!window.claude) { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: mime || 'application/json' })); a.href = url; a.setAttribute('download', filename); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); D.toast('Saved ' + filename + ' to your downloads.'); return true; }
+    let copied = false; D.dialog((box, close) => { box.append(head(mime ? 'Copy the file' : 'Copy your backup', close), h('div', { class: 'dlg-b' }, h('p', { style: 'color:var(--ink-3)', text: 'This view cannot save files. Copy the text and keep it in a file named ' + filename + '.' }), h('textarea', { class: 'in code', id: 'bk-text', rows: '8', readonly: '' }, text)), h('div', { class: 'dlg-f' }, D.btn('Copy', () => { navigator.clipboard.writeText(text).then(() => { copied = true; D.toast('Copied'); }, () => D.toast('Select the text and copy it by hand.', null, true)); }, { cls: 'pr' }), D.btn('Close', close))); const e = D.$('#bk-text', box); if (e) e.addEventListener('copy', () => { copied = true; }); });
+    return new Promise((r) => { ui.dlgEnd = () => r(copied); });
   };
-  D.backup = async function () { try { const data = await D.exportAll(); await D.saveFile('duedesk-backup-' + D.TODAY + '.json', JSON.stringify(data)); D.savePrefs({ lastBackup: D.TODAY }); } catch (e) { D.toast('The backup could not be made.', null, true); } };
+  D.backup = async function () { try { const data = await D.exportAll(); const ok = await D.saveFile('duedesk-backup-' + D.TODAY + '.json', JSON.stringify(data)); if (ok) { D.savePrefs({ lastBackup: D.TODAY }); D.render(); } return ok; } catch (e) { console.error(e); D.toast('The backup could not be made.', null, true); return false; } };
   D.saveForClaude = async function () { try { const f = await D.fileForClaude(); await D.saveFile('duedesk-for-claude-' + D.TODAY + '.json', JSON.stringify(f)); } catch (e) { console.error(e); D.toast('The file could not be made.', null, true); } };
   /* The dialog says what the file would do before anything happens: how much is new, what changes, and what of the owner's stays. */
   D.importText = async function (name, text) {
@@ -179,7 +183,7 @@
     const isB = D.fileKind(obj) === 'backup', here = S.tasks.length + S.events.length + S.series.length + S.mailDocs.length;
     D.dialog((box, close) => {
       const bad = (e) => { console.error(e); D.toast(e && e.code === 'full' ? 'This device has no room for that file, so nothing was changed. Settings, Data and backup shows how to free some space.' : S.mode === 'local' ? 'The import failed. Nothing was changed.' : 'The import stopped half-way. Import the same file again: nothing will be doubled.', null, true); };
-      const run = async (mode) => { close(); try { if (mode === 'replace' && here) await D.backup(); const x = await D.importAll(obj, mode); if (S.mode === 'local') await D.runRoutines(); D.toast(D.importSays(x), x.undo && (x.n || x.replaced) ? async () => { try { await x.undo(); D.toast('Undone. Everything is as it was before the import.'); } catch (e) { bad(e); } } : null); D.render(); } catch (e) { bad(e); } };
+      const run = async (mode) => { close(); try { if (mode === 'replace' && here && !(await D.backup())) { D.toast('Nothing was replaced, because what is here now was not saved to a file first. Try again and save that file.', null, true); return; } const x = await D.importAll(obj, mode); if (S.mode === 'local') await D.runRoutines(); D.toast(D.importSays(x), x.undo && (x.n || x.replaced) ? async () => { try { await x.undo(); D.toast('Undone. Everything is as it was before the import.'); } catch (e) { bad(e); } } : null); D.render(); } catch (e) { bad(e); } };
       const line = (n, a, b) => (n ? h('li', null, h('b', { class: 'num', text: n }), h('span', null, a, b ? h('small', { text: b }) : null)) : null);
       const what = h('ul', { class: 'imp-l' }, line(r.added, 'new', r.tasks ? plural(r.tasks, 'task') + ' among them' : ''), line(r.updated, 'updated'), line(r.same, 'already here'), line(r.kept, r.kept === 1 ? 'change of yours stays' : 'changes of yours stay', 'The file has something else, but what you set is kept.'), line(r.gone, 'left out', 'You deleted ' + (r.gone === 1 ? 'it' : 'them') + ' here.'), line(r.maybe.length, r.maybe.length === 1 ? 'new task looks like one you have' : 'new tasks look like ones you have', 'Delete what you do not need: ' + r.maybe.slice(0, 3).join('; ') + (r.maybe.length > 3 ? ' and more.' : '.')));
       box.append(head(isB ? 'Import a backup' : 'Import an update', close), h('div', { class: 'dlg-b' }, h('p', { style: 'color:var(--ink-2)', text: (name || 'The chosen file') + (obj.exported ? ', made ' + D.pretty(D.dayOf(obj.exported)) : '') + '.' }), r.n ? what : h('p', { text: 'Everything in this file is already here. There is nothing to add.' }),
@@ -190,7 +194,7 @@
   /* The Android app has no file input, so it hands files over through CairnHost (DocketHost in the first build). */
   D.host = function () { const H = window.CairnHost || window.DocketHost; return H && typeof H.save === 'function' ? H : null; };
   D.hostImport = function () { const H = D.host(); if (!H) return; let t = ''; try { t = String(H.takeImport() || ''); } catch (e) { t = ''; } if (!t) { D.toast('No file was chosen.'); return; } if (t.length > 30e6) { D.toast('That file is too large to be a DueDesk backup.', null, true); return; } D.importText('', t); };
-  D.hostSaved = function (ok) { D.toast(ok ? 'Saved.' : 'The file was not saved.', null, !ok); };
+  D.hostSaved = function (ok) { const f = hostDone; hostDone = null; if (f) f(!!ok); D.toast(ok ? 'Saved.' : 'The file was not saved.', null, !ok); };
   D.pickImport = function () {
     const H = D.host(); if (H) { try { H.pick(); } catch (e) { D.toast('The file picker could not open.', null, true); } return; }
     const inp = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', on: { change: () => { const f = inp.files && inp.files[0]; inp.remove(); if (!f) return; if (f.size > 30e6) { D.toast('That file is too large to be a DueDesk backup.', null, true); return; } const rd = new FileReader(); rd.onload = () => D.importText(f.name, rd.result); rd.readAsText(f); } } });

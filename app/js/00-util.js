@@ -70,7 +70,7 @@
       const v = attrs[k]; if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k === 'text') el.textContent = v;
-      else if (k === 'on') { for (const ev in v) if (v[ev]) el.addEventListener(ev, v[ev]); }
+      else if (k === 'on') { for (const ev in v) if (v[ev]) { el.addEventListener(ev, v[ev]); if (ev === 'input') el.__live = true; else if (ev === 'change') el.__saves = true; } }
       else if (k === 'style') el.setAttribute('style', v);
       else if (k === 'value') el.value = v;
       else if (k === 'checked' || k === 'disabled' || k === 'selected' || k === 'hidden' || k === 'draggable') { if (v || v === '') el[k] = true; }
@@ -178,9 +178,10 @@
 
   /* ---------- one-line entry: "Send report fri !high #Reports @work" ---------- */
   const WD = { sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
-  const MN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
+  const MN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11, january: 0, february: 1, march: 2, april: 3, june: 5, july: 6, august: 7, september: 8, october: 9, november: 10, december: 11 };
   const nextDow = (from, w, strict) => { let d = (w - D.dow(from) + 7) % 7; if (d === 0 && strict) d = 7; return D.addDays(from, d); };
   const mkDate = (day, mon, year) => { const T = D.TODAY; let y = year || Number(T.slice(0, 4)); let s = y + '-' + D.pad2(mon + 1) + '-' + D.pad2(day); if (!year && s < T) s = y + 1 + s.slice(4); return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) ? s : ''; };
+  /* lists.task: a task has a day and no time, so a time that was typed stays in its title */
   D.parseLine = function (line, lists) {
     const out = { title: '', due: '', time: '', end: '', priority: '', cat: '', space: '', opens: '', found: [] };
     let words = D.clean(line).split(' ');
@@ -192,7 +193,7 @@
       if ((m = /^!(critical|crit|c|high|h|normal|n|low|l|[1-4])$/.exec(l))) { const k = m[1]; out.priority = /^c|^1/.test(k) ? 'Critical' : /^h|^2/.test(k) ? 'High' : /^l|^4/.test(k) ? 'Low' : 'Normal'; out.found.push(out.priority); take(i--, 1); continue; }
       if (w.charAt(0) === '#' && w.length > 1) { const c = pre(lists.cats || [], w.slice(1)); if (c) { out.cat = c; out.found.push(c); take(i--, 1); continue; } }
       if (w.charAt(0) === '@' && w.length > 1) { const s = pre(lists.spaces || [], w.slice(1)); if (s) { out.space = s; out.found.push(s); take(i--, 1); continue; } }
-      if ((m = /^(\d{1,2})(?::(\d{2}))?(am|pm)$/.exec(l)) || (m = /^(\d{1,2}):(\d{2})$/.exec(l))) {
+      if (!lists.task && ((m = /^(\d{1,2})(?::(\d{2}))?(am|pm)$/.exec(l)) || (m = /^(\d{1,2}):(\d{2})$/.exec(l)))) {
         let hh = Number(m[1]); const mm = Number(m[2] || 0), ap = m[3];
         if (ap === 'pm' && hh < 12) hh += 12; if (ap === 'am' && hh === 12) hh = 0;
         if (hh < 24 && mm < 60) { const t = D.pad2(hh) + ':' + D.pad2(mm); if (!out.time) out.time = t; else out.end = t; take(i--, 1); continue; }
@@ -204,7 +205,7 @@
       else if (l === 'next' && D.lc(words[i + 1]) === 'week') { date = D.addDays(D.weekStart(D.TODAY), 7); n = 2; }
       else if (l === 'in' && /^\d+$/.test(words[i + 1] || '') && /^(day|days|week|weeks|d|w)$/.test(D.lc(words[i + 2] || ''))) { date = D.addDays(D.TODAY, Number(words[i + 1]) * (/^w/.test(D.lc(words[i + 2])) ? 7 : 1)); n = 3; }
       else if (WD[l] != null) date = nextDow(D.TODAY, WD[l], false);
-      else if (/^\d{1,2}$/.test(l) && MN[D.lc(words[i + 1] || '').slice(0, 4).replace(/[,.]$/, '')] != null && MN[D.lc(words[i + 1]).replace(/[,.]$/, '')] != null) { const y = /^\d{4}$/.test(words[i + 2] || '') ? Number(words[i + 2]) : 0; date = mkDate(Number(l), MN[D.lc(words[i + 1]).replace(/[,.]$/, '')], y); n = y ? 3 : 2; }
+      else if (/^\d{1,2}$/.test(l) && MN[D.lc(words[i + 1] || '').replace(/[,.]$/, '')] != null) { const y = /^\d{4}$/.test(words[i + 2] || '') ? Number(words[i + 2]) : 0; date = mkDate(Number(l), MN[D.lc(words[i + 1]).replace(/[,.]$/, '')], y); n = y ? 3 : 2; }
       else if (MN[l] != null && /^\d{1,2}$/.test((words[i + 1] || '').replace(/[,.]$/, ''))) { date = mkDate(Number(words[i + 1].replace(/[,.]$/, '')), MN[l], 0); n = 2; }
       else if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(l))) date = l;
       if (date) {

@@ -49,6 +49,7 @@
 
   /* ---------- notes and history ---------- */
   const lineKey = (l) => (isObj(l) ? str(l.d) + '|' + str(l.by || '') + '|' + norm(l.t) : '|' + norm(l));
+  M.lineKey = lineKey;
   const KEEP_AUTO = 60;
   /* the owner's notes are never dropped; only the oldest automatic lines go when there are very many */
   M.trimLog = function (log) { const rows = arr(log).filter((l) => isObj(l) && str(l.t)); let over = rows.filter((l) => l.by !== 'me').length - KEEP_AUTO; return over > 0 ? rows.filter((l) => l.by === 'me' || over-- <= 0) : rows; };
@@ -129,9 +130,11 @@
   M.periodOf = (t) => { for (const s of [t && t.key, t && t.id]) { const m = PERIOD.exec(str(s)); if (m) return m[1]; } return ''; };
   const firstDue = (t) => str(t.due0) || str(t.due);
   /* is this task the one for period p { key, label, due } of routine r? The period in its id decides; without one, the first due date or the label does. */
+  /* A rule that names one day in each week, month or year: moving that day does not make a second task for the same week, month or year */
+  const once = (r) => { const u = isObj(r && r.rule) ? r.rule : null; return !!u && (u.unit === 'week' ? arr(u.days).length < 2 : (u.unit === 'month' || u.unit === 'year') && (u.by === 'weekday' || u.by === 'workday' || arr(u.dates).length < 2)); };
   M.isPeriod = function (t, r, p) {
     if (!M.sameSeries(t, r)) { const k = str(t.key), id = str(t.id); if (![r.key, r.id].some((x) => str(x) && (k === x + '-' + p.key || id === 'R-' + x + '-' + p.key || id === 'S-' + x + '-' + p.key))) return false; }
-    const tp = M.periodOf(t); if (tp && p.key && shape(tp) === shape(p.key)) return tp === p.key;
+    const tp = M.periodOf(t); if (tp && p.key && shape(tp) === shape(p.key)) return tp === p.key || (once(r) && !!p.label && norm(t.period) === norm(p.label));
     return (!!p.due && firstDue(t) === p.due) || (!!p.label && norm(t.period) === norm(p.label));
   };
 
@@ -318,7 +321,7 @@
   /* how far an account was read, after one more run: never backwards, and "waiting" (not this run's to read) says nothing new */
   M.source = (was, now) => { if (!isObj(now)) return was; if (!isObj(was)) return now; if (now.state === 'waiting') return was; const d = Object.assign({}, now); if (ms(was.read_to) > ms(d.read_to) || (!d.read_to && was.read_to)) d.read_to = was.read_to; return d; };
   /* config/app fields that belong to one tracker: a file never changes them */
-  M.APP_OWN = ['trigger_id', 'cron', 'schedule', 'work_trigger_id', 'work_cron', 'work_schedule', 'work_now', 'connectors', 'chat_url', 'link', 'procedure', 'names', 'helper'];
+  M.APP_OWN = ['trigger_id', 'cron', 'schedule', 'work_trigger_id', 'work_cron', 'work_schedule', 'work_now', 'work_missed', 'left_on', 'connectors', 'chat_url', 'link', 'procedure', 'names', 'helper'];
 
   /* ---------- after a write: was anything of the owner's lost? Returns plain sentences, empty when all is well. ---------- */
   M.verify = function (before, after) {

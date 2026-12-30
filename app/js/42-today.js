@@ -116,7 +116,7 @@
     for (const [l, d] of [['Next working day', D.workNext(D.addDays(T, 1))], ['Next Monday', mon], ['Next Friday', D.addDays(mon, 4)], ['In two weeks', D.addDays(T, 14)]]) if (dates.length < 3 && !dates.some((x) => x[2] === d)) dates.push([String(dates.length + 1), l, d]);
     D.dialog(function build(box, close) {
       const again = () => { box.textContent = ''; build(box, close); const f = box.querySelector('[data-focus]') || box; f.focus({ preventScroll: true }); };
-      const act = async (t, how, patch) => { const was = Object.assign({}, t); if (!(await D.act.patchTask(t, patch, ''))) return; tally[how]++; hist.push([was, Object.keys(patch).concat(['due0']), how]); i++; ask = ''; again(); };
+      const act = async (t, how, patch) => { const was = Object.assign({}, t); if (!(await D.act.patchTask(t, patch, ''))) return; tally[how]++; hist.push([was, D.act.wrote(was, patch), how]); i++; ask = ''; again(); };
       const does = { d: (t) => act(t, 'done', { status: 'done', closed: T, closed_by: 'me', snooze: '', hint: '' }), t: (t) => act(t, 'today', { due: T, snooze: '' }), n: () => { ask = ask === 'n' ? '' : 'n'; again(); }, w: () => { ask = ask === 'w' ? '' : 'w'; again(); }, x: (t) => act(t, 'drop', { status: 'dropped', closed: T, closed_by: 'me', snooze: '', hint: '' }) };
       const skip = () => { tally.skip++; hist.push([null, null, 'skip']); i++; ask = ''; again(); }, undo = async () => { const u = hist.pop(); if (!u) return; tally[u[2]]--; i--; ask = ''; if (u[0]) await D.act.putBack('tasks', u[0], u[1], ''); again(); };
       const toWait = (t) => { const e = D.$('#bl-who'); act(t, 'wait', { kind: 'waiting', who: clean(e ? e.value : t.who) || t.who }); };

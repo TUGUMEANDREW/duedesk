@@ -77,7 +77,7 @@
   D.scoreBefore = () => { before.v = S.ws.score.on ? D.scoreOf(ui.space, D.TODAY).raw : null; };
   D.cheerText = (n) => {
     if (D.prefs.cheer === false || !S.ws.score.on) return '';
-    memo = {}; const s = D.scoreOf(ui.space, D.TODAY), today = D.score(ui.space).today; if (!s.ready) return (today > 1 ? today + ' closed today. ' : '') + (D.SCORE_NEED - s.all > 0 ? D.plural(D.SCORE_NEED - s.all, 'more') + ' to start your score.' : '');
+    memo = {}; const s = D.scoreOf(ui.space, D.TODAY), today = D.score(ui.space).today; if (!s.ready) return (today > 1 ? today + ' closed today. ' : '') + (D.SCORE_NEED - s.all > 0 ? (D.SCORE_NEED - s.all) + ' more to start your score.' : '');
     const up = before.v == null ? 0 : Math.round(s.raw) - Math.round(before.v); void n;
     return today + ' today. Score ' + s.value + (up > 0 ? ', up ' + up : '') + '.';
   };

@@ -2,7 +2,8 @@
    collects at once. Claude makes the tasks (claude-setup/START HERE.md). This page may do two things with them: start one, and change its time.
    config/workspace.collect   { auto, days, at } is the owner's choice; { words, cloud, computer } is the same choice as Claude's tools take it
    config/app                 trigger_id, cron, schedule and work_trigger_id, work_cron, work_schedule: the tasks, and the times they really have
-                              cron '' = never had a time, 'off' = switched off; work_now = { at, back } while the work mail task was moved to right now */
+                              cron '' = never had a time, 'off' = switched off; work_now = { at, back } while the work mail task was moved to right now;
+                              work_missed = when it was moved and did not start; left_on = since when the cloud task is on although it should be off */
 (function () {
   'use strict';
   const D = window.D, S = D.store, { h, ic, clean, arr } = D, REMOTE = 'Claude Code Remote', HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -81,7 +82,7 @@
       if (pc && soon()) { patch[f] = want; patch[words] = D.timesWords(t); patch.work_now = { at: S.app.work_now.at, back: want }; continue; }
       const r = await D.askClaude('update_trigger', want === 'off' ? { trigger_id: id, enabled: false } : { trigger_id: id, cron_expression: want, enabled: true });
       if (r !== 'ok') { ok = false; D.timesNo.push({ name, r, e: D.lastErr }); continue; }
-      patch[f] = want; patch[words] = D.timesWords(t); if (pc && S.app.work_now) patch.work_now = null;
+      patch[f] = want; patch[words] = D.timesWords(t); if (pc && S.app.work_now) patch.work_now = null; if (!pc && S.app.left_on) patch.left_on = '';
     }
     if (Object.keys(patch).length) { try { await saveApp(patch); } catch (e) { ok = false; D.timesNo.push({ name: 'DueDesk', r: 'failed', e: { code: '', text: 'DueDesk could not note the new time' } }); } }
     return ok;
@@ -96,29 +97,45 @@
   const ms = (v) => { const t = Date.parse(v || ''); return isFinite(t) ? t : 0; };
   /* the last run on the computer, when it began after Collect now moved its task: then nothing waits any more, also when that run failed */
   const ranSince = (t0) => { const c = D.runOf && D.runOf('computer'); return !!c && (c.status === 'running' || c.status === 'done' || c.status === 'failed') && Math.max(ms(c.started_at), ms(c.finished_at)) > t0 - 6e4 ? c.status : ''; };
-  let busy = false; const soon = () => { const w = S.app && S.app.work_now; return w && Date.parse(w.at) > Date.now() - 10 * 6e4 && !ranSince(Date.parse(w.at)) ? w : null; };
-  D.workSoon = soon;
+  /* how long a moved start is waited for: after that the computer is off, and the usual time goes back */
+  const WAIT = 20 * 6e4, LATE = 3 * 6e4;
+  let busy = false; const soon = () => { const w = S.app && S.app.work_now; return w && Date.parse(w.at) > Date.now() - WAIT && !ranSince(Date.parse(w.at)) ? w : null; };
+  D.workSoon = soon; D.workMissed = () => { const t = ms(S.app && S.app.work_missed); return t && !soon() && !ranSince(t) ? t : 0; };
   /* Only a run that starts by its schedule reaches the computer. So "now" means: move its task to two minutes from now, and put the usual time
      back once it has run (the run does that itself; settle() does it when the run could not) */
   const kickWork = async () => {
-    const id = app('work_trigger_id'), back = (S.app.work_now && S.app.work_now.back) || app('work_cron'); if (!isId(id) || !back) return 'hand'; if (soon()) return 'ok';
-    const at = new Date(Math.ceil((Date.now() + 9e4) / 6e4) * 6e4), day = D.dow(D.dayOf(at.toISOString())), days = D.times().days, r = await D.askClaude('update_trigger', { trigger_id: id, cron_expression: cron(D.hmOf(at.toISOString()), days.includes(day) ? days : days.concat([day])), enabled: true });
-    if (r === 'ok') await saveApp({ work_now: { at: at.toISOString(), back } }); return r;
+    const id = app('work_trigger_id'), back = (S.app.work_now && S.app.work_now.back) || app('work_cron'); if (!isId(id) || !back) return 'hand'; const was = (S.app && S.app.work_now) || null, w = soon(); if (w && Date.now() < Date.parse(w.at) + LATE) return 'ok';
+    const at = new Date(Math.ceil((Date.now() + 9e4) / 6e4) * 6e4), day = D.dow(D.dayOf(at.toISOString())), days = D.times().days;
+    /* the usual time is noted before the task moves: without the note nothing would put it back */
+    try { await saveApp({ work_now: { at: at.toISOString(), back }, work_missed: '' }); } catch (e) { console.error(e); return 'failed'; }
+    const r = await D.askClaude('update_trigger', { trigger_id: id, cron_expression: cron(D.hmOf(at.toISOString()), days.includes(day) ? days : days.concat([day])), enabled: true }), e = D.lastErr;
+    if (r !== 'ok' && r !== 'unsure') { try { await saveApp({ work_now: was }); } catch (x) { /* settle() puts the usual time back, which it has already */ } }
+    D.lastErr = e; return r;
   };
-  let settling = false;
+  let settling = false, notBefore = 0;
   const settle = async () => {
-    const w = S.app && S.app.work_now, id = app('work_trigger_id'); if (!w || settling || S.canWrite === false || !isId(id) || !S.mcp) return;
-    const t0 = Date.parse(w.at), src = (S.review && S.review.sources) || {}, ran = ranSince(t0), read = ran === 'done' || ran === 'failed' || (!ran && D.pcAccounts().some((a) => src[a.id] && Date.parse(src[a.id].read_to || '') > t0 - 6e4)); if (!(read && Date.now() > t0 + 6e4) && Date.now() < t0 + 20 * 36e5) return;
-    settling = true; if (await D.askClaude('update_trigger', !w.back || w.back === 'off' ? { trigger_id: id, enabled: false } : { trigger_id: id, cron_expression: w.back, enabled: true }) === 'ok') { try { await saveApp({ work_now: null }); settling = false; } catch (e) { /* the next visit tries again */ } }
+    const w = S.app && S.app.work_now, id = app('work_trigger_id'); if (!w || settling || Date.now() < notBefore || S.canWrite === false || !isId(id) || !S.mcp) return;
+    const t0 = Date.parse(w.at), src = (S.review && S.review.sources) || {}, ran = ranSince(t0), read = ran === 'done' || ran === 'failed' || (!ran && D.pcAccounts().some((a) => src[a.id] && Date.parse(src[a.id].read_to || '') > t0 - 6e4)); if (!(read && Date.now() > t0 + 6e4) && Date.now() < t0 + WAIT) return;
+    settling = true; const e = D.lastErr, r = await D.askClaude('update_trigger', !w.back || w.back === 'off' ? { trigger_id: id, enabled: false } : { trigger_id: id, cron_expression: w.back, enabled: true }); D.lastErr = e;
+    if (r === 'ok') { try { await saveApp({ work_now: null, work_missed: read ? '' : w.at }); D.tickProg(); } catch (x) { notBefore = Date.now() + 5 * 6e4; } settling = false; }
+    /* asked again later, unless the answer was no: then the next visit tries */
+    else if (r !== 'refused' && r !== 'gone') { notBefore = Date.now() + 5 * 6e4; settling = false; }
   };
-  D.onData(() => { if (S.mode === 'claude' && S.app && S.app.work_now) settle(); }); setInterval(() => { if (S.mode === 'claude' && S.app && S.app.work_now) settle(); }, 6e4);
+  /* the cloud task that was switched on for one start and did not go off again: tried until it is off */
+  let offing = false;
+  D.putOff = async (now) => {
+    if (!S.app || !S.app.left_on || S.app.cron !== 'off' || offing || S.canWrite === false || !S.mcp) return; offing = true; const e = D.lastErr, r = await D.askClaude('update_trigger', { trigger_id: app('trigger_id'), enabled: false }); if (!now) D.lastErr = e;
+    if (r === 'ok') { try { await saveApp({ left_on: '' }); } catch (x) { /* later */ } offing = false; D.tickProg(); } else if (r !== 'refused' || now) offing = false; return r;
+  };
+  D.onData(() => { if (S.mode === 'claude' && S.app && S.app.work_now) settle(); }); setInterval(() => { if (S.mode !== 'claude' || !S.app) return; if (S.app.work_now) settle(); if (S.app.left_on) D.putOff(); }, 6e4);
   /* Start a task's run now. One that is switched off is on for that moment only. A task that starts a new chat at each run refuses added text,
      so only a tracker with a procedure of its own sends it, and sends the start again without it when Claude says so */
   D.fireTask = async function (id, text) {
     const off = app('trigger_id') === id && S.app.cron === 'off'; if (off) { const r0 = await D.askClaude('update_trigger', { trigger_id: id, enabled: true }); if (r0 !== 'ok') return r0; }
     let r = await D.askClaude('fire_trigger', D.ownProcedure() && text ? { trigger_id: id, text } : { trigger_id: id });
     if (r === 'failed' && D.ownProcedure() && text && D.lastErr.code === 'tool_error' && /text/i.test(D.lastErr.text)) r = await D.askClaude('fire_trigger', { trigger_id: id });
-    const e = D.lastErr; if (off) await D.askClaude('update_trigger', { trigger_id: id, enabled: false }); D.lastErr = e; return r;
+    const e = D.lastErr; if (off && await D.askClaude('update_trigger', { trigger_id: id, enabled: false }) !== 'ok' && await D.askClaude('update_trigger', { trigger_id: id, enabled: false }) !== 'ok') { try { await saveApp({ left_on: D.nowISO() }); } catch (x) { console.error(x); } }
+    D.lastErr = e; return r;
   };
   const put = async (patch) => { try { await D.db.update('meta/refresh', patch); } catch (e) { if (S.refresh) throw e; await D.db.set('meta/refresh', patch); } };
   /* A request on the page, taken back when nothing started. The run finds the note and "first" there. Only the page's own fields are written:
@@ -135,11 +152,12 @@
     const back = {}; for (const k of Object.keys(doc)) if (k !== 'runs') back[k] = prev[k] === undefined ? (k === 'first' ? false : '') : prev[k]; if (!own) back.runs = { cloud: Object.assign({}, blank, was || { status: '' }) };
     try { await put(back); } catch (e) { /* leave it */ } return r;
   };
-  D.collectNow = async function (note, first) {
+  /* only: 'computer' starts the work mail alone */
+  D.collectNow = async function (note, first, only) {
     if (busy) { D.toast('DueDesk is still waiting for Claude to answer. If Claude asks for permission, allow it. If you see no question, reload this page.'); return false; } if (S.canWrite === false) { D.toast('This tracker is read-only for you, so it cannot start a collection.', null, true); return false; }
     const c = D.collecting(); if (c === 'wait') { D.nextStep(); return false; } if (c === 'start' && !first) { D.startDialog(); return false; }
     busy = true; D.lastErr = null; D.startNo = null; try {
-      const pc = D.pcAccounts(), names = D.names(pc), cloud = needsCloud() && isId(app('trigger_id')), going = cloud && D.cloudBusy(), here = pc.length && D.workOn(), pcBusy = here && D.runs().some((x) => x.scope === 'computer' && x.k === 'run');
+      const pc = D.pcAccounts(), names = D.names(pc), cloud = only !== 'computer' && needsCloud() && isId(app('trigger_id')), going = cloud && D.cloudBusy(), here = pc.length && D.workOn(), pcBusy = here && D.runs().some((x) => x.scope === 'computer' && x.k === 'run');
       let r = 'none', w = 'none', e = null; if (cloud && !going) { r = await D.startCloud(first ? 'This is the first collection, and the cloud run: follow the part "The first run".' : 'Collect now. This is the cloud run: read every account that it is given.', note, !!first); e = D.lastErr; }
       const no = r === 'ok' || r === 'none' ? '' : D.whyNot(r, e); if (no) D.startNo = { at: Date.now(), r, text: no };
       /* after "no", or without the connection, a second question would only get the same answer */
