@@ -460,11 +460,47 @@
     D.savePrefs({ group: v.group || 'due', sort: v.sort || 'smart', layout: v.layout || 'list' }); P.sub.tasks = sub; ui.view = v.id; D.go('tasks', { keepView: true });
   };
   /* a run that stopped without saying so must not look like it is still going */
-  D.running = () => { const rf = S.refresh, t = rf && Date.parse(rf.started_at || rf.requested_at || ''); return !!rf && (rf.status === 'running' || rf.status === 'requested') && !(isFinite(t) && Date.now() - t > 3 * 36e5); };
+  /* one line per run (cloud, computer): asked, run, lost (never started), quiet (no news for a long time) or soon (waits for its minute) */
+  D.runs = () => {
+    const rf = S.refresh || {}, R = rf.runs || {}, now = Date.now(), out = [], ms = (v) => { const t = Date.parse(v || ''); return isFinite(t) ? t : 0; }, took = (S.app && S.app.took) || {};
+    for (const scope of ['cloud', 'computer']) {
+      const r = R[scope] || ((rf.scope || 'cloud') === scope ? rf : null); if (!r || (r.status !== 'running' && r.status !== 'requested')) continue;
+      const t0 = ms(r.started_at) || ms(r.requested_at), age = now - t0; if (!t0 || age > 3 * 36e5) continue;
+      if (r.status === 'requested') { out.push({ scope, k: age < 5 * 6e4 ? 'asked' : 'lost', t0 }); continue; }
+      const seen = ms(r.at); if (seen && now - seen > 45 * 6e4) { out.push({ scope, k: 'quiet', t0, seen }); continue; }
+      const p = Math.max(0, Math.min(99, Number(r.pct) || 0)), e = Math.max(0, age / 6e4), usual = Number(took[scope]) || 0;
+      /* the share of the work Claude reported gives one estimate, the time of the last run another. With both, the middle of the two */
+      const byWork = p >= 20 && seen > t0 ? (seen - t0) / 6e4 / p * 100 : 0, all = byWork && usual ? (byWork + usual) / 2 : byWork || usual;
+      out.push({ scope, k: 'run', t0, text: r.progress || 'Reading your accounts', pct: Math.round(Math.max(p, all ? Math.min(95, p + 20, e / all * 95) : 0, 2)), left: all ? all - e : null, usual });
+    }
+    const w = D.workSoon && D.workSoon(), c = out.find((x) => x.scope === 'computer' && x.k === 'run'); if (w && !c) out.push({ scope: 'computer', k: 'soon', at: Date.parse(w.at) });
+    return out;
+  };
+  D.cloudBusy = () => D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && (r.k === 'asked' || r.k === 'run'));
+  D.running = () => D.runs().some((r) => r.k === 'asked' || r.k === 'run');
+  D.leftWords = (r) => { if (r.left == null) return 'time left shows in a moment'; if (r.left < -2) return 'taking longer than usual'; const m = Math.ceil(r.left); return m <= 1 ? 'about a minute left' : 'about ' + m + ' minutes left'; };
+  D.runLine = () => { const r = D.runs().find((x) => x.k === 'run'); return r ? r.pct + '%, ' + D.leftWords(r) : 'Waiting for Claude to start'; };
+  const runName = (scope) => scope === 'computer' ? D.pcAccounts().map((a) => a.label).join(' and ') || 'Mail on your computer' : D.accounts().filter((a) => a.via !== 'computer' && a.on !== false).map((a) => a.label).join(', ') || 'Your accounts';
+  const fillProg = (box) => {
+    box.textContent = ''; const again = () => { ui.hideProg = 0; D.collectNow(); }, at = (t) => D.hmOf(new Date(t).toISOString());
+    for (const r of D.runs()) {
+      const bad = r.k === 'lost' || r.k === 'quiet', late = r.k === 'soon' && Date.now() - r.at > 3 * 6e4; if (bad && ui.hideProg === r.t0) continue; if (r.k === 'soon' && box.classList.contains('in')) continue;
+      const what = r.k === 'run' ? r.text : r.k === 'asked' ? 'Asking Claude to start. If Claude asks for permission, allow it.' : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + at(r.at) + ' on your computer.') : r.k === 'lost' ? 'This never started. You asked for it at ' + at(r.t0) + '.' : 'No news since ' + at(r.seen) + '. It has probably stopped.';
+      box.append(h('div', { class: 'cprog-r' + (bad ? ' bad' : ''), 'data-run': r.scope },
+        h('div', { class: 'cprog-t' }, h('b', { text: runName(r.scope) }), h('span', { class: 'sp' }), r.k === 'run' ? h('span', { class: 'n', text: r.pct + '%, ' + D.leftWords(r) }) : bad ? h('span', null, h('button', { type: 'button', class: 'lk', text: 'Try again', on: { click: again } }), ' ', h('button', { type: 'button', class: 'lk', text: 'Hide', on: { click: () => { ui.hideProg = r.t0; D.tickProg(); } } })) : null),
+        bad ? null : h('div', { class: 'cprog-b' + (r.k === 'run' ? '' : ' wait'), role: 'progressbar', 'aria-label': 'Collecting ' + runName(r.scope), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': r.k === 'run' ? String(r.pct) : null }, h('i', { style: 'width:' + (r.k === 'run' ? r.pct : 0) + '%' })),
+        h('div', { class: 'cprog-s', text: (r.k === 'run' ? what.replace(/[.\s]*$/, '.') : what) + (r.k === 'run' ? ' Started at ' + at(r.t0) + '.' : '') })));
+    }
+    box.hidden = !box.childNodes.length;
+  };
+  D.progBox = (cls) => { const box = h('div', { class: 'cprog ' + (cls || '') }); fillProg(box); return box; };
+  /* only the bars are drawn again, so nothing you are typing is touched */
+  D.tickProg = () => { document.querySelectorAll('.cprog').forEach(fillProg); const s = document.querySelector('.sync span'); if (s && D.running()) { const st = D.syncState(); s.textContent = ''; s.append(h('b', { text: st.title }), st.sub); } };
+  let wasRunning = false; setInterval(() => { if (S.mode !== 'claude' || document.hidden) return; const on = D.running(); D.tickProg(); if (wasRunning && !on) D.render(); wasRunning = on; }, 5000);
   D.syncState = function () {
     const rf = S.refresh, rv = S.review;
     if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
-    if (D.running()) return { cls: 'run', title: D.ownProcedure() ? 'Refresh running' : 'Collecting now', sub: rf.progress || 'Claude is reading your sources' };
+    if (D.running()) return { cls: 'run', title: D.ownProcedure() ? 'Refresh running' : 'Collecting now', sub: D.ownProcedure() ? rf.progress || 'Claude is reading your sources' : D.runLine() };
     const src = (rv && rv.sources) || {}, own = D.ownProcedure(), bad = own ? Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok') : D.accounts().map((a) => [a, D.accountState(a)]).filter(([, x]) => x.k === 'bad' || x.k === 'late' || x.text === 'Not connected yet');
     const why = ([a, x]) => a.label + (x.k === 'bad' ? ' could not be read' : x.k === 'new' ? ' is not connected' : a.via === 'computer' ? ' waits for your computer' : ' was not read yet');
     const at = rv && rv.at; const age = at ? D.diff(D.dayOf(at), D.TODAY) : 99;
@@ -528,6 +564,7 @@
     const wrap = h('div', { class: 'wrap' + (ui.tab !== 'today' ? ' sec' : '') });
     if (S.mode === 'local' && S.err && !ui.hideErr) pane.append(h('div', { class: 'banner' }, h('span', { text: S.err + ' Showing what is saved on this device.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hideErr = true; D.render(); } } })));
     if (S.ws.preview && !ui.hidePrev) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'Preview copy. It holds your tracker data as it stood on ' + (S.ws.previewAt || 'the day it was built') + '. Changes made here stay here and never touch the live tracker.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hidePrev = true; D.render(); } } })));
+    if (S.mode === 'claude' && !D.preview() && !D.ownProcedure()) pane.append(D.progBox('top'));
     if (S.ws.demo) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'You are looking at sample data.' }), h('button', { type: 'button', text: 'Clear it and start fresh', on: { click: () => D.ask('Clear the sample data?', 'All sample tasks, mail and events are removed. Your settings stay.', 'Clear', () => D.clearDemo(), true) } })));
     if (!S.ready) wrap.append(h('div', { class: 'empty', style: 'margin-top:80px;border:0' }, h('b', { text: 'Opening your tracker' }), 'Loading tasks and mail.'));
     else view(wrap);

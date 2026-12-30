@@ -37,9 +37,9 @@
 
   /* ---------- looks ---------- */
   const LK = ['theme', 'accent', 'tone', 'shade', 'lightBg', 'dtone', 'dshade', 'darkBg', 'contrast', 'side', 'sideColor', 'sep', 'radius', 'density', 'font', 'fontHead', 'weight', 'caps'];
-  D.LOOKS = [['harbour', 'Harbour', { theme: 'system' }], ['paper', 'Paper', { theme: 'light', accent: '#8A4B1F', tone: 'warm', shade: 'light', dtone: 'warm', side: 'paper', font: 'hanken', fontHead: 'sourceserif' }],
-    ['newsprint', 'Newsprint', { theme: 'light', accent: '#24324A', tone: 'white', contrast: 'black', side: 'paper', radius: 'square', font: 'instrument', fontHead: 'fraunces', dtone: 'neutral', caps: false }], ['savanna', 'Savanna', { theme: 'light', accent: '#1F7A3D', shade: 'light', radius: 'round', font: 'manrope', sep: 'cards' }],
-    ['midnight', 'Midnight', { theme: 'dark', accent: '#5B8CFF', dtone: 'black', side: 'paper', font: 'inter', density: 'compact' }], ['ember', 'Ember', { theme: 'dark', accent: '#D9662B', dtone: 'warm', tone: 'warm', radius: 'round', font: 'dmsans', caps: false }]];
+  D.LOOKS = [['harbour', 'Harbour', { theme: 'light', tone: 'tint', sep: 'cards' }], ['paper', 'Paper', { theme: 'light', accent: '#8A4B1F', tone: 'warm', shade: 'light', dtone: 'warm', side: 'paper', sep: 'lines', font: 'hanken', fontHead: 'sourceserif' }],
+    ['newsprint', 'Newsprint', { theme: 'light', accent: '#24324A', tone: 'white', contrast: 'black', side: 'paper', sep: 'lines', radius: 'square', font: 'instrument', fontHead: 'fraunces', dtone: 'neutral', caps: false }], ['savanna', 'Savanna', { theme: 'light', accent: '#1F7A3D', shade: 'light', radius: 'round', font: 'manrope', sep: 'cards' }],
+    ['midnight', 'Midnight', { theme: 'dark', accent: '#5B8CFF', dtone: 'black', side: 'paper', sep: 'lines', font: 'inter', density: 'compact' }], ['ember', 'Ember', { theme: 'dark', accent: '#D9662B', dtone: 'warm', tone: 'warm', sep: 'lines', radius: 'round', font: 'dmsans', caps: false }]];
   const lookVals = (v) => { const o = {}; for (const k of LK) o[k] = v[k] !== undefined ? v[k] : D.PREF_D[k]; return o; };
   const lookNow = () => { const o = {}; for (const k of LK) o[k] = P[k]; return o; };
   const sameLook = (v) => { const a = lookVals(v), b = lookNow(); return LK.every((k) => a[k] === b[k] || ((k === 'lightBg' || k === 'darkBg') && a[k === 'lightBg' ? 'tone' : 'dtone'] !== 'custom') || (k === 'shade' && ['white', 'custom'].includes(a.tone))); };
@@ -115,14 +115,14 @@
       sub3('Ready-made looks', 'One click sets everything below. Start from the closest, then change what you like.'),
       h('div', { class: 'looks' }, D.LOOKS.map(([, name, v]) => lookTile(name, v)), arr(S.ws.looks).map((x) => lookTile(x.name, x.v || {}, { onDel: () => D.act.saveWs({ looks: S.ws.looks.filter((y) => y !== x) }, 'Look deleted') }))), h('div', { class: 'set-a' }, D.btn('Save my look', saveLook, { cls: 'sm', icon: 'plus' })),
       sub3('Colours'),
-      row('Theme', 'System follows your device.', D.seg([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], P.theme, (v) => pref('theme', v), 'Theme')),
+      row('Theme', 'System follows your device.', D.seg([['light', 'Light'], ['dark', 'Dark'], ['system', 'System']], P.theme, (v) => pref('theme', v), 'Theme')),
       row('Accent', 'Buttons, selections and, unless you set its own, the sidebar.', ACC(), { stack: 1 }),
       pageRows(),
       row('Text', 'How dark the words are. Black makes every word pure black on light and pure white on dark, small labels included.', D.seg(D.CONTRASTS, D.CONTRASTS.some((x) => x[0] === P.contrast) ? P.contrast : 'strong', (v) => pref('contrast', v), 'Text contrast')),
       row('Sidebar', 'A band of colour, or quiet like the page.', D.seg([['slab', 'Colour'], ['paper', 'Quiet']], P.side === 'paper' ? 'paper' : 'slab', (v) => pref('side', v), 'Sidebar style')),
       P.side !== 'paper' ? row('Sidebar colour', D.hexIn(P.sideColor) ? 'Your own colour. The words on it turn dark or light by themselves.' : 'Follows the accent now. Pick a colour to give it its own.', D.colorField({ id: 'cf-side', aria: 'Sidebar colour', value: P.sideColor, auto: D.lookTokens(P, D.isDark()).slab, onLive: live('sideColor'), onSave: (v) => pref('sideColor', v), onReset: () => pref('sideColor', ''), resetLabel: 'Follow the accent' }), { stack: 1 }) : null,
       sub3('Shape'),
-      row('Sections', 'Lines draw a rule under each heading and between columns. Cards put each section in its own box.', D.seg([['lines', 'Lines'], ['cards', 'Cards']], P.sep === 'cards' ? 'cards' : 'lines', (v) => pref('sep', v), 'How sections are separated')),
+      row('Sections', 'Cards put each section in its own box. Lines draw a rule under each heading and between columns.', D.seg([['cards', 'Cards'], ['lines', 'Lines']], P.sep === 'cards' ? 'cards' : 'lines', (v) => pref('sep', v), 'How sections are separated')),
       row('Corners', null, D.seg([['square', 'Square'], ['soft', 'Soft'], ['round', 'Round']], ['square', 'round'].includes(P.radius) ? P.radius : 'soft', (v) => pref('radius', v), 'Corners')),
       tog('Motion', 'Small transitions when windows open.', P.motion !== false, (v) => pref('motion', v))],
     type: () => [h('p', { class: 'set-lead', text: D.FONTS.length + ' typefaces come with the app and work with no internet. Click one and the app beside you changes.' }),

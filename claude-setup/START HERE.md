@@ -23,6 +23,8 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
    > This chat cannot set up DueDesk. Open https://claude.ai/code/projects/browse, press **New project**, name it DueDesk, add the zip under **Context**, press **Create project** and send the same sentence there.
 2. **Unpack** the zip into a new empty folder inside your working directory. The paths below start from this folder ("Set up with Claude").
 3. **Look for an earlier DueDesk.** List their artifacts. If one is called DueDesk and has a database with `config/app`, go to "Update a DueDesk that exists" and leave its data alone. If you are not sure it is theirs to replace, ask.
+   **Another tracker.** If you see another task tracker of theirs, or scheduled tasks that already read the same mail, say this now, before you go on, and leave them alone:
+   > You have another tracker that reads the same mail. It keeps running, and keeps reading that mail, until you switch it off yourself. DueDesk does not change it. Both can run side by side while you try DueDesk.
 4. **Publish the page.** Send `duedesk-page.html` as `index.html`, title `DueDesk`, icon `checklist`. It is private to them. Keep it so. The answer may warn that the page uses things it has not declared yet. That is expected, and step 5 settles it.
 5. **Declare what the page may use.** If the tool or the warning says that the person has to decide this, ask once and wait for their yes:
    > The DueDesk page needs four things: its own private database for your tasks, saving files such as backups to your computer, installing as an app if you want that, and starting your collections and keeping them to the times you choose. It cannot read your mail. Shall I go on?
@@ -42,6 +44,7 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
      Mail is read and draft only: never send, forward, move, delete or label anything.
      Finish with five lines or fewer: what needs me today, what is new, what you could not reach.
      ```
+   - The page starts this task with nothing added to it: Claude does not take added text for a task that starts a new session at each run. So the text above must stay complete as it is. The procedure finds the owner's note and the first run in `meta/refresh`.
    - If a task without a schedule is not possible, give it `0 5 1 1 *` and switch it off. If making it is refused, ask once: "May I make one scheduled task, DueDesk collection, that reads your mail for DueDesk at the times you choose?" and try again after their yes. If it still cannot be made, go on without it: the page then sends them back to you for Part 2.
 7. **Fill the database.** Run
    `node duedesk-helper.js seed . ../first --link LINK --trigger TASK_ID --chat CHAT --connectors "NAMES"`
@@ -84,13 +87,15 @@ The page could not finish by itself, or an account is still missing.
    > 1. Right-click the DueDesk zip you downloaded and choose **Extract All**. In the folder that opens, double-click **DueDesk Mail**. If Windows asks which app to use, choose **Claude**. Then press **Install**.
    > 2. Type ADDRESS and its **normal password**, the one you type when you open that mailbox, and press **Save**. The password stays on your computer. Leave the other boxes empty.
    > 3. Switch it on: on that same screen, the switch must say **Enabled**. It is off after the install.
-   > 4. In DueDesk, open **Settings**, **Accounts**, press **How to connect** next to this mailbox, then **Open it in the Claude app**, and send the sentence that is there.
+   > 4. In DueDesk, open **Settings**, **Accounts**, press **How to connect** next to this mailbox, then **Open it in the Claude app**, and send the sentence that is there. Claude makes a scheduled task for that computer. Allow it when Claude asks. Do not make one yourself: one made by hand cannot be started from DueDesk.
 
    For a Yahoo, iCloud or Google address, line 2 is different: they first make an app password (see "Which password?" in `refresh-procedure.md`) and type that one.
 
    If nothing opens when they double-click: in the Claude app, **Settings**, **Desktop app**, **Manage** next to Extensions, **Advanced settings**, **Install Extension…**, and pick the file. In an older Claude app it is **Settings**, **Extensions**.
 
-   The rest happens in that chat.
+   The rest happens in that chat ("Connect a mailbox on this computer" in `refresh-procedure.md`). It ends with the task's id in `config/app.work_trigger_id`. If you can see the scheduled tasks from here later, check that the id is there and names their computer.
+
+   **A second address with the same provider** (a school Google address beside a personal Gmail, say): check it with one small read from that address. If Claude's connection reaches only one, the other is read on the computer as above, with an app password for a Google address. See "Two addresses with one provider" in `refresh-procedure.md`.
 
 ## Update a DueDesk that exists
 
@@ -100,7 +105,7 @@ For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stay
 2. If `config/app.procedure` names something other than `config/procedure_duedesk`, this tracker follows a procedure of its own. Stop and ask before you change anything.
 3. Publish `duedesk-page.html` as `index.html` to the same artifact, removing its other files if it had any. Keep the title and the sharing. Compare the declaration with step 5 of Part 1 and add only what is missing: since 3.3 the page also needs `update_trigger`, with which it sets the times. Declare first, then publish.
 4. Replace `config/procedure_duedesk` and `config/helper_duedesk` with the files in `database/` (whole documents, with their versions). In `config/app` change only `version`, and write `link` (the page's address) if it is not there. Never touch `config/workspace`, `config/logo`, `config/categories`, `config/rules` or any task.
-5. Check that `config/app.trigger_id` still names a scheduled task. If not, do step 3 of Part 2. If `work_trigger_id` is `by hand`, look for the task `DueDesk work mail` in the list of scheduled tasks and write its id instead. Leave the times as they are.
+5. Check that `config/app.trigger_id` still names a scheduled task. If not, do step 3 of Part 2. If `work_trigger_id` is `by hand`, look for the task `DueDesk work mail` in the list of scheduled tasks and write its id instead. If it is not in the list, it was made by hand and is saved only on their computer: Collect now cannot start it. Say: "Your work mail task was made by hand, so DueDesk cannot start it. In DueDesk, open Settings, Accounts, press Link it, and send the sentence there in the Claude app on your computer. Claude makes a task that DueDesk can start." Leave the times as they are.
    If `config/workspace` has no `collect`, their tasks still run at the times an earlier version chose. Say: "You can now choose the days and the time yourself: Settings, Accounts, When Claude collects, Change."
    If an account has `via: "computer"` and `work_trigger_id` is empty, do step 6 of Part 2.
 6. Run `node duedesk-helper.js brief db --where cloud` on a fresh listing. If it prints their open tasks, all is well. Tell them the new version number and that nothing in their list changed.
@@ -114,6 +119,8 @@ For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stay
 | The page says "This view is not signed in to the tracker database" | They opened it signed out. Ask them to open the link while signed in to Claude |
 | `mail_check` says the certificate is not in order, or no server was found | Pass on its `what_to_do`. The IT person of their company knows the answer |
 | Their computer is off a lot, and they still want work mail each morning | If their workplace allows it, they can let that mailbox forward a copy to one that Claude connects to by itself (Gmail, Outlook). Then set that account to off, since its mail arrives in the other one |
+| The page says "(Reason: …)" after Collect now or a new time | It names the real answer from Claude. `needs_reauth` or `server_not_connected`: Claude Code Remote must be connected again at claude.ai/customize/connectors. `approval_required`: they press Collect now again and allow it. A text about added text or a routine: the page is older than 3.4, update it. Anything else: check the task in the list of scheduled tasks |
+| A mailbox on the computer says "Collect now cannot start it" or "not collected by itself yet" | No scheduled task that the page can reach is linked. Do step 6 of Part 2. Their old task made by hand can stay until the new one has run |
 | The page says that Claude did not let it start or change its schedule | The connection "Claude Code Remote" was not allowed, or their plan has none. They can press **Try again** and approve it. If that does not help, do Part 2 here |
 | They want it on their own device instead | Tell them: that copy cannot be filled by itself. It swaps files with Claude, as DueDesk shows in Settings, Accounts |
 | They ask for a colleague's DueDesk | Each person sets up their own from the same zip, in their own Claude account. Never share one tracker, since it holds one person's mail |

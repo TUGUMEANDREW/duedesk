@@ -113,7 +113,7 @@ def mail(c):
         if sub: txt(c, sub, ix + 49, yy - 6.4, 'Sans', 6.8, INK3)
         btn(label, ix + iw - 24, yy - 1.4, hot); rule(c, ix + 24, yy - 13, iw - 48, WASH2, 0.7); yy -= 28
     txt(c, 'Drawing. The real page may look a little different.', ix + iw / 2, top - fh - 10, 'Sans', 7, INK4, 'c')
-    b = P(c, '<b>A second Gmail, or a school address at Google.</b> Open <b>Gmail</b> on that same page, press <b>Add another account</b> and sign in with the other address.', ix, top - fh - 18, iw, 'cell')
+    b = P(c, '<b>A second Gmail, or a school address at Google.</b> Open <b>Gmail</b> on that same page, press <b>Add another account</b> and sign in with the other address. Still only one address there? Then DueDesk reads the second one on your computer, with an app password (%s).' % pg('pcmail'), ix, top - fh - 18, iw, 'cell')
     y = min(y, b) - 14
     # Microsoft at work
     ih = ph('"' + IT_NOTE + '"', CW - 28, style('SansI', 8.6, 12.4, INK2)) + 64
@@ -169,7 +169,7 @@ def company(c):
     # 3
     top = y; y = big_(3, 'Send one sentence', y)
     y = P(c, 'In your DueDesk, open Settings, Accounts, and press <b>How to connect</b> beside your work mail. Press <b>Open it in the Claude app</b>: a new chat opens with the sentence in it. Send it. (Nothing opens? Press <b>Copy</b>, open a <b>new chat</b> in the Claude app and paste.)', tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude checks the mailbox, collects your tasks and keeps to the time you chose. If it asks to use a tool, or to make a scheduled task for this computer, allow it.', tx, y - 6, tw, 'cell')
+    y = P(c, 'Claude checks the mailbox, makes a scheduled task for this computer and collects your tasks. Allow it when it asks. Do not make the task yourself under Scheduled: DueDesk cannot start a task made by hand.', tx, y - 6, tw, 'cell')
     sh = shot(c, 'mail-connect', ix, top, iw, crop=CONNECT_CROP)
     y = min(y, top - sh) - 16
     note(c, 'That is all', 'From now on Claude reads this mailbox on your days and at your time. %s shows how to read it at once, and what to do if one of these steps does not work.' % Pg('pchelp'), M, y, CW, TEAL)
@@ -237,6 +237,7 @@ def collect(c):
         ['You changed the due date, the category or any other field', 'That field is yours from then on. Claude may still add news beside it.'],
         ['You ticked a task, or deleted it', 'It stays ticked, and it stays deleted, also when the mail is read again.'],
         ['You and Claude both wrote notes', 'Both are kept, in order, each with who wrote it.'],
+        ['Settings says "Collect now cannot start it"', 'Its scheduled task was made by hand, so it lives only on this computer. Press <b>Link it</b> beside it and send the sentence in the Claude app.'],
         ['Two tasks look alike', 'Claude must decide before it saves. If it keeps both, delete one.'],
     ], color=PLUM)
     y -= 18
@@ -254,7 +255,7 @@ def collect(c):
     yy = P(c, '<b>In DueDesk.</b> Change the task itself. A rule under Routines changes how Claude works: "Newsletters are never tasks".', x2, y0 - 14, w2, 'cell')
     yy = P(c, '<b>At another time.</b> Settings, Accounts, <b>When Claude collects</b>, <b>Change</b>.', x2, yy - 5, w2, 'cell')
     yy = P(c, '<b>In the chat.</b> Tell Claude in your own words: "The rent goes under Home".', x2, yy - 5, w2, 'cell')
-    yy = P(c, '<b>Right now.</b> Settings, Accounts, <b>Collect now</b> reads every account straight away.', x2, yy - 5, w2, 'cell')
+    yy = P(c, '<b>Right now.</b> Settings, Accounts, <b>Collect now</b>. A bar at the top shows how far it is and the time left.', x2, yy - 5, w2, 'cell')
     yy = P(c, '<b>A task that is in nobody\'s mail?</b> Press N and type it. Work that repeats goes under Routines (%s), which open their tasks by themselves.' % pg('routines'), x2, yy - 5, w2, 'cell')
     y = min(left, yy) - 14
     c.setFillColor(WASH2); c.roundRect(M, 52, CW, y - 52, 7, stroke=0, fill=1)

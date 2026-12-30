@@ -327,7 +327,7 @@ def accounts(c):
     lw = 300
     hh = shot(c, 'claude-collect', M, y, 352, crop=(0.40, 0.17, 1.0, 0.61))
     P(c, 'This is the list inside Claude. Each row has <b>How to connect</b>, <b>Change</b>, a bin to remove it, and a switch to turn it off for a while. ', M + 372, y - 2, CW - 372, 'cell')
-    P(c, '<b>The label on the right.</b> Read today: all is well. Not connected yet: press <b>How to connect</b>. Could not be read: the line under the address says why.', M + 372, y - 96, CW - 372, 'cell')
+    P(c, '<b>The label on the right.</b> Read today: all is well. No scheduled task yet: press <b>How to connect</b>. Could not be read: the line under the address says why.', M + 372, y - 96, CW - 372, 'cell')
     y -= hh + 18
     y0 = y
     y = step(c, 1, 'Open Settings, then Accounts', '<b>Settings</b> is at the bottom of the sidebar (on a phone: <b>More</b>, then <b>Settings</b>). <b>Accounts</b> is the first item under Your workspace.', M, y, lw, TEAL)

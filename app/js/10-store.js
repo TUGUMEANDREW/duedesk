@@ -11,9 +11,9 @@
   /* storage keys keep the 2.1 name (DueDesk) so nothing has to move; the app is called DueDesk from 3.0 */
   const PREF_KEY = 'cairn.prefs', OLD_PREF_KEY = 'docket.prefs', PREF_V = 22, PREF_D = {
     v: PREF_V,
-    theme: 'system', accent: '#1D4ED8', side: 'slab', density: 'roomy', font: 'figtree', fontHead: 'same', nums: 'tab', caps: true, tone: 'tint', shade: 'medium', contrast: 'strong', radius: 'soft', text: 16, motion: true, rail: false,
+    theme: 'light', accent: '#1D4ED8', side: 'slab', density: 'roomy', font: 'figtree', fontHead: 'same', nums: 'tab', caps: true, tone: 'tint', shade: 'medium', contrast: 'strong', radius: 'soft', text: 16, motion: true, rail: false,
     /* own colours, used when a tone is set to "custom"; an empty sidebar colour follows the accent */
-    lightBg: '#EEF1F8', darkBg: '#10141F', dtone: 'tint', dshade: 'dark', sideColor: '', sep: 'lines', weight: 'regular',
+    lightBg: '#EEF1F8', darkBg: '#10141F', dtone: 'tint', dshade: 'dark', sideColor: '', sep: 'cards', weight: 'regular',
     tab: '', startTab: 'today', space: 'All', sub: {}, group: 'due', sort: 'smart', layout: 'list', collapsed: {}, cal: 'agenda',
     calLayers: { events: true, tasks: true, holidays: true, done: false }, doneDays: 14, upDays: 14, confirmDel: true, showMeta: true, weekRail: true,
     /* how an item opens: centre window, side sheet, docked panel or under its row */
@@ -29,6 +29,8 @@
   };
   /* A saved copy holds every setting, so a better default never reached people who already had the app. Once per version,
      a value still equal to the OLD default moves to the new one; anything the person chose stays. */
+  /* 3.4 changed two defaults (theme: system to light, sep: lines to cards). They are for a new DueDesk only and are left out below on purpose:
+     a saved "system" or "lines" may well be a choice, and a page that turns light at night by itself is worse than an older default. */
   const PREF_WAS = { contrast: 'balanced', width: 'regular' }, SLC_WAS = { cat: 'dd', pos: 'top' };
   const movePrefs = (p) => {
     if ((Number(p.v) || 0) >= PREF_V) return p;

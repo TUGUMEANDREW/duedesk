@@ -56,7 +56,7 @@
   const CON = { google: 'Gmail', microsoft: 'Microsoft 365', zoho: 'Zoho Mail', fastmail: 'Fastmail', titan: 'Titan Email', slack: 'Slack', gcal: 'Google Calendar', mscal: 'Microsoft 365' }; D.CON = CON; const WHO = { slack: 'Slack', google: 'Google', gcal: 'Google', zoho: 'Zoho', fastmail: 'Fastmail', titan: 'Titan' };
   /* the sentences a person sends in the Claude app on their computer. The page's address goes in when Claude noted it at the setup */
   const where = () => (/^https:\/\//.test((S.app && S.app.link) || '') ? 'My DueDesk is ' + S.app.link + '. ' : 'My DueDesk is my artifact with that name. ');
-  D.connectLine = () => 'Connect my work mail to DueDesk. ' + where() + 'Follow the part "Connect a mailbox on this computer" in its document config/procedure_duedesk.';
+  D.connectLine = () => 'Connect my work mail to DueDesk. ' + where() + 'Follow the part "Connect a mailbox on this computer" in its document config/procedure_duedesk.' + (D.workHand() ? ' My current work mail task is saved only on this computer, so the DueDesk page cannot start it: make the linked one, and tell me when I can delete the old one.' : '');
   D.workLine = () => 'Collect my work mail for DueDesk now. ' + where() + 'Follow its document config/procedure_duedesk, as the computer run.';
   D.IT_LINE = 'Hello, please allow the Microsoft 365 connector of Claude (by Anthropic) for our organisation, or for my account. It needs a one-time admin consent: a Global Administrator opens https://claude.ai/customize/connectors, connects Microsoft 365 and accepts for the organisation. I use it to read my own mail and calendar.';
   /* on some computers a double-click does not reach the Claude app; this way always does */
@@ -76,6 +76,7 @@
     else if (a.via === 'cloud') {
       const twin = ['google', 'gcal'].includes(a.prov) && D.accounts().some((x) => x.id !== a.id && x.prov === a.prov && x.via === 'cloud' && x.on !== false);
       out.push('Open ' + D.CONNECTORS + ' (in Claude: Customize, then Connectors).', (twin ? 'Open ' + con + ', press Add another account (or Connect, if it is not connected yet)' : 'Find ' + con + ' and press Connect') + '. Sign in' + who + ' with your normal password when it asks. It goes to ' + (WHO[a.prov] || 'Microsoft') + ', never to DueDesk or Claude.');
+      if (twin) out.push('Still only one address there? Then Claude\'s ' + con + ' holds one account at a time, and this one is read on your computer instead: press Change next to it, choose DueDesk Mail under "How Claude reads it", and follow the steps it shows there.');
       if (a.prov === 'microsoft' || a.prov === 'mscal') out.push(['Does it say that an administrator has to approve? That is done once for your whole workplace. Send this to your IT person:', say(D.IT_LINE, 'say-it')]);
     } else if (a.via === 'computer') {
       out.push('Do this on the computer where you use the Claude app. No app yet? Get it at ' + D.APPLINK + ' and sign in.', 'Open the DueDesk folder: right-click the DueDesk zip you downloaded and choose Extract All. Double-click "DueDesk Mail" in it. If Windows asks which app to use, choose Claude. Then press Install.', ...(app ? ['Make the app password: open ' + app[1] + '. ' + app[2] + ' Copy the 16 letters it shows.'] : []), 'Type ' + (a.address || 'the address of this mailbox') + ' and ' + (app ? 'that app password' : 'its normal password') + ', and press Save. Leave the other boxes empty. The password stays on your computer and goes only to ' + (app ? app[0] : 'your mail server') + '.', 'Now switch it on: on that same DueDesk Mail screen, the switch must say Enabled. It is off after the install.');
@@ -141,12 +142,17 @@
     if (a.on === false) return { k: 'off', text: 'Off', note: '' };
     const s = (S.review && S.review.sources && S.review.sources[a.id]) || null, pc = a.via === 'computer', at = s && s.read_to, day = at ? D.dayOf(at) : '';
     if (s && s.state && s.state !== 'ok' && s.state !== 'waiting') return { k: 'bad', text: 'Could not be read', note: clean(s.note) || (at ? 'Last read ' + D.shortD(day) + ' ' + D.hmOf(at) + '.' : '') };
-    if (!at) return S.mode !== 'claude' ? { k: 'new', text: 'Waits for an update file', note: '' } : pc && !D.workOn() && !D.ownProcedure() ? { k: 'new', text: 'Not connected yet', note: '' } : { k: 'new', text: 'Not read yet', note: '' };
-    const text = 'Read ' + (day === D.TODAY ? 'today' : D.shortD(day)) + ' ' + D.hmOf(at); if (S.mode !== 'claude' || day >= D.TODAY) return { k: 'ok', text, note: '' };
+    if (!at) return S.mode !== 'claude' ? { k: 'new', text: 'Waits for an update file', note: '' } : pc && !D.workOn() && !D.ownProcedure() ? { k: 'new', text: 'No scheduled task yet', note: 'Nothing reads it by itself yet: no scheduled task on your computer is linked to it.' } : { k: 'new', text: 'Not read yet', note: '' };
+    const text = 'Read ' + (day === D.TODAY ? 'today' : D.shortD(day)) + ' ' + D.hmOf(at); if (S.mode === 'claude' && D.pcUnlinked(a)) return { k: 'ok', text, note: D.workHand() ? 'Its scheduled task is saved only on your computer, so Collect now cannot start it. How to connect shows how to link it.' : 'Read once, but not by itself yet: no scheduled task on your computer is linked to it.' };
+    if (S.mode !== 'claude' || day >= D.TODAY) return { k: 'ok', text, note: '' };
     const miss = D.missed(day);
     return miss < 1 || D.ownProcedure() ? { k: 'ok', text, note: '' } : { k: 'late', text, days: miss, note: pc ? 'Waiting for your computer: it is read when that computer is on and the Claude app is open.' : 'The last collection did not read it.' };
   };
   D.workOn = () => !!clean(S.app && S.app.work_trigger_id);
+  /* a task the owner made by hand in the Claude app is saved only on that computer: it runs, but no page can start or re-time it */
+  D.workHand = () => D.workOn() && /\s/.test(clean(S.app.work_trigger_id));
+  /* a mailbox on the computer that nothing the page can reach collects by itself */
+  D.pcUnlinked = (a) => a.via === 'computer' && a.on !== false && !D.ownProcedure() && (!D.workOn() || D.workHand());
   D.pcAccounts = () => D.accounts().filter((a) => a.via === 'computer' && a.on !== false);
   const TONE = { ok: 'ok', late: 'warn', bad: 'warn', new: 'idle', off: '' };
   const card = (a) => { const k = kindOf(a.kind), st = D.accountState(a), own = !a.proc;
@@ -197,6 +203,7 @@
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Collect work mail now' }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
       h('div', { class: 'dlg-b' }, h('p', { text: (rest ? 'Your other accounts are being read. ' : '') + 'Only your own computer reaches your company\'s mail server, so this part starts there, in the Claude app. Do one of these:' }),
         way('Quickest', 'Ask Claude', 'On that computer, open a new chat with this sentence in it, and send it.', say(D.workLine(), 'say-work', true)),
+        D.workHand() ? way('', 'So that Collect now can start it next time', 'Your work mail task is saved only on that computer. Send this in a new chat in the Claude app there, once. Claude makes a task that this page can start.', say(D.connectLine(), 'say-relink', true)) : null,
         way('', 'Or run its scheduled task', 'In the Claude app on that computer, press Scheduled on the left, then ' + D.WORKTASK + ', then Run now.', h('div', null, h('a', { class: 'btn sm', href: D.SCHED, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), h('span', { text: 'Open Scheduled' })))), h('p', { class: 'set-p3', text: 'New tasks show up here by themselves when it is done. It takes a few minutes.' })),
       h('div', { class: 'dlg-f' }, D.btn('Close', close, { cls: 'pr' }))); }, 'dlg lg');
   };
@@ -208,7 +215,7 @@
     if (c === 'hand') return S.mailDocs.length || S.ws.demo || P.collectHide ? null : strip('mail', 'Let Claude collect your tasks.', 'It reads your mail, Slack and calendar, so you do not have to type them in.', 'Show me how', () => D.openSetting('sources'), () => { D.savePrefs({ collectHide: true }); D.render(); });
     if (!D.ownProcedure()) {
       const pc = D.pcAccounts(), one = pc[0], bad = D.accounts().map((a) => [a, D.accountState(a)]).find(([, x]) => x.k === 'bad'), late = pc.map((a) => [a, D.accountState(a)]).find(([, x]) => x.k === 'late' && x.days > 1);
-      if (one && D.accountState(one).text === 'Not connected yet' && P.pcHide !== one.id) return strip('mail', one.label + ' is not connected yet.', 'It is on your company\'s own mail server. Connecting it takes three minutes on your computer.', 'Show me how', () => D.accountHow(one), () => { D.savePrefs({ pcHide: one.id }); D.render(); });
+      if (one && D.pcUnlinked(one) && P.pcHide !== one.id) return strip('mail', one.label + (D.workHand() ? ' cannot be started from here.' : ' is not collected by itself yet.'), D.workHand() ? 'Its scheduled task is saved only on your computer. Linking it takes a minute there.' : 'It is on your company\'s own mail server. Linking it takes three minutes on your computer.', 'Show me how', () => D.accountHow(one), () => { D.savePrefs({ pcHide: one.id }); D.render(); });
       if (bad) return strip('alert', bad[0].label + ' could not be read.', bad[1].note, 'Show me', () => (bad[0].via === 'computer' ? D.openSetting('sources') : D.accountHow(bad[0])));
       if (late) return strip('mail', late[0].label + ' was last read ' + D.shortD(D.dayOf(S.review.sources[late[0].id].read_to)) + '.', 'It is read when your computer is on and the Claude app is open.', 'Collect it now', () => D.collectNow());
     }
