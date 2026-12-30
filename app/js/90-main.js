@@ -8,13 +8,14 @@
   /* ---------- keyboard ---------- */
   let gAt = 0;
   const rows = () => D.$$('#pane .row[data-id]');
-  const cur = () => { const r = rows()[ui.kb]; return r ? { type: r.dataset.type, id: r.dataset.id, el: r } : ui.sel ? { type: ui.sel.type, id: ui.sel.id } : null; };
+  /* the open item comes first: a key must not act on a row that was only passed on the way */
+  const cur = () => { if (ui.sel) return { type: ui.sel.type, id: ui.sel.id }; const r = rows()[ui.kb]; return r ? { type: r.dataset.type, id: r.dataset.id, el: r } : null; };
   const move = (n) => { const list = rows(); if (!list.length) return; ui.kb = Math.max(0, Math.min(list.length - 1, ui.kb + n)); list.forEach((e, i) => e.classList.toggle('kb', i === ui.kb)); list[ui.kb].scrollIntoView({ block: 'nearest' }); };
   /* One step back: the Escape key and the Android back button share it. True when something closed. */
   D.stepBack = function (typing, t) {
     if (ui.tour) { D.endTour(); return true; }
     if (ui.pop) { D.closePop(); return true; }
-    if (ui.dlg) { if (!S.ws.setupDone && S.mode === 'local' && !S.tasks.length && ui.dlg.querySelector('.ob')) return true; D.closeDlg(); return true; }
+    if (ui.dlg) { if (!D.firstAsk()) D.closeDlg(); return true; }
     if (typing) { t.blur(); return true; }
     if (ui.sel) { D.closePeek(); return true; }
     if (ui.panel) { D.closePanel(); return true; }
@@ -92,7 +93,7 @@
     /* inside Claude the routines open their tasks once everything they depend on has loaded */
     if (!opened && S.mode === 'claude' && S.wsLoaded && ['tasks', 'series', 'config/app', 'meta/deleted', 'config/holidays'].every((k) => S.loaded[k])) { opened = true; D.runRoutines(); }
     if (S.ready) desktopBadge();
-    D.render(); if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) D.redrawDlg();
+    D.render(); D.redrawDlg();
   });
   ui.tab = fromHash() || (TABS.includes(P.startTab) ? P.startTab : 'today');
   D.applyLook();

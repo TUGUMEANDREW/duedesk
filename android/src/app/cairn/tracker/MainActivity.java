@@ -77,10 +77,8 @@ public class MainActivity extends Activity {
         if (request == REQ_SAVE) {
             String text = pendingSave;
             pendingSave = null;
-            if (uri == null) {
-                return;
-            }
-            boolean ok = text != null && write(uri, text);
+            /* called off counts as not saved: the page waits for this answer before it replaces anything */
+            boolean ok = uri != null && text != null && write(uri, text);
             js("window.D&&D.hostSaved&&D.hostSaved(" + (ok ? "true" : "false") + ")");
         } else if (request == REQ_OPEN) {
             if (uri == null) {
@@ -100,7 +98,12 @@ public class MainActivity extends Activity {
     private boolean write(Uri uri, String text) {
         OutputStream out = null;
         try {
-            out = getContentResolver().openOutputStream(uri);
+            /* "wt" empties the file first. Without it, a shorter backup over a longer one leaves the old end behind and cannot be read again */
+            try {
+                out = getContentResolver().openOutputStream(uri, "wt");
+            } catch (Exception e) {
+                out = getContentResolver().openOutputStream(uri, "w");
+            }
             if (out == null) {
                 return false;
             }

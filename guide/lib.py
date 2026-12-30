@@ -1,5 +1,5 @@
 """Layout helpers for the DueDesk guide. Everything is drawn on a ReportLab canvas, top-down, in points."""
-import os, json
+import os, re, json
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -18,7 +18,7 @@ ROOT = os.path.dirname(HERE.rstrip('/')) + '/'
 FONTS = HERE + 'fonts/'
 SH = HERE + 'shots/'
 TMP = HERE + 'tmp/'
-APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.3.0.apk')
+APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.4.0.apk')
 os.makedirs(TMP, exist_ok=True)
 
 for name, f in {
@@ -31,9 +31,9 @@ SLAB, ACC, INK, INK2, INK3, INK4 = HexColor('#183DAA'), HexColor('#1D4ED8'), Hex
 RULE, PAPER, WASH, WASH2, SURF = HexColor('#D5DCEE'), HexColor('#F6F8FD'), HexColor('#EEF2FB'), HexColor('#E1E8F7'), HexColor('#FFFFFF')
 STONE_AMBER = HexColor('#F2B23E')
 MK = json.load(open(SH + 'marks.json')) if os.path.exists(SH + 'marks.json') else {}
-VER = '3.3'
+VER = '3.4'
 SAY = 'Set up DueDesk for me from this zip, and make its scheduled task.'
-PG = {k: i + 2 for i, k in enumerate(('start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'windows', 'android', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
+PG = {k: i + 2 for i, k in enumerate(('contents', 'start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'fix', 'windows', 'android', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
 TEAL, PLUM, RUST, FOREST, AMBER, RED = HexColor('#0F766E'), HexColor('#7A2E8E'), HexColor('#B4441B'), HexColor('#1F7A3D'), HexColor('#B45309'), HexColor('#C2261F')
 TINT = {SLAB: HexColor('#EAEFFB'), ACC: HexColor('#EAEFFB'), TEAL: HexColor('#E3F3F1'), PLUM: HexColor('#F3E8F6'), RUST: HexColor('#FBEBE3'), FOREST: HexColor('#E6F3EA'), AMBER: HexColor('#FCF1DF'), INK: WASH}
 
@@ -48,10 +48,16 @@ ST = {
 }
 
 SPILL = []   # text that ran into the page foot: build.py stops on it
+TITLES = {}  # page number: (chapter, title, colour), noted while the pages are drawn. build.py draws them twice, so the contents page is always right
+NOW = {}
+
+def linked(text):
+    """Every "page 12" in running text is a link to that page."""
+    return re.sub(r'\b([Pp]age) (\d+)\b', r'<a href="#p\2" color="#1D4ED8">\1 \2</a>', text)
 
 def P(c, text, x, y, w, st='body'):
     """Draw a paragraph whose top edge is at y. Returns the y of its bottom edge."""
-    p = Paragraph(text, ST[st] if isinstance(st, str) else st)
+    p = Paragraph(linked(text), ST[st] if isinstance(st, str) else st)
     _, ph = p.wrap(w, 10000)
     if y - ph < 38: SPILL.append((c.getPageNumber(), round(y - ph), text[:60]))
     p.drawOn(c, x, y - ph)
@@ -147,6 +153,8 @@ def pill(c, text, x, y, fill, color, font='SansM', size=8.4, padx=7):
     return w
 
 def page(c, n, chapter, color):
+    if n != c.getPageNumber(): raise SystemExit('page order: %s is on page %d, not %d' % (chapter, c.getPageNumber(), n))
+    c.bookmarkPage('p%d' % n); NOW.update(n=n, chapter=chapter, color=color)
     c.setFillColor(PAPER); c.rect(0, 0, W, H, stroke=0, fill=1)
     c.setFillColor(color); c.rect(0, H - 7, W, 7, stroke=0, fill=1)
     c.setFillColor(color); c.rect(M, H - 33.5, 7, 7, stroke=0, fill=1)
@@ -155,8 +163,11 @@ def page(c, n, chapter, color):
     rule(c, M, 38, CW)
     txt(c, 'DueDesk ' + VER + ' install and setup guide', M, 24, 'Sans', 8, INK4)
     txt(c, str(n), W - M, 24, 'SansB', 9, INK3, 'r')
+    if n != PG['contents']:
+        txt(c, 'Contents', W / 2, 24, 'SansM', 8, ACC, 'c'); c.linkAbsolute('', 'p%d' % PG['contents'], (W / 2 - 24, 18, W / 2 + 24, 34))
 
 def h1(c, text, y, sub=None, color=INK, w=CW):
+    TITLES.setdefault(NOW['n'], (NOW['chapter'], text, NOW['color']))
     y = P(c, text, M, y, w, style('SerifB', 25, 29, color))
     if sub:
         y = P(c, sub, M, y - 8, min(w, 440), 'lede')
