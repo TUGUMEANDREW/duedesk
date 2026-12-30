@@ -130,8 +130,8 @@
   let emitQ = false;
   const emit = () => { if (emitQ) return; emitQ = true; Promise.resolve().then(() => { emitQ = false; derive(); for (const f of subs) { try { f(); } catch (e) { console.error(e); } } }); };
 
-  /* a date is a day. One that came with a time, for example from an update file, is that day in the owner's time zone; anything else counts as no date */
-  const dayIn = (v) => { const s = clean(v == null ? '' : v); if (!s || D.isYMD(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(s); return !m ? '' : /(Z|[+-]\d{2}:?\d{2})$/.test(s) && isFinite(Date.parse(s)) ? D.dayOf(s) : m[1]; };
+  /* a date is a day. One that came with a time, for example from an update file, is that day in the owner's time zone (exactly midnight UTC is how some programs write a plain day); anything else counts as no date */
+  const dayIn = (v) => { const s = clean(v == null ? '' : v); if (!s || D.isYMD(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(s); return !m ? '' : /(Z|[+-]\d{2}:?\d{2})$/.test(s) && !/T00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/.test(s) && isFinite(Date.parse(s)) ? D.dayOf(s) : m[1]; };
   const DAYS = ['opens', 'due', 'deadline', 'opened', 'closed', 'snooze', 'due0'], days = (d) => { const o = {}; for (const k of DAYS) if (d[k] !== undefined) o[k] = dayIn(d[k]); return o; }, lines = (x) => arr(x).filter((l) => l && typeof l === 'object');
   const normTask = (id, d) => Object.assign({ title: '', source: 'mine', area: '', kind: 'action', status: 'open', priority: 'Normal', opens: '', due: '', deadline: '', period: '', series: '', key: '', who: '', next: '', opened: '', closed: '', closed_by: '', snooze: '', hint: '', cat: '', quad: '', bin: '', event: '', via: '', link: '', due0: '', pin: false, me_at: '', claude_at: '' },
     d, days(d), { id, log: lines(d.log), mail: arr(d.mail), subs: arr(d.subs).filter((x) => x && typeof x === 'object' && clean(x.t)), priority: D.PR[d.priority] != null ? d.priority : 'Normal', status: d.status === 'done' || d.status === 'dropped' ? d.status : 'open' });
@@ -288,14 +288,15 @@
   /* Every change made here is the owner's word: the time goes on the document and on each field, and no refresh or import writes over it (05-merge). */
   const stamp = (doc, p) => { const at = D.nowISO(); return Object.assign({}, p, { me_at: at, mine: M.mark(doc, Object.keys(p), at) }); };
   /* Undo takes back that one change and nothing newer. was: the document before it; wrote: the fields it set; live: the document now.
-     A field that was changed again since then stays, and of the notes only the added one goes. The mark goes with the value, so a change taken
+     A field that was changed again since then stays, and of the notes only the added one goes. live may still be the document before the
+     change, when Undo is pressed before the database has shown it: that counts as not changed again. The mark goes with the value, so a change taken
      back leaves no claim on the field ('' is no claim; the database merges maps, so leaving it out would not remove it). Null when nothing is left to undo. */
   const isEq = (a, b) => M.util.same(a === undefined || a === null ? '' : a, b === undefined || b === null ? '' : b);
   const back = (was, wrote, live) => {
     const p = {}, mine = M.mark(live, [], ''), old = M.mark(was, [], ''); let n = 0;
     for (const k of Object.keys(wrote)) {
-      if (k === 'log') { const had = new Set(arr(was.log).map(M.lineKey)), mineNow = new Set(arr(wrote.log).map(M.lineKey).filter((x) => !had.has(x))), log = arr(live.log).filter((l) => !mineNow.has(M.lineKey(l))); if (log.length === arr(live.log).length) continue; p.log = log; n++; if (isEq(log, was.log)) mine.log = old.log || ''; continue; }
-      if (!isEq(live[k], wrote[k])) continue; p[k] = was[k] === undefined ? '' : was[k]; n++; if (mine[k]) mine[k] = old[k] || '';
+      if (k === 'log') { const had = new Set(arr(was.log).map(M.lineKey)), mineNow = new Set(arr(wrote.log).map(M.lineKey).filter((x) => !had.has(x))), log = arr(live.log).filter((l) => !mineNow.has(M.lineKey(l))); if (log.length === arr(live.log).length && !isEq(live.log, was.log)) continue; p.log = log; n++; if (isEq(log, was.log)) mine.log = old.log || ''; continue; }
+      if (!isEq(live[k], wrote[k]) && !isEq(live[k], was[k])) continue; p[k] = was[k] === undefined ? '' : was[k]; n++; mine[k] = old[k] || '';
     }
     const at = Object.keys(mine).map((k) => mine[k]).concat([was.me_at]).filter((x) => typeof x === 'string' && x).sort().pop();
     return n ? Object.assign(p, { mine, me_at: at || '' }) : null;
@@ -360,7 +361,7 @@
     const old = !M.util.isObj(doc.mine) && doc.me_at, r0 = arr(doc.rows).find((r) => r.id === row.id) || {}, was = old && !M.util.isObj(r0.mine) ? Object.assign({}, r0, { mine: { '*': old } }) : r0, put = (fn) => { const d = live() || doc; return { me_at: at, mine: M.util.isObj(d.mine) ? d.mine : {}, rows: arr(d.rows).map((r) => { const x = old && !M.util.isObj(r.mine) ? Object.assign({}, r, { mine: { '*': old } }) : r; return x.id === row.id ? fn(x) : x; }) }; };
     return save(() => D.db.update('mail/' + doc.id, put((r) => Object.assign({}, r, patch, { mine: M.mark(r, Object.keys(patch), at) }))), msg, () => A.unpatchMailRow(row, was, patch, 'Undone'));
   };
-  A.unpatchMailRow = (row, was, wrote, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId), live = doc && arr(doc.rows).find((r) => r.id === row.id), p = live && back(was, wrote, live); if (!doc) return Promise.resolve(false); if (!p) { D.toast(LATER); return Promise.resolve(false); } delete p.me_at; for (const k of Object.keys(p.mine)) if (!p.mine[k]) delete p.mine[k]; return save(() => D.db.update('mail/' + doc.id, { rows: arr(doc.rows).map((r) => (r.id === row.id ? Object.assign({}, r, p) : r)) }), msg); };
+  A.unpatchMailRow = (row, was, wrote, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId), live = doc && arr(doc.rows).find((r) => r.id === row.id), p = live && back(was, Array.isArray(wrote) ? Object.fromEntries(wrote.map((k) => [k, live[k]])) : wrote, live); if (!doc) return Promise.resolve(false); if (!p) { D.toast(LATER); return Promise.resolve(false); } delete p.me_at; for (const k of Object.keys(p.mine)) if (!p.mine[k]) delete p.mine[k]; return save(() => D.db.update('mail/' + doc.id, { rows: arr(doc.rows).map((r) => (r.id === row.id ? Object.assign({}, r, p) : r)) }), msg); };
   A.patchSeries = (r, patch, msg) => save(() => D.db.update('series/' + r.id, stamp(r, patch)), msg);
   A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(f))), 'Routine added'); };
   A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, was); await unbury(all); }, 'Routine restored')); };

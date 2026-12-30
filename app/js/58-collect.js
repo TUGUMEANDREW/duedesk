@@ -124,7 +124,7 @@
   /* the cloud task that was switched on for one start and did not go off again: tried until it is off */
   let offing = false;
   D.putOff = async (now) => {
-    if (!S.app || !S.app.left_on || S.app.cron !== 'off' || offing || S.canWrite === false || !S.mcp) return; offing = true; const e = D.lastErr, r = await D.askClaude('update_trigger', { trigger_id: app('trigger_id'), enabled: false }); if (!now) D.lastErr = e;
+    if (!S.app || !S.app.left_on || S.app.cron !== 'off' || offing || (busy && !now) || S.canWrite === false || !S.mcp) return; offing = true; const e = D.lastErr, r = await D.askClaude('update_trigger', { trigger_id: app('trigger_id'), enabled: false }); if (!now) D.lastErr = e;
     if (r === 'ok') { try { await saveApp({ left_on: '' }); } catch (x) { /* later */ } offing = false; D.tickProg(); } else if (r !== 'refused' || now) offing = false; return r;
   };
   D.onData(() => { if (S.mode === 'claude' && S.app && S.app.work_now) settle(); }); setInterval(() => { if (S.mode !== 'claude' || !S.app) return; if (S.app.work_now) settle(); if (S.app.left_on) D.putOff(); }, 6e4);

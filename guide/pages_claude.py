@@ -60,15 +60,15 @@ def setup(c):
     # 3
     top = y; y = big(c, 3, 'Answer the questions, then press Start collecting', y)
     y = P(c, '<b>a.</b> Open the link. DueDesk asks for its name, your areas of life, your accounts, <b>when your tasks should be ready</b>, and what you track. Press <b>Continue</b> after each.<br/>'
-             '<b>b.</b> The last step shows your accounts. Press <b>Connect</b> next to one that is not connected yet (%s).<br/>'
-             '<b>c.</b> Press <b>Start collecting</b>. If Claude asks whether DueDesk may use "Claude Code Remote", approve it.' % pg('mail'), tx, y - 2, tw, style(size=9.8, lead=15))
+             '<b>b.</b> The last step shows your accounts. Press the button beside one that is not connected yet, such as <b>Connect Gmail</b> (%s). A company\'s own mailbox has none there: do %s later.<br/>'
+             '<b>c.</b> Press <b>Start collecting</b>. If Claude asks whether DueDesk may use "Claude Code Remote", approve it.' % (pg('mail'), pg('pcmail')), tx, y - 2, tw, style(size=9.8, lead=15))
     y = P(c, 'Claude now reads your mail, and from then on at your time. You do not go back to the chat. If it did not start, the page says why, with <b>Try again</b> (%s).' % pg('fix') + '', tx, y - 6, tw, 'cell')
     sh = shot(c, 'ob-when', ix, top - 30, iw, crop=WHEN_CROP)
     y = min(y, top - 30 - sh) - 18
     half = (CW - 16) / 2
     a = note(c, 'You are done when', 'Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. '
              'To have it as an app: Settings, Install.', M, y, half, FOREST)
-    b = note(c, 'What you need', 'A paid Claude plan, and the address of each mailbox you want read. Every kind can be connected (%s). "Page not found" in step 1? Then your plan or workplace has no Projects yet.' % pg('mail'), M + half + 16, y, half, AMBER)
+    b = note(c, 'What you need', 'A paid Claude plan, and the address of each mailbox you want read. Every kind can be connected (%s). "Page not found" in step 1? Your account has no Projects yet.' % pg('mail'), M + half + 16, y, half, AMBER)
     c.showPage()
 
 
@@ -113,7 +113,7 @@ def mail(c):
         if sub: txt(c, sub, ix + 49, yy - 6.4, 'Sans', 6.8, INK3)
         btn(label, ix + iw - 24, yy - 1.4, hot); rule(c, ix + 24, yy - 13, iw - 48, WASH2, 0.7); yy -= 28
     txt(c, 'Drawing. The real page may look a little different.', ix + iw / 2, top - fh - 10, 'Sans', 7, INK4, 'c')
-    b = P(c, '<b>A second Gmail, or a school address at Google.</b> Open <b>Gmail</b> on that same page, press <b>Add another account</b> and sign in with the other address. Still only one address there? Then DueDesk reads the second one on your computer, with an app password (%s).' % pg('pcmail'), ix, top - fh - 18, iw, 'cell')
+    b = P(c, '<b>A second Gmail, or a school address at Google.</b> Open <b>Gmail</b> on that same page, press <b>Add another account</b> and sign in with the other address. Still only one address there? Then DueDesk reads the second one on your computer, with an app password (%s and %s).' % (pg('pcmail'), pg('pchelp')), ix, top - fh - 18, iw, 'cell')
     y = min(y, b) - 14
     # Microsoft at work
     ih = ph('"' + IT_NOTE + '"', CW - 28, style('SansI', 8.6, 12.4, INK2)) + 64
@@ -159,7 +159,7 @@ def company(c):
     # 2
     top = y; y = big_(2, 'Password, then switch it on', y)
     y = P(c, '<b>a.</b> A form opens. Type your work address and your <b>normal password</b> for it, the one you type when you open your work mail. Press <b>Save</b>. Leave the other boxes empty.<br/><b>b.</b> Switch it on: on the same screen, the switch must say <b>Enabled</b>. It is off after the install.', tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'The password stays on your computer and goes only to your mail server, which DueDesk Mail finds by itself. Yahoo or iCloud? Type an app password instead (%s).' % pg('pchelp'), tx, y - 6, tw, 'cell')
+    y = P(c, 'The password stays on your computer and goes only to your mail server, which DueDesk Mail finds by itself. Yahoo, iCloud, or a Gmail address read this way? Type an app password instead (%s).' % pg('pchelp'), tx, y - 6, tw, 'cell')
     fh = 118; ill_frame(c, ix, top, iw, fh, TEAL); box(c, ix + 12, top - 11, iw - 24, fh - 22, SURF, RULE, 6)
     for i, (lb, v) in enumerate((('Your work email address', 'alex@company.example'), ('Its password', '\u2022' * 10))):
         fy = top - 18 - i * 33; txt(c, lb, ix + 23, fy - 7, 'SansM', 6.8, INK3); box(c, ix + 23, fy - 11, iw - 46, 17, SURF, TEAL, 3.5, 0.9); txt(c, v, ix + 30, fy - 22.2, 'Sans', 7.8, INK)
@@ -291,16 +291,17 @@ def fix(c):
         ['On the bar', 'What it means'],
         ['Claude has started it. Waiting for the first sign.', 'All is well. The first sign takes a minute or two.'],
         ['Starts at 11:09 on your computer.', "Your company's own mail: leave that computer on, with the Claude app open."],
+        ['Has not started yet. Your computer must be on.', 'Open the Claude app on that computer. DueDesk waits 20 minutes for it.'],
         ['Not started, with a reason', 'The sentence tells you what to do. Do that, then press <b>Try again</b>.'],
         ['This never started.  /  No news since 10:40.', 'Press <b>Try again</b>. Nothing is doubled, and nothing is lost.'],
         ['Work mail: not started. Did not start at 11:09.', 'Your computer was off, or the Claude app was closed. Open the app, then press <b>Try again</b>.'],
         ['Stopped, with a reason', 'What was read before that is saved. Press <b>Try again</b>. The same reason again? Tell Claude in the chat of your project.'],
-    ], color=PLUM, pad=4.6)
-    y -= 18
+    ], color=PLUM, pad=4)
+    y -= 16
     half = (CW - 22) / 2; x2 = M + half + 22
     caps(c, 'A new version, inside Claude', M, y, color=PLUM); rule(c, M, y - 7, half, PLUM, 1.1)
     yl = y - 14
-    for n, t in enumerate(('Open your DueDesk project in Claude.', 'Press the tab <b>Context</b> and add the new zip there.', 'In the message box, send:<br/><font name="SansB" color="#7A2E8E">Update my DueDesk from this zip.</font>', 'When Claude says that it is done, open DueDesk again. Your tasks, notes, times and colours are as you left them.')):
+    for n, t in enumerate(('Open your DueDesk project in Claude.', 'Press the tab <b>Context</b> and add the new zip there. Claude uses the newest one.', 'In the message box, send:<br/><font name="SansB" color="#7A2E8E">Update my DueDesk from this zip.</font>', 'When Claude says it is done, open DueDesk again. Your tasks, notes, times and colours stay as they were.')):
         c.setFillColor(PLUM); c.circle(M + 7, yl - 7.4, 7, stroke=0, fill=1); txt(c, str(n + 1), M + 7, yl - 10.3, 'SansB', 8, white, 'c'); yl = P(c, t, M + 21, yl, half - 21, 'cell') - 5
     caps(c, 'Good to know', x2, y, color=PLUM); rule(c, x2, y - 7, half, PLUM, 1.1)
     yr = P(c, '<b>On Windows or Android,</b> install the new version over the old one (%s, %s). Your tasks stay.' % (pg('windows'), pg('android')), x2, y - 14, half, 'cell') - 5

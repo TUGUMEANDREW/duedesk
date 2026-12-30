@@ -99,7 +99,7 @@ The page could not finish by itself, or an account is still missing.
 
 ## Update a DueDesk that exists
 
-For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stays where it is. You replace the page and two documents.
+For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stays where it is. You replace the page and two documents. If the project holds more than one DueDesk zip, use the one with the highest version, and never go back to an older one.
 
 1. Read what the page declares and its live version. List `config` and note the versions of `app`, `procedure_duedesk` and `helper_duedesk`.
 2. If `config/app.procedure` names something other than `config/procedure_duedesk`, this tracker follows a procedure of its own. Stop and ask before you change anything.

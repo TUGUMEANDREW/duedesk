@@ -66,9 +66,9 @@ each section. A DueDesk you already use keeps its own look. To take the new one:
 Settings, Appearance, **Harbour**.
 
 **Safer data**: 22 older bugs are fixed. Among them: Undo no longer takes back a
-change made after it on another device, renaming a category or space moves all its
-tasks, a full browser storage no longer loses what you typed, and two open windows
-no longer overwrite each other's settings.
+change made after it, half-typed text stays when new data arrives, a rename that is
+cut off half-way can be finished, a setting that could not be stored is no longer
+shown as if it was, and two open windows no longer overwrite each other's settings.
 
 **The guide** has a table of contents, a page about Collect now and its messages,
 and new pictures. A test checks that every button it names exists.
@@ -199,5 +199,6 @@ Android app:
 - The page of this package in a real Claude account. Starting both collections with
   Collect now worked there on 30 December 2026, on a page with the same calls; the
   tests here use a stand-in for Claude.
-- A change of the collection time from the page, in a real Claude account.
+- Updating a 3.3 DueDesk, a change of the collection time from the page, and Undo
+  against the real database, in a real Claude account.
 - The bar during a real collection.
