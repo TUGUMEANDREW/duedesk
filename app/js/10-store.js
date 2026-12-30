@@ -16,6 +16,7 @@
     lightBg: '#EEF1F8', darkBg: '#10141F', dtone: 'tint', dshade: 'dark', sideColor: '', sep: 'cards', weight: 'regular',
     tab: '', startTab: 'today', space: 'All', sub: {}, group: 'due', sort: 'smart', layout: 'list', collapsed: {}, cal: 'agenda',
     calLayers: { events: true, tasks: true, holidays: true, done: false }, doneDays: 14, upDays: 14, confirmDel: true, showMeta: true, weekRail: true,
+    progHide: {}, /* a failed collection that was hidden, by kind of run */
     /* how an item opens: centre window, side sheet, docked panel or under its row */
     open: 'center', openW: 'regular', width: 'auto', jump: true, dateFmt: 'dmy', priNormal: true, newPri: 'Normal', newDue: '',
     /* slicers: where they sit, and how each field is drawn (tiles, dropdown or off) */
@@ -226,7 +227,8 @@
     one('config/logo', (d) => { S.logo = d; });
     one('meta/deleted', (d) => { S.deleted = d; });
     one('stats/weeks', (d) => { S.stats = d; });
-    one('meta/refresh', (d) => { S.refresh = d; });
+    /* a run writes here every few minutes: only its bar is drawn again (30-ui), so a half-typed note stays where it is */
+    cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh'));
     one('meta/weather', (d) => { S.weather = d; });
     one('meta/review', (d) => { const prev = S.review; S.review = d; if (prev && d && d.at && d.at !== prev.at && D.toast) D.toast('Claude finished a refresh at ' + D.hmOf(d.at) + '.'); });
   }
@@ -234,6 +236,8 @@
   const home = () => (S.mode === 'claude' ? remote : local);
   D.db = {
     set: (path, doc) => home().set(path, doc), update: (path, patch) => home().update(path, patch), del: (path) => home().del(path), all: () => home().all(), many: (list) => home().many(list),
+    /* the document as it is now, not as this page last saw it; null when it is not there */
+    get: async (path) => { if (S.mode === 'claude') { const s = await cdb.doc(path).get(); return s.exists ? s.data() : null; } const [c, id] = local.split(path); return (local.data[c] || {})[id] || null; },
     /* only when it is not there: what this page shows may be older than what another device saved a moment ago */
     create: async (path, doc) => { if (S.mode === 'claude') { if ((await cdb.doc(path).get()).exists) return false; } else { const [c, id] = local.split(path); if ((local.data[c] || {})[id]) return false; } await home().set(path, doc); return true; },
   };

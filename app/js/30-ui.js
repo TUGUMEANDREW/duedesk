@@ -459,50 +459,80 @@
     ui.filt = Object.assign(D.blankFilt(), JSON.parse(JSON.stringify(v.filt || {}))); const sub = D.viewSub(v); if (sub === 'waiting') ui.filt.kind = [];
     D.savePrefs({ group: v.group || 'due', sort: v.sort || 'smart', layout: v.layout || 'list' }); P.sub.tasks = sub; ui.view = v.id; D.go('tasks', { keepView: true });
   };
-  /* a run that stopped without saying so must not look like it is still going */
-  /* one line per run (cloud, computer): asked, run, lost (never started), quiet (no news for a long time) or soon (waits for its minute) */
+  /* ---------- the runs of Claude ----------
+     meta/refresh holds the last run on top, and one entry for each kind of run in "runs" (cloud, computer). An entry is the truth, except when the
+     fields on top are newer: a run that follows an older procedure writes only those */
+  const msOf = (v) => { const t = Date.parse(v || ''); return isFinite(t) ? t : 0; }, lastOf = (r) => Math.max(msOf(r.at), msOf(r.finished_at), msOf(r.started_at));
+  D.runOf = (scope) => {
+    const rf = S.refresh || {}, r = (rf.runs || {})[scope], top = (rf.scope || 'cloud') === scope && rf.status ? rf : null; if (!r || !r.status) return top;
+    return top && top.status !== 'requested' && lastOf(top) > Math.max(lastOf(r), msOf(r.requested_at)) ? top : r;
+  };
+  /* one line for each run: asked, run, lost (never started), quiet (no news for a long time), failed, or soon (waits for its minute).
+     A run that stopped without saying so must not look like it is still going */
   D.runs = () => {
-    const rf = S.refresh || {}, R = rf.runs || {}, now = Date.now(), out = [], ms = (v) => { const t = Date.parse(v || ''); return isFinite(t) ? t : 0; }, took = (S.app && S.app.took) || {};
+    const now = Date.now(), out = [], took = (S.app && S.app.took) || {}, w = D.workSoon && D.workSoon();
     for (const scope of ['cloud', 'computer']) {
-      const r = R[scope] || ((rf.scope || 'cloud') === scope ? rf : null); if (!r || (r.status !== 'running' && r.status !== 'requested')) continue;
-      const t0 = ms(r.started_at) || ms(r.requested_at), age = now - t0; if (!t0 || age > 3 * 36e5) continue;
-      if (r.status === 'requested') { out.push({ scope, k: age < 5 * 6e4 ? 'asked' : 'lost', t0 }); continue; }
-      const seen = ms(r.at); if (seen && now - seen > 45 * 6e4) { out.push({ scope, k: 'quiet', t0, seen }); continue; }
+      const r = D.runOf(scope); if (!r) continue;
+      if (r.status === 'failed') { const t = msOf(r.finished_at) || msOf(r.at) || msOf(r.started_at); if (t && now - t < 2 * 864e5) out.push({ scope, k: 'failed', t0: t, note: clean(r.note) }); continue; }
+      if (r.status !== 'running' && r.status !== 'requested') continue;
+      const t0 = msOf(r.started_at) || msOf(r.requested_at), age = now - t0; if (!t0 || age > 3 * 36e5) continue;
+      if (r.status === 'requested') { out.push({ scope, k: age < 5 * 6e4 ? 'asked' : 'lost', t0, sure: D.fired === r.requested_at }); continue; }
+      const seen = msOf(r.at); if (seen && now - seen > 45 * 6e4) { out.push({ scope, k: 'quiet', t0, seen }); continue; }
       const p = Math.max(0, Math.min(99, Number(r.pct) || 0)), e = Math.max(0, age / 6e4), usual = Number(took[scope]) || 0;
       /* the share of the work Claude reported gives one estimate, the time of the last run another. With both, the middle of the two */
       const byWork = p >= 20 && seen > t0 ? (seen - t0) / 6e4 / p * 100 : 0, all = byWork && usual ? (byWork + usual) / 2 : byWork || usual;
-      out.push({ scope, k: 'run', t0, text: r.progress || 'Reading your accounts', pct: Math.round(Math.max(p, all ? Math.min(95, p + 20, e / all * 95) : 0, 2)), left: all ? all - e : null, usual });
+      out.push({ scope, k: 'run', t0, text: r.progress || 'Reading your accounts', pct: Math.round(Math.max(p, all ? Math.min(95, p + 20, e / all * 95) : 0, 2)), left: all ? all - e : null });
     }
-    const w = D.workSoon && D.workSoon(), c = out.find((x) => x.scope === 'computer' && x.k === 'run'); if (w && !c) out.push({ scope: 'computer', k: 'soon', at: Date.parse(w.at) });
+    if (w) { const i = out.findIndex((x) => x.scope === 'computer'); if (i >= 0) out.splice(i, 1); out.push({ scope: 'computer', k: 'soon', at: Date.parse(w.at) }); }
     return out;
   };
-  D.cloudBusy = () => D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && (r.k === 'asked' || r.k === 'run'));
-  D.running = () => D.runs().some((r) => r.k === 'asked' || r.k === 'run');
-  D.leftWords = (r) => { if (r.left == null) return 'time left shows in a moment'; if (r.left < -2) return 'taking longer than usual'; const m = Math.ceil(r.left); return m <= 1 ? 'about a minute left' : 'about ' + m + ' minutes left'; };
+  const busyRun = (r) => r.k === 'asked' || r.k === 'run';
+  /* a tracker with a procedure of its own writes the fields on top and nothing else */
+  D.running = () => { if (!D.ownProcedure()) return D.runs().some(busyRun); const rf = S.refresh, t = rf && Date.parse(rf.started_at || rf.requested_at || ''); return !!rf && (rf.status === 'running' || rf.status === 'requested') && !(isFinite(t) && Date.now() - t > 3 * 36e5); };
+  D.cloudBusy = () => (D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && busyRun(r)));
+  D.leftWords = (r) => { if (r.left == null) return 'time left not known yet'; if (r.left < -2) return 'taking longer than usual'; const m = Math.ceil(r.left); return m <= 1 ? 'about a minute left' : 'about ' + m + ' minutes left'; };
   D.runLine = () => { const r = D.runs().find((x) => x.k === 'run'); return r ? r.pct + '%, ' + D.leftWords(r) : 'Waiting for Claude to start'; };
-  const runName = (scope) => scope === 'computer' ? D.pcAccounts().map((a) => a.label).join(' and ') || 'Mail on your computer' : D.accounts().filter((a) => a.via !== 'computer' && a.on !== false).map((a) => a.label).join(', ') || 'Your accounts';
-  const fillProg = (box) => {
-    box.textContent = ''; const again = () => { ui.hideProg = 0; D.collectNow(); }, at = (t) => D.hmOf(new Date(t).toISOString());
+  const runName = (scope) => (scope === 'computer' ? D.names(D.pcAccounts()) || 'Mail on your computer' : D.names(D.accounts().filter((a) => a.via !== 'computer' && a.on !== false)) || 'Your accounts'), hm = (t) => D.hmOf(new Date(t).toISOString()), dayHm = (t) => { const d = D.dayOf(new Date(t).toISOString()); return (d === D.TODAY ? '' : 'on ' + D.shortD(d) + ' ') + 'at ' + hm(t); };
+  /* the lines of the box, in words. key: the same line stays the same element, so a button in it keeps the keyboard focus */
+  const progLines = (inside) => {
+    const hid = P.progHide || {}, L = [], no = D.startNo;
+    if (no && no.r !== 'unsure') L.push({ key: 'no' + no.at, scope: 'cloud', name: runName('cloud') + ': not started', text: no.text + ' You pressed it at ' + hm(no.at) + '.', bad: true, hide: () => { D.startNo = null; } });
     for (const r of D.runs()) {
-      const bad = r.k === 'lost' || r.k === 'quiet', late = r.k === 'soon' && Date.now() - r.at > 3 * 6e4; if (bad && ui.hideProg === r.t0) continue; if (r.k === 'soon' && box.classList.contains('in')) continue;
-      const what = r.k === 'run' ? r.text : r.k === 'asked' ? 'Asking Claude to start. If Claude asks for permission, allow it.' : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + at(r.at) + ' on your computer.') : r.k === 'lost' ? 'This never started. You asked for it at ' + at(r.t0) + '.' : 'No news since ' + at(r.seen) + '. It has probably stopped.';
-      box.append(h('div', { class: 'cprog-r' + (bad ? ' bad' : ''), 'data-run': r.scope },
-        h('div', { class: 'cprog-t' }, h('b', { text: runName(r.scope) }), h('span', { class: 'sp' }), r.k === 'run' ? h('span', { class: 'n', text: r.pct + '%, ' + D.leftWords(r) }) : bad ? h('span', null, h('button', { type: 'button', class: 'lk', text: 'Try again', on: { click: again } }), ' ', h('button', { type: 'button', class: 'lk', text: 'Hide', on: { click: () => { ui.hideProg = r.t0; D.tickProg(); } } })) : null),
-        bad ? null : h('div', { class: 'cprog-b' + (r.k === 'run' ? '' : ' wait'), role: 'progressbar', 'aria-label': 'Collecting ' + runName(r.scope), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': r.k === 'run' ? String(r.pct) : null }, h('i', { style: 'width:' + (r.k === 'run' ? r.pct : 0) + '%' })),
-        h('div', { class: 'cprog-s', text: (r.k === 'run' ? what.replace(/[.\s]*$/, '.') : what) + (r.k === 'run' ? ' Started at ' + at(r.t0) + '.' : '') })));
+      const bad = r.k === 'lost' || r.k === 'quiet' || r.k === 'failed'; if (bad && (hid[r.scope] === r.t0 || (no && r.scope === 'cloud'))) continue; if (r.k === 'soon' && inside) continue;
+      const late = r.k === 'soon' && Date.now() - r.at > 3 * 6e4, name = runName(r.scope), hide = bad ? () => { D.savePrefs({ progHide: Object.assign({}, P.progHide, { [r.scope]: r.t0 }) }); } : null;
+      const text = r.k === 'run' ? r.text.replace(/[.\s]*$/, '.') + ' Started at ' + hm(r.t0) + '.' : r.k === 'asked' ? (r.sure ? 'Claude has started it. Waiting for the first sign.' : no && no.r === 'unsure' ? no.text : 'Asking Claude to start. If Claude asks for permission, allow it.')
+        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'lost' ? 'This never started. You asked for it at ' + hm(r.t0) + '.' : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
+      L.push({ key: r.scope + r.k + (r.t0 || r.at), scope: r.scope, name: r.k === 'failed' ? name + ': stopped' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
     }
-    box.hidden = !box.childNodes.length;
+    return L;
+  };
+  const progRow = (l) => { const lk = (text, fn) => h('button', { type: 'button', class: 'lk', text, on: { click: fn } }), done = !D.ownProcedure() && S.canWrite !== false;
+    return h('div', { class: 'cprog-r' + (l.bad ? ' bad' : ''), 'data-run': l.scope, 'data-key': l.key },
+      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done ? [lk('Try again', () => D.collectNow()), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
+      l.bad ? null : h('div', { class: 'cprog-b' + (l.pct == null ? ' wait' : ''), role: 'progressbar', 'aria-label': 'Collecting ' + l.name, 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')), h('div', { class: 'cprog-s' })); };
+  const fillProg = (box) => {
+    const L = progLines(box.classList.contains('in')), say = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
+    for (const e of Array.from(box.children)) if (!L.some((l) => l.key === e.getAttribute('data-key'))) e.remove();
+    L.forEach((l, i) => { let e = Array.from(box.children).find((x) => x.getAttribute('data-key') === l.key); if (!e) { e = progRow(l); box.insertBefore(e, box.children[i] || null); }
+      say(e.querySelector('.cprog-s'), l.text); say(e.querySelector('.cprog-t b'), l.name); say(e.querySelector('.cprog-t .n'), l.right); const bar = e.querySelector('.cprog-b'); if (bar && l.pct != null) { bar.setAttribute('aria-valuenow', String(l.pct)); bar.firstChild.style.width = l.pct + '%'; } });
+    box.hidden = !L.length;
   };
   D.progBox = (cls) => { const box = h('div', { class: 'cprog ' + (cls || '') }); fillProg(box); return box; };
-  /* only the bars are drawn again, so nothing you are typing is touched */
-  D.tickProg = () => { document.querySelectorAll('.cprog').forEach(fillProg); const s = document.querySelector('.sync span'); if (s && D.running()) { const st = D.syncState(); s.textContent = ''; s.append(h('b', { text: st.title }), st.sub); } };
-  let wasRunning = false; setInterval(() => { if (S.mode !== 'claude' || document.hidden) return; const on = D.running(); D.tickProg(); if (wasRunning && !on) D.render(); wasRunning = on; }, 5000);
+  /* only what tells about the run is drawn again, so nothing you are typing is touched */
+  D.tickProg = () => {
+    document.querySelectorAll('.cprog').forEach(fillProg); if (S.mode !== 'claude') return; const st = D.syncState(), s = document.querySelector('.sync'), t = s && s.querySelector('span');
+    if (t && t.textContent !== st.title + st.sub) { t.textContent = ''; t.append(h('b', { text: st.title }), st.sub); s.querySelector('.pulse').className = 'pulse ' + st.cls; }
+    if (!D.ownProcedure()) document.querySelectorAll('#collect-now span').forEach((e) => { const w = D.collectLabel(); if (e.textContent !== w) e.textContent = w; });
+  };
+  D.collectLabel = () => (D.running() ? (D.ownProcedure() ? 'Refresh running' : 'Collecting now') : D.ownProcedure() ? 'Refresh cloud sources now' : D.collecting() === 'start' ? 'Start collecting' : 'Collect now');
+  D.onRun = () => { if (S.ready) D.tickProg(); };
+  setInterval(() => { if (S.mode === 'claude' && !document.hidden) D.tickProg(); }, 5000);
   D.syncState = function () {
     const rf = S.refresh, rv = S.review;
     if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
     if (D.running()) return { cls: 'run', title: D.ownProcedure() ? 'Refresh running' : 'Collecting now', sub: D.ownProcedure() ? rf.progress || 'Claude is reading your sources' : D.runLine() };
-    const src = (rv && rv.sources) || {}, own = D.ownProcedure(), bad = own ? Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok') : D.accounts().map((a) => [a, D.accountState(a)]).filter(([, x]) => x.k === 'bad' || x.k === 'late' || x.text === 'Not connected yet');
-    const why = ([a, x]) => a.label + (x.k === 'bad' ? ' could not be read' : x.k === 'new' ? ' is not connected' : a.via === 'computer' ? ' waits for your computer' : ' was not read yet');
+    const src = (rv && rv.sources) || {}, own = D.ownProcedure(), bad = own ? Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok') : D.accounts().map((a) => [a, D.accountState(a)]).filter(([a, x]) => x.k === 'bad' || x.k === 'late' || D.pcUnlinked(a));
+    const why = ([a, x]) => a.label + (x.k === 'bad' ? ' could not be read' : x.k === 'late' ? (a.via === 'computer' ? ' waits for your computer' : ' was not read yet') : D.pcUnlinked(a) ? (D.workHand() ? ' cannot be started from here' : ' has no scheduled task yet') : a.via === 'computer' ? ' waits for your computer' : ' was not read yet');
     const at = rv && rv.at; const age = at ? D.diff(D.dayOf(at), D.TODAY) : 99;
     if (!at) return { cls: '', title: 'Connected to Claude', sub: D.collecting() === 'wait' ? 'One step left' : 'Nothing collected yet' };
     return { cls: bad.length ? 'warn' : (!own && D.times().set ? D.missed(D.dayOf(at)) > 0 : age > 1) ? 'warn' : '', title: at ? 'Read ' + (age === 0 ? 'today ' : age === 1 ? 'yesterday ' : D.shortD(D.dayOf(at)) + ' ') + D.hmOf(at) : 'Not refreshed yet', sub: !bad.length ? (own ? 'All sources up to date' : 'All accounts up to date') : own ? plural(bad.length, 'source') + ' waiting' : bad.length > 1 ? plural(bad.length, 'account') + ' waiting' : why(bad[0]) };

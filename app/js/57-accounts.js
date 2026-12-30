@@ -76,7 +76,7 @@
     else if (a.via === 'cloud') {
       const twin = ['google', 'gcal'].includes(a.prov) && D.accounts().some((x) => x.id !== a.id && x.prov === a.prov && x.via === 'cloud' && x.on !== false);
       out.push('Open ' + D.CONNECTORS + ' (in Claude: Customize, then Connectors).', (twin ? 'Open ' + con + ', press Add another account (or Connect, if it is not connected yet)' : 'Find ' + con + ' and press Connect') + '. Sign in' + who + ' with your normal password when it asks. It goes to ' + (WHO[a.prov] || 'Microsoft') + ', never to DueDesk or Claude.');
-      if (twin) out.push('Still only one address there? Then Claude\'s ' + con + ' holds one account at a time, and this one is read on your computer instead: press Change next to it, choose DueDesk Mail under "How Claude reads it", and follow the steps it shows there.');
+      if (twin && a.prov === 'google') out.push('Still only one address there? Then Claude\'s ' + con + ' holds one account at a time, and this one is read on your computer instead: press Change next to it, choose DueDesk Mail under "How Claude reads it", and follow the steps it shows there.');
       if (a.prov === 'microsoft' || a.prov === 'mscal') out.push(['Does it say that an administrator has to approve? That is done once for your whole workplace. Send this to your IT person:', say(D.IT_LINE, 'say-it')]);
     } else if (a.via === 'computer') {
       out.push('Do this on the computer where you use the Claude app. No app yet? Get it at ' + D.APPLINK + ' and sign in.', 'Open the DueDesk folder: right-click the DueDesk zip you downloaded and choose Extract All. Double-click "DueDesk Mail" in it. If Windows asks which app to use, choose Claude. Then press Install.', ...(app ? ['Make the app password: open ' + app[1] + '. ' + app[2] + ' Copy the 16 letters it shows.'] : []), 'Type ' + (a.address || 'the address of this mailbox') + ' and ' + (app ? 'that app password' : 'its normal password') + ', and press Save. Leave the other boxes empty. The password stays on your computer and goes only to ' + (app ? app[0] : 'your mail server') + '.', 'Now switch it on: on that same DueDesk Mail screen, the switch must say Enabled. It is off after the install.');
@@ -143,10 +143,9 @@
     const s = (S.review && S.review.sources && S.review.sources[a.id]) || null, pc = a.via === 'computer', at = s && s.read_to, day = at ? D.dayOf(at) : '';
     if (s && s.state && s.state !== 'ok' && s.state !== 'waiting') return { k: 'bad', text: 'Could not be read', note: clean(s.note) || (at ? 'Last read ' + D.shortD(day) + ' ' + D.hmOf(at) + '.' : '') };
     if (!at) return S.mode !== 'claude' ? { k: 'new', text: 'Waits for an update file', note: '' } : pc && !D.workOn() && !D.ownProcedure() ? { k: 'new', text: 'No scheduled task yet', note: 'Nothing reads it by itself yet: no scheduled task on your computer is linked to it.' } : { k: 'new', text: 'Not read yet', note: '' };
-    const text = 'Read ' + (day === D.TODAY ? 'today' : D.shortD(day)) + ' ' + D.hmOf(at); if (S.mode === 'claude' && D.pcUnlinked(a)) return { k: 'ok', text, note: D.workHand() ? 'Its scheduled task is saved only on your computer, so Collect now cannot start it. How to connect shows how to link it.' : 'Read once, but not by itself yet: no scheduled task on your computer is linked to it.' };
-    if (S.mode !== 'claude' || day >= D.TODAY) return { k: 'ok', text, note: '' };
-    const miss = D.missed(day);
-    return miss < 1 || D.ownProcedure() ? { k: 'ok', text, note: '' } : { k: 'late', text, days: miss, note: pc ? 'Waiting for your computer: it is read when that computer is on and the Claude app is open.' : 'The last collection did not read it.' };
+    const text = 'Read ' + (day === D.TODAY ? 'today' : D.shortD(day)) + ' ' + D.hmOf(at); if (S.mode !== 'claude') return { k: 'ok', text, note: '' };
+    const miss = day >= D.TODAY || D.ownProcedure() ? 0 : D.missed(day), link = !D.pcUnlinked(a) ? '' : D.workHand() ? 'Its scheduled task is saved only on your computer, so Collect now cannot start it. Press Link it, under Settings, Accounts.' : 'It is not read by itself yet: no scheduled task on your computer is linked to it.';
+    return miss < 1 ? { k: 'ok', text, note: link } : { k: 'late', text, days: miss, note: link || (pc ? 'Waiting for your computer: it is read when that computer is on and the Claude app is open.' : 'The last collection did not read it.') };
   };
   D.workOn = () => !!clean(S.app && S.app.work_trigger_id);
   /* a task the owner made by hand in the Claude app is saved only on that computer: it runs, but no page can start or re-time it */
@@ -193,18 +192,26 @@
       way('', 'Adding a task yourself', 'Press N, or type in the line above the task list. It is there for the odd task that is in nobody\'s mail. Work that repeats belongs in Routines, which open their tasks by themselves.')];
   };
   /* the way back to the chat: when Claude has not made the scheduled task yet, or did not let this page start it */
-  D.nextStep = function (tried) {
+  D.nextStep = function (tried, why) {
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'One step left' }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
-      h('div', { class: 'dlg-b' }, h('p', { text: (tried ? 'Claude did not let this page start the collection. Your answers are saved.' : 'DueDesk is ready.') + ' Go back to the chat with Claude and send:' }), say('continue', 'say-next'), h('p', { class: 'set-p3', text: 'Claude checks that your mail and calendar are connected, collects your tasks for the first time, and keeps to the times you chose. New tasks then appear here by themselves.' })),
+      h('div', { class: 'dlg-b' }, tried ? h('p', { id: 'next-why', text: 'Your answers are saved, but the first collection has not started. ' + (why || '') }) : null, h('p', { text: (tried ? 'Press Try again. If that does not help, go' : 'DueDesk is ready. Go') + ' back to the chat with Claude and send:' }), say('continue', 'say-next'), h('p', { class: 'set-p3', text: 'Claude checks that your mail and calendar are connected, collects your tasks for the first time, and keeps to the times you chose. New tasks then appear here by themselves.' })),
       h('div', { class: 'dlg-f' }, tried ? D.btn('Try again', () => { close(); D.begin(); }, { icon: 'bolt', id: 'next-again' }) : D.btn('Show me around first', () => { close(); D.tour(); }, { cls: 'gh', icon: 'target' }), chatLink() || D.btn('Close', close, { cls: 'pr' }))); });
   };
   /* the ways by hand, for when Claude did not take the request: only the owner's own computer reaches that mail server. Both are in the Claude app there */
-  D.workNow = function (rest) {
+  D.workNow = function (rest, why) {
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Collect work mail now' }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
-      h('div', { class: 'dlg-b' }, h('p', { text: (rest ? 'Your other accounts are being read. ' : '') + 'Only your own computer reaches your company\'s mail server, so this part starts there, in the Claude app. Do one of these:' }),
+      h('div', { class: 'dlg-b' }, why ? h('p', { id: 'work-why', text: D.names(D.pcAccounts()) + ' could not be started from here. ' + why }) : null, h('p', { text: (rest ? 'Your other accounts are being read. ' : '') + 'Only your own computer reaches your company\'s mail server, so this part starts there, in the Claude app. Do one of these:' }),
         way('Quickest', 'Ask Claude', 'On that computer, open a new chat with this sentence in it, and send it.', say(D.workLine(), 'say-work', true)),
-        D.workHand() ? way('', 'So that Collect now can start it next time', 'Your work mail task is saved only on that computer. Send this in a new chat in the Claude app there, once. Claude makes a task that this page can start.', say(D.connectLine(), 'say-relink', true)) : null,
+        D.workHand() ? way('', 'So that Collect now can start it next time', 'Its scheduled task was made by hand, so it is saved only on that computer. Link it once, and this page can start it.', D.btn('Link it', () => { close(); D.linkHand(); }, { icon: 'link', cls: 'sm', id: 'work-link' })) : null,
         way('', 'Or run its scheduled task', 'In the Claude app on that computer, press Scheduled on the left, then ' + D.WORKTASK + ', then Run now.', h('div', null, h('a', { class: 'btn sm', href: D.SCHED, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), h('span', { text: 'Open Scheduled' })))), h('p', { class: 'set-p3', text: 'New tasks show up here by themselves when it is done. It takes a few minutes.' })),
+      h('div', { class: 'dlg-f' }, D.btn('Close', close, { cls: 'pr' }))); }, 'dlg lg');
+  };
+  /* a task made by hand becomes one this page can start: one sentence, sent on that computer */
+  D.linkHand = function () {
+    const pc = D.pcAccounts();
+    D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Link ' + D.names(pc) }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
+      h('div', { class: 'dlg-b' }, h('p', { text: 'The scheduled task that reads ' + D.names(pc) + ' was made by hand, so it is saved only on your computer. It still runs at its time, but this page cannot start it or change its time. Do this once, on that computer:' }),
+        steps(['Send this in a new chat in the Claude app. The button opens that chat with the sentence already in it:', say(D.connectLine(), 'say-connect', true)], 'Claude makes a new scheduled task for this computer. If it asks whether it may, allow it.', 'When the new task has run once, Claude tells you, and you can delete the old one.')),
       h('div', { class: 'dlg-f' }, D.btn('Close', close, { cls: 'pr' }))); }, 'dlg lg');
   };
   D.collectNudge = function () {
@@ -215,7 +222,7 @@
     if (c === 'hand') return S.mailDocs.length || S.ws.demo || P.collectHide ? null : strip('mail', 'Let Claude collect your tasks.', 'It reads your mail, Slack and calendar, so you do not have to type them in.', 'Show me how', () => D.openSetting('sources'), () => { D.savePrefs({ collectHide: true }); D.render(); });
     if (!D.ownProcedure()) {
       const pc = D.pcAccounts(), one = pc[0], bad = D.accounts().map((a) => [a, D.accountState(a)]).find(([, x]) => x.k === 'bad'), late = pc.map((a) => [a, D.accountState(a)]).find(([, x]) => x.k === 'late' && x.days > 1);
-      if (one && D.pcUnlinked(one) && P.pcHide !== one.id) return strip('mail', one.label + (D.workHand() ? ' cannot be started from here.' : ' is not collected by itself yet.'), D.workHand() ? 'Its scheduled task is saved only on your computer. Linking it takes a minute there.' : 'It is on your company\'s own mail server. Linking it takes three minutes on your computer.', 'Show me how', () => D.accountHow(one), () => { D.savePrefs({ pcHide: one.id }); D.render(); });
+      if (one && D.pcUnlinked(one) && P.pcHide !== one.id) return strip('mail', one.label + (D.workHand() ? ' cannot be started from here.' : ' is not collected by itself yet.'), D.workHand() ? 'Its scheduled task is saved only on your computer. Linking it takes a minute there.' : 'It is on a mail server that only your computer reaches. Connecting it takes three minutes there.', D.workHand() ? 'Link it' : 'Show me how', () => (D.workHand() ? D.linkHand() : D.accountHow(one)), () => { D.savePrefs({ pcHide: one.id }); D.render(); });
       if (bad) return strip('alert', bad[0].label + ' could not be read.', bad[1].note, 'Show me', () => (bad[0].via === 'computer' ? D.openSetting('sources') : D.accountHow(bad[0])));
       if (late) return strip('mail', late[0].label + ' was last read ' + D.shortD(D.dayOf(S.review.sources[late[0].id].read_to)) + '.', 'It is read when your computer is on and the Claude app is open.', 'Collect it now', () => D.collectNow());
     }
