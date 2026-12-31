@@ -207,7 +207,7 @@
     S.inbox = list('inbox').map((x) => Object.assign({}, x.data, { id: x.id }));
     const cfg = g('config'), meta = g('meta');
     S.app = cfg.app || null; S.catsDoc = cfg.categories || null; S.rulesDoc = cfg.rules || null; S.rules = arr(cfg.rules && cfg.rules.items);
-    S.holidays = arr(cfg.holidays && cfg.holidays.items); S.ws = readWs(cfg.workspace); S.wsLoaded = true; S.logo = cfg.logo || null; S.weather = meta.weather || null;
+    S.holidays = arr(cfg.holidays && cfg.holidays.items); S.ws = readWs(cfg.workspace); S.wsLoaded = true; S.logo = cfg.logo || null; S.weather = meta.weather || null; S.release = meta.release || null;
     S.review = meta.review || null; S.deleted = meta.deleted || null; S.refresh = meta.refresh || null; S.stats = g('stats').weeks || null;
     emit();
   }
@@ -241,6 +241,7 @@
     /* a run writes here every few minutes: only its bar is drawn again (30-ui), so a half-typed note stays where it is */
     cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh'));
     one('meta/weather', (d) => { S.weather = d; });
+    one('meta/release', (d) => { S.release = d; });
     one('meta/review', (d) => { const prev = S.review; S.review = d; if (prev && d && d.at && d.at !== prev.at && D.toast) D.toast((D.ownProcedure && D.ownProcedure() ? 'Claude finished a refresh at ' : 'Claude finished collecting at ') + D.hmOf(d.at) + '.'); });
   }
 

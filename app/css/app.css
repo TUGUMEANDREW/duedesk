@@ -1227,3 +1227,4 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 .cn-s { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); color: var(--ink-3); } .cn-s.ok { color: var(--ok); font-weight: 600; }
 .say-app { display: grid; gap: 6px; margin-top: 8px; justify-items: start; } .say-app .say { width: 100%; margin-top: 0; } .acc-steps .fh, .say-app .fh { color: var(--ink-3); font-size: var(--fs-sm); display: block; margin-top: 4px; }
 @media (max-width: 520px) { .cn { grid-template-columns: 20px minmax(0, 1fr); } .cn > .btn, .cn > .cn-s { grid-column: 2; justify-self: start; } }
+.upd-steps { margin: 10px 0 12px 20px; padding: 0; display: grid; gap: 6px; color: var(--ink-2); }

@@ -110,6 +110,57 @@
       !own && !dark && P.tone !== 'white' ? row('Depth', 'How much colour the page carries.', D.seg([['light', 'Light'], ['medium', 'Medium'], ['deep', 'Deep']], ['light', 'deep'].includes(P.shade) ? P.shade : 'medium', (v) => pref('shade', v), 'Depth of the light page')) : null,
       !own && dark && P.dtone !== 'black' ? row('Depth', 'How dark the page is.', D.seg([['dim', 'Dim'], ['dark', 'Dark'], ['deep', 'Deep']], ['dim', 'deep'].includes(P.dshade) ? P.dshade : 'dark', (v) => pref('dshade', v), 'Depth of the dark page')) : null,
       h('p', { class: 'set-p3 swp' }, dark ? 'The light theme has its own page colour. ' : 'The dark theme has its own page colour. ', h('button', { type: 'button', class: 'lk', id: 'swp', text: dark ? 'Show light and set it' : 'Show dark and set it', on: { click: () => pref('theme', dark ? 'light' : 'dark') } }))]; };
+  /* ---------- updates ----------
+     The newest version is the latest release of the DueDesk repository on GitHub. Where the page can go online (a browser, the
+     Windows app) it asks api.github.com when About opens, at most every six hours, and sends nothing about the person. Inside Claude a page
+     cannot go online, so it shows what Claude's last collection wrote to meta/release. The Android app has no internet permission:
+     it opens the releases page in the phone's browser instead. */
+  const REPO = 'tugumeandrew/duedesk', REL = 'https://github.com/' + REPO + '/releases/latest', UKEY = 'cairn.upd', UHOURS = 6;
+  D.verParts = (v) => String(v || '').trim().replace(/^v/i, '').split(/[^0-9]+/).filter((x) => x !== '').slice(0, 4).map(Number);
+  /* 1 when a is newer than b, -1 when older, 0 when the same */
+  D.verCmp = (a, b) => { const x = D.verParts(a), y = D.verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
+  const okRel = (r) => !!r && typeof r === 'object' && D.verParts(r.version).length > 0;
+  const safeUrl = (u, dflt) => (/^https:\/\/github\.com\//.test(String(u || '')) ? String(u) : dflt);
+  D.updCanAsk = () => S.mode === 'local' && !D.host() && !window.claude && typeof fetch === 'function';
+  let updBusy = false, updErr = '', updMem = null; try { updMem = JSON.parse(localStorage.getItem(UKEY) || 'null'); } catch (e) { updMem = null; }
+  D.updRelease = () => (S.mode === 'claude' ? (okRel(S.release) ? S.release : null) : okRel(updMem) ? updMem : null);
+  D.updCheck = function (force) {
+    if (!D.updCanAsk() || updBusy) return;
+    if (!force && okRel(updMem) && Date.now() - Date.parse(updMem.checked_at || 0) < UHOURS * 36e5) return;
+    updBusy = true; updErr = ''; const c = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => c && c.abort(), 9000);
+    fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { signal: c ? c.signal : undefined, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } })
+      .then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'none' : 'http ' + r.status); return r.json(); })
+      .then((j) => { const zip = arr(j.assets).find((a) => a && /\.zip$/i.test(a.name || '')); const rel = { version: String(j.tag_name || '').replace(/^v/i, ''), name: String(j.name || ''), url: safeUrl(j.html_url, REL), zip: zip ? safeUrl(zip.browser_download_url, '') : '', published: String(j.published_at || ''), checked_at: D.nowISO() };
+        if (!okRel(rel)) throw new Error('none'); updMem = rel; try { localStorage.setItem(UKEY, JSON.stringify(rel)); } catch (e) { /* kept for this visit only */ } })
+      .catch((e) => { updErr = e && e.message === 'none' ? 'GitHub shows no release of DueDesk yet.' : 'github.com could not be reached. Check the connection and try again.'; })
+      .finally(() => { clearTimeout(t); updBusy = false; D.render(); });
+  };
+  /* how an update is put in, in each place */
+  const updSteps = (rel) => S.mode === 'claude' ? ['Download the zip of version ' + rel.version + ' with the button below. Do not unzip it.', 'Open your DueDesk project in Claude, press the + next to Context and choose that zip.', 'In the message box of that project, send the message below. Your tasks and settings stay as they are.']
+    : D.host() ? ['On the release page, download "DueDesk for Android.apk" from the zip, or the .apk itself.', 'Open it on this phone and press Update. It installs over this one, and your tasks stay.']
+    : navigator.platform && /^win/i.test(navigator.platform) ? ['On the release page, download the zip of version ' + rel.version + ' and unzip it.', 'Open the DueDesk folder and double-click "Install DueDesk on Windows.cmd". It replaces this version and keeps your tasks.']
+    : ['On the release page, download the zip of version ' + rel.version + '.', 'Put its files where this DueDesk is kept, over the old ones. Your tasks are kept in this browser and stay.'];
+  D.updDialog = function () {
+    const rel = D.updRelease(); if (!rel) return; const url = safeUrl(rel.url, REL), msg = 'Update my DueDesk from this zip.';
+    D.dialog((box, close) => { const copyMsg = () => { const done = () => D.toast('Copied. Paste it to Claude.'); if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(msg).then(done, () => D.toast('Select the message and copy it.')); else D.toast('Select the message and copy it.'); };
+      box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Update to ' + D.APP + ' ' + rel.version }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
+        h('div', { class: 'dlg-b' }, h('p', { style: 'color:var(--ink-2)', text: 'You have ' + D.VERSION + '. ' + (rel.published ? 'Version ' + rel.version + ' came out on ' + D.fullD(rel.published.slice(0, 10)) + '.' : '') }),
+          h('ol', { class: 'upd-steps' }, updSteps(rel).map((x) => h('li', { text: x }))),
+          S.mode === 'claude' ? h('input', { type: 'text', class: 'in', id: 'upd-msg', readonly: '', value: msg, 'aria-label': 'Message for Claude' }) : null),
+        h('div', { class: 'dlg-f' }, S.mode === 'claude' ? D.btn('Copy the message', copyMsg) : null,
+          h('a', { class: 'btn pr', id: 'upd-go', href: S.mode === 'claude' && rel.zip ? safeUrl(rel.zip, url) : url, target: '_blank', rel: 'noopener noreferrer' }, ic('download', 'sm'), h('span', { text: S.mode === 'claude' && rel.zip ? 'Download the zip' : 'Open the release page' })))); });
+  };
+  D.updRow = function () {
+    const rel = D.updRelease(), can = D.updCanAsk(), newer = rel && D.verCmp(rel.version, D.VERSION) > 0, seen = rel && rel.checked_at ? ' Checked ' + D.pretty(String(rel.checked_at).slice(0, 10)) + (D.hmOf(rel.checked_at) ? ' at ' + D.hmOf(rel.checked_at) : '') + '.' : '';
+    if (can && !updErr && P.sub && P.sub.setup === 'about' && !ui.setQ) D.updCheck(false);
+    const page = h('a', { class: 'btn', id: 'upd-page', href: REL, target: '_blank', rel: 'noopener noreferrer' }, ic('out', 'sm'), h('span', { text: 'Releases on GitHub' }));
+    if (newer) return row('Update available', 'Version ' + rel.version + ' is out. You have ' + D.VERSION + '.' + seen, [h('span', { class: 'tag soon', id: 'upd-tag', text: 'New version' }), D.btn('Update', () => D.updDialog(), { cls: 'pr', icon: 'download', id: 'upd-btn' })]);
+    if (rel) return row('Updates', 'This is the newest version.' + seen, [h('span', { class: 'tag ok', id: 'upd-tag', text: 'Up to date' }), can ? D.btn('Check again', () => D.updCheck(true), { id: 'upd-check', icon: 'reset' }) : null]);
+    if (can) return row('Updates', updBusy ? 'Asking GitHub for the newest version.' : updErr || 'Not checked yet.', updBusy ? h('span', { class: 'tag', id: 'upd-tag', text: 'Checking' }) : [D.btn('Check for updates', () => D.updCheck(true), { id: 'upd-check', icon: 'reset' }), updErr ? page : null]);
+    if (S.mode === 'claude') return row('Updates', 'A page inside Claude cannot go online, so Claude checks for a newer version each time it collects. It has not checked yet.', page);
+    return row('Updates', 'This app does not go online. Open the releases page to see if there is a newer version than ' + D.VERSION + '.', page);
+  };
+
   const sections = {
     look: () => [h('p', { class: 'set-lead', text: 'Kept on this device, so your phone and your desk can look different.' }),
       sub3('Ready-made looks', 'One click sets everything below. Start from the closest, then change what you like.'),
@@ -223,10 +274,11 @@
     sources: () => (S.mode === 'claude' ? [D.accountsSection(), h('h3', { class: 'set-h3', text: 'Collecting' }), D.sourcesSection().slice(1)] : [h('h3', { class: 'set-h3', text: 'How tasks get in' }), D.waysIn(), h('h3', { class: 'set-h3', text: 'Your accounts' }), D.accountsSection()]), data: () => D.dataSection().slice(1), install: () => D.installSection().slice(1),
     keys: () => [h('p', { class: 'set-lead', text: 'They work from any screen unless you are typing in a field.' }), D.KEYS.map(([k, d]) => row(d, null, k.split(' ').map((x) => (x === 'then' || x === 'or' ? h('span', { style: 'color:var(--ink-3);font-size:var(--fs-sm)', text: x }) : h('kbd', { text: x })))))],
     about: () => [h('div', { class: 'about-b' }, D.logo(52, { stone: 'var(--accent)' }), h('div', null, h('b', { text: D.APP + ' ' + D.VERSION }), h('span', { text: 'Mail and tasks, in order: everything that is due, on one desk.' }))),
+      D.updRow(),
       row('New here?', 'A short guide with pictures, and a one-minute tour of the screen.', [D.btn('Open the guide', () => D.go('guide'), { cls: 'pr', icon: 'help' }), D.btn('Take the tour', () => D.tour(), { icon: 'target' })]),
       row('Where your data lives', S.mode === 'claude' ? 'In the private database of this Claude artifact. Only people you share the artifact with can read it.' : 'In this browser on this device. Export a backup to move it.', h('span', { class: 'tag' + (S.mode === 'claude' ? ' acc' : ''), text: S.mode === 'claude' ? 'Claude database' : 'This device' })),
       row('Typefaces', 'All ' + (D.FONTS.length - 1) + ' typefaces, plus the serif heading faces, are under the SIL Open Font License 1.1. The licence files are in the fonts folder.', null),
-      row('Privacy', D.APP + ' has no analytics and loads nothing from other sites.' + (D.weatherOn && D.weatherOn() ? ' You turned on the weather, which asks open-meteo.com for your chosen place. Weather data by Open-Meteo.com (CC BY 4.0), free for personal, non-commercial use.' : ''), null),
+      row('Privacy', D.APP + ' has no analytics' + (D.updCanAsk() ? '. When you open this page it asks github.com for the number of the newest version, and sends nothing about you.' : ' and loads nothing from other sites.') + (D.weatherOn && D.weatherOn() ? ' You turned on the weather, which asks open-meteo.com for your chosen place. Weather data by Open-Meteo.com (CC BY 4.0), free for personal, non-commercial use.' : ''), null),
       row('Start again', 'Puts colours, fonts, layout and screens back to how the app came. Your tasks are not touched.', D.btn('Reset the look', () => D.ask('Reset the look?', 'Colours, fonts, layout, slicers, rows and the Today screen go back to how the app came. Your tasks and your workspace stay.', 'Reset', () => { for (const k of LOOK_KEYS) P[k] = copy(D.PREF_D[k]); D.savePrefs(); D.applyLook(); D.render(); D.toast('The look is back to how it came.'); }), { icon: 'reset' }))],
   };
   D.KEYS = [['N', 'New task'], ['[ or Ctrl+\\', 'Show or hide the sidebar'], ['Ctrl+K or /', 'Search and commands'], [', (comma)', 'Settings for this screen, beside it'], ['G then T', 'Go to Today'], ['G then K', 'Go to Tasks'], ['G then E', 'Go to Events'], ['G then M', 'Go to Mail'], ['G then A', 'Go to Alerts'], ['G then R', 'Go to Routines'], ['G then I', 'Go to Insights'], ['G then S', 'Go to Settings'], ['G then H', 'Open the guide'], ['B', 'Clear the backlog, one task at a time'], ['J or ↓', 'Next row'], ['K or ↑', 'Previous row'], ['Enter', 'Open the selected row'], ['X', 'Complete or reopen the selected task'], ['S', 'Snooze the selected task until tomorrow'], ['F', 'Show or hide the slicers'], ['Shift+click', 'Select several tasks'], ['1 to 6', 'Switch between the lists on a screen'], ['Esc', 'Close a window or panel'], ['?', 'Show this list']];

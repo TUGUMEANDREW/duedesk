@@ -1,4 +1,4 @@
-# DueDesk collection procedure 3.4
+# DueDesk collection procedure 3.5
 
 You are Claude. Follow this each time you collect for a DueDesk tracker. You read the owner's mail, chat, calendar and attachments, and write what they ask of the owner into the tracker database as tasks, events, alerts and one-line mail summaries. The owner should not have to type tasks in.
 
@@ -102,6 +102,7 @@ One document per account and day, `<date>_<account id>`. One row per thread, and
 ### Messages and the review
 
 - Answer every message in `inbox` that has no reply: `"<id>": { "status": "done", "reply": "What you did, in a sentence.", "replied_at": "<now>" }`. Never delete one by hand. If the owner asks for something to hold from now on, add it to `config/rules` in the owner's words: `{ "items": [{ "date": "<today>", "text": "…" }] }`.
+- `meta/release`, the newest version, for the About page (a page inside Claude cannot go online itself). Do this only if `meta/release.checked_at` is missing or more than a day old, and only if you can open web pages in this run. Read https://api.github.com/repos/tugumeandrew/duedesk/releases/latest and write the whole document: `{ "version": "<tag_name without the v>", "name": "<name>", "url": "<html_url>", "zip": "<browser_download_url of the asset whose name ends in .zip, or empty>", "published": "<published_at>", "checked_at": "<now>" }`. Write only addresses that start with https://github.com/. If the page cannot be read, write nothing and do not mention it: it must never stop or slow the run.
 - `meta/review`: `{ "at": "<now>", "by": "Claude", "headline": "The one sentence the owner should read first.", "recap": "What was read and done, in a few short sentences.", "sources": { "<account id>": { "state": "ok", "read_to": "<the time just before you listed it>" } }, "unreachable": [], "skipped": [] }`. For an account that failed use `"state": "unreachable"`, no `read_to`, and a `note` in plain words with what the owner can do about it, such as "The password was not accepted. Open Claude, Settings, Extensions, DueDesk Mail, and type it again." The page shows this note on the Today screen, with the steps to connect that account behind it. Give every account of your run an entry, and no other account. If the brief shows a review from earlier today, your headline and recap take its place: keep in them what is still true and add what is new.
 
 ## The first run
