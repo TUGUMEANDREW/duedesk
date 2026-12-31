@@ -54,7 +54,7 @@ and colours stay as they are.
 ## What is new in 3.7
 
 A review of all of DueDesk, screen by screen and rule by rule. No new screens: the
-same DueDesk with some sixty bugs fixed. The ones that mattered most:
+same DueDesk with more than forty bugs fixed. The ones that mattered most:
 
 **Collecting**
 - An event keeps its hour and its day. A time without its day ("12:00") was shown as
