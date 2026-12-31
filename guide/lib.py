@@ -33,7 +33,7 @@ STONE_AMBER = HexColor('#F2B23E')
 MK = json.load(open(SH + 'marks.json')) if os.path.exists(SH + 'marks.json') else {}
 VER = '3.6.0'
 SAY = 'Set up DueDesk for me from this zip, and make its scheduled task.'
-PG = {k: i + 2 for i, k in enumerate(('contents', 'start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'fix', 'windows', 'android', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
+PG = {k: i + 2 for i, k in enumerate(('contents', 'start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'fix', 'windows', 'android', 'link', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
 TEAL, PLUM, RUST, FOREST, AMBER, RED = HexColor('#0F766E'), HexColor('#7A2E8E'), HexColor('#B4441B'), HexColor('#1F7A3D'), HexColor('#B45309'), HexColor('#C2261F')
 TINT = {SLAB: HexColor('#EAEFFB'), ACC: HexColor('#EAEFFB'), TEAL: HexColor('#E3F3F1'), PLUM: HexColor('#F3E8F6'), RUST: HexColor('#FBEBE3'), FOREST: HexColor('#E6F3EA'), AMBER: HexColor('#FCF1DF'), INK: WASH}
 

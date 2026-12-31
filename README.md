@@ -9,7 +9,8 @@ it is in nobody's mail.
 
 It is a set of plain web files, so it also runs on Windows (as an app window),
 on Android (as an app) and in any browser. Claude cannot reach such a copy: there
-you swap a file with Claude when you want new tasks.
+you swap a file with Claude when you want new tasks. The Android app can also be
+linked to a DueDesk inside Claude, and then opens that one.
 
 Earlier versions were called Docket (2.0) and Cairn (2.1, 2.2). Some internal
 names still say `cairn` on purpose (browser storage keys `cairn.v1.*`, the
@@ -19,7 +20,7 @@ every update installs in place and keeps everyone's data.
 ## Contents
 
 - [Set it up](#set-it-up)
-- [What is new in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [What is new in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -46,8 +47,28 @@ Android or in a browser.
 
 **You have an earlier version?** Inside Claude: open your DueDesk project, add the
 new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
-Windows, run the installer of the new zip. On Android, open the new app file. Your
-tasks, notes, settings and colours stay as they are.
+Windows, run the installer of the new zip. On Android, press **Update** under
+**Settings**, **About** (before 3.6: open the new app file). Your tasks, notes, settings
+and colours stay as they are.
+
+## What is new in 3.6
+
+- **The Android app can be linked to a DueDesk inside Claude.** The first screen has
+  **Link to my DueDesk in Claude**, also under Settings, Install. A linked app opens
+  that page in the phone's browser, as a tab that belongs to the app. There is one
+  copy of the tasks, the one in Claude: nothing is copied or merged, so nothing can
+  double or clash. It needs the internet. What was typed into the phone before stays
+  there, put aside, and can be saved to a file for the page.
+- Inside Claude, Settings, Install has **Copy the link** for the phone.
+- **The Android app updates itself.** Once a day it asks GitHub for the newest
+  release. **Update** downloads it, checks the package name, the version and the
+  signing key, and hands it to Android's installer, which asks the person.
+- For that the app has two permissions, `INTERNET` and `REQUEST_INSTALL_PACKAGES`.
+  Its screens stay offline (`setBlockNetworkLoads`): only `Updater.java` goes online,
+  only to GitHub's hosts, and it sends nothing about the person.
+- An app older than 3.6 cannot update itself. Install 3.6 once by hand, over the old one.
+- An update is found only while this repository is public and the release has the zip
+  or the `.apk` attached. Attach both: the `.apk` is the smaller download.
 
 ## What is new in 3.5
 
@@ -57,8 +78,8 @@ tasks, notes, settings and colours stay as they are.
 - Where the page can go online (a browser, the Windows app) it asks
   `api.github.com` for the latest release when About opens, at most every six
   hours, and sends nothing about you. Inside Claude a page cannot go online, so
-  Claude checks once a day while it collects and writes `meta/release`. The Android
-  app still has no internet permission: About opens the releases page instead.
+  Claude checks once a day while it collects and writes `meta/release`. (The Android
+  app could not go online in 3.5. From 3.6 it can, see above.)
 - The check reads the public GitHub API, so it works only while this repository is
   public. While it is private, About says GitHub could not be reached.
 
@@ -148,7 +169,7 @@ the same file).
 |---|---|
 | `app/` | The app: `index.html`, `css/`, `js/` (numbered, loaded in order, no build step), `fonts/`, `icons/` |
 | `windows/` | `Install DueDesk on Windows.cmd`, `install.ps1`, the uninstaller and the icon |
-| `android/` | The Android wrapper (a WebView around `app/`), its build script and signer |
+| `android/` | The Android app: `MainActivity.java` (a WebView around `app/`, and the bridge), `Links.java` (which addresses are allowed), `Updater.java` and `ApkProvider.java` (updates), `LinkActivity.java` (`duedesk://link`), its build script and signer, and its tests (`test/`, `jvm-test/`) |
 | `claude-setup/` | What Claude follows: `START HERE.md` (set up and update), `refresh-procedure.md` (each collection), `by-hand.md` (swapping files), `helper-cli.js` (plans and checks every write), `CLAUDE.md` (goes to the top of the zip) |
 | `mail-tool/` | DueDesk Mail: `src/` (`boxes.js` finds the server and knows which password it wants, `mailbox.js` reads, `files.js` opens attachments, `names.js` names conversations), `manifest.json` (the form people fill in), `build.mjs`, `test/` |
 | `guide/` | The PDF guide: `build.py` draws it (contents page, links and bookmarks included) and stops if text runs off a page, `readme-shots.mjs` takes its screenshots |
@@ -180,6 +201,9 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node tests/t34-collect.mjs` | Collect now: what is sent, each reason Claude can give, nothing started twice, the bar and its messages, linking a task made by hand (build the page first) |
 | `node tests/t35-older.mjs` | The older bugs fixed in 3.4 and 3.4.1: undo, failed and late saves, two windows, renames, imports, long names (build the page first) |
 | `node tests/t36-update.mjs` | The update check on About: newer, up to date, offline, a private repository, Android, and inside Claude (GitHub is answered by the test) |
+| `node tests/t37-link.mjs` | The phone linked to a DueDesk in Claude, and the app updating itself, with a pretend phone (build the page first) |
+| `android/test/run.sh` | The updater's Java against a pretend GitHub: redirects, limits, damaged files. `LIVE=1` also asks the real one |
+| `android/jvm-test/run.sh` | The rest of the app's Java on the real Android classes of Android 7, 8, 11, 15 and 16 (Robolectric; needs Maven and Java 21) |
 | `node tests/t33-times.mjs` | The owner's days and times: the schedules made from them, starting from the page, changing and pausing, Collect now for every account, and Claude saying no (build the page first) |
 | `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
@@ -204,14 +228,18 @@ Two things are not in this repo and must be put back by hand before building the
 Android app:
 
 - `android/tools/`: apktool 2.9.3, android 4.1.1.4 stubs, dalvik-dx 16.0.1 and
-  apksig 2.3.0 (all from Maven Central or GitHub).
+  apksig 2.3.0 (from GitHub, Maven Central and Google's Maven repository).
 - `android/signing/cairn-release.p12`: the release key. Keep it private. An app
   signed with any other key cannot update the installed one.
 
 ## What has not been tested
 
 - The Windows installer on a real Windows PC.
-- The Android app on a real phone (its web layer is tested in Chrome).
+- The new parts of the Android app on a real phone. An earlier version was installed
+  and opened on one. Its web layer is tested in Chrome and its Java on the Android
+  classes, but nobody has yet seen on a phone: a DueDesk inside Claude in
+  the phone's browser, the tab that opens from the app, **Link the app on this phone**
+  from the page, **Paste**, and an update from the download to Android's installer.
 - Live weather.
 - The three-step setup by a second person in their own Claude account.
 - DueDesk Mail on a Mac. On Windows it was installed and read a company mailbox
