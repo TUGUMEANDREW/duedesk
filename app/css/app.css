@@ -481,7 +481,8 @@ kbd { font: 500 11px/1 var(--f-ui); padding: 3px 6px; border: 1px solid var(--ru
 .dlg-f { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 22px; border-top: 1px solid var(--rule); background: var(--wash); align-items: center; }
 .dlg-f .sp { flex: 1; color: var(--ink-3); font-size: var(--fs-sm); }
 .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; align-items: start; }
+.dlg .parse { padding: 0; align-items: center; }
 .pop { position: fixed; z-index: 50; min-width: 220px; max-width: min(360px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow-y: auto; background: var(--raise); border: 1px solid var(--rule-2); border-radius: var(--r-3); box-shadow: var(--shadow-2); padding: 6px; }
 .pop h5 { margin: 0; padding: 9px 10px 5px; font: 600 11px/1 var(--f-label); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
 .mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 10px; border-radius: var(--r-1); font-size: var(--fs-md); color: var(--ink); }

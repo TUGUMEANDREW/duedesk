@@ -57,7 +57,7 @@ await Promise.all([{ width: 1400, height: 900 }, { width: 390, height: 844 }].ma
   await p.evaluate(() => { const t = D.store.tasks.find((x) => x.status === 'open'); D.taskMenu(document.querySelector('#pane'), t); }); await wait(p); await grab(p);
   await p.evaluate(() => { D.closePop(); D.ui.sel = null; D.render(); }); await wait(p);
   // a slicer on, so Clear all and Save view show
-  await p.locator('#pane .slc-g button, #pane .slc button').first().click().catch(() => {}); await wait(p); await grab(p);
+  await p.locator('#pane .slc-g button, #pane .slc button').first().click().catch(() => {}); await p.locator('#pane').getByText('Clear all').first().waitFor({ timeout: 4000 }).catch(() => {}); await grab(p);
   // list menu (export / print)
   if (await p.locator('#btn-more').isVisible()) { await p.locator('#btn-more').click(); await wait(p); await grab(p); await p.keyboard.press('Escape'); }
   // import a file: the preview, then a backup: add or replace

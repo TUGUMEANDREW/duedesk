@@ -311,7 +311,7 @@ def link_phone(c):
         ['<b>Inside Claude</b>', 'Claude looks once a day while it collects.', 'Press <b>Update</b>, get the zip, and give it to Claude (%s).' % pg('fix')],
         ['<b>On a computer</b>', 'It looks when you open About.', 'Press <b>Update</b> and get the zip. On Windows, run the installer in it (%s). From the folder, put its files over the old ones.' % pg('windows')],
     ], color=FOREST, pad=4) - 12
-    note(c, 'New in 3.6', 'An older Android app has neither the link nor the update. Install 3.6 once by hand, over the old one (%s). Both were tested on a computer that plays the phone, not on a real phone yet.' % pg('android'), M, y, CW, AMBER)
+    note(c, 'If the app on your phone is older than 3.6', 'It has neither the link nor the update. Install the new one once by hand, over the old one (%s). Both were tested on a computer that plays the phone, not on a real phone yet.' % pg('android'), M, y, CW, AMBER)
     c.showPage()
 
 
