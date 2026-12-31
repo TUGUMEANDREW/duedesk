@@ -12,7 +12,7 @@ $appDir     = Join-Path $installDir 'app'
 $dataDir    = Join-Path $installDir 'data'
 $iconFile   = Join-Path $installDir 'duedesk.ico'
 
-if (-not (Test-Path (Join-Path $source 'index.html'))) {
+if (-not (Test-Path -LiteralPath (Join-Path $source 'index.html'))) {
     Write-Host '  The "files" folder is not next to this installer.'
     Write-Host '  Right-click the zip, choose "Extract All...", open the extracted DueDesk folder, then run the installer again.'
     exit 1
@@ -24,34 +24,34 @@ $broughtFrom = $null
 foreach ($old in @('Cairn', 'Docket')) {
     $oldDir  = Join-Path $env:LOCALAPPDATA $old
     $oldData = Join-Path $oldDir 'data'
-    if ((-not $broughtFrom) -and (Test-Path $oldData) -and (-not (Test-Path $dataDir))) {
+    if ((-not $broughtFrom) -and (Test-Path -LiteralPath $oldData) -and (-not (Test-Path -LiteralPath $dataDir))) {
         New-Item -ItemType Directory -Force -Path $installDir | Out-Null
         try {
-            Copy-Item -Recurse -Force -Path $oldData -Destination $dataDir
+            Copy-Item -Recurse -Force -LiteralPath $oldData -Destination $dataDir
             $broughtFrom = $old
         } catch {
-            if (Test-Path $dataDir) { Remove-Item -Recurse -Force -Path $dataDir }
+            if (Test-Path -LiteralPath $dataDir) { Remove-Item -Recurse -Force -LiteralPath $dataDir }
             Write-Host ('  Your ' + $old + ' data could not be copied. Close the ' + $old + ' window, then run this installer again.')
             exit 1
         }
     }
-    if (Test-Path $oldDir) {
+    if (Test-Path -LiteralPath $oldDir) {
         foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
             $oldLink = Join-Path $folder ($old + '.lnk')
-            if (Test-Path $oldLink) { Remove-Item -Force -Path $oldLink }
+            if (Test-Path -LiteralPath $oldLink) { Remove-Item -Force -LiteralPath $oldLink }
         }
         $oldApp = Join-Path $oldDir 'app'
-        if (Test-Path $oldApp) { Remove-Item -Recurse -Force -Path $oldApp }
-        Get-ChildItem -Path $oldDir -Filter '*.ico' -ErrorAction SilentlyContinue | Remove-Item -Force
+        if (Test-Path -LiteralPath $oldApp) { Remove-Item -Recurse -Force -LiteralPath $oldApp }
+        Get-ChildItem -LiteralPath $oldDir -Filter '*.ico' -ErrorAction SilentlyContinue | Remove-Item -Force
     }
 }
 
 # 2. Copy the app. The data folder is never touched, so an update keeps every task.
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-if (Test-Path $appDir) { Remove-Item -Recurse -Force -Path $appDir }
-Copy-Item -Recurse -Force -Path $source -Destination $appDir
-Copy-Item -Force -Path (Join-Path $PSScriptRoot 'duedesk.ico') -Destination $iconFile
+if (Test-Path -LiteralPath $appDir) { Remove-Item -Recurse -Force -LiteralPath $appDir }
+Copy-Item -Recurse -Force -LiteralPath $source -Destination $appDir
+Copy-Item -Force -LiteralPath (Join-Path $PSScriptRoot 'duedesk.ico') -Destination $iconFile
 
 # 3. Find a browser that can show DueDesk in its own window. Edge is part of Windows 10 and 11.
 $bases = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
@@ -60,7 +60,7 @@ $browser = $null
 foreach ($program in $programs) {
     foreach ($base in $bases) {
         $candidate = Join-Path $base $program
-        if ((-not $browser) -and (Test-Path $candidate)) { $browser = $candidate }
+        if ((-not $browser) -and (Test-Path -LiteralPath $candidate)) { $browser = $candidate }
     }
 }
 

@@ -14,22 +14,26 @@
   D.newTask = function (pre) {
     pre = pre || {};
     D.dialog((box, close) => {
+      /* what the title says beside the name of the task. A day that was picked below wins over one in the title */
+      let sent = false; const read = () => { const p = D.parseLine(val('nt-title'), { task: true, cats: S.catNames, spaces: spaceOpts(), noDate: !!val('nt-due') }); return p.title && p.found.length ? p : null; }, seen = h('div', { class: 'parse', id: 'nt-parse', hidden: '' });
+      const show = () => { const p = read(); seen.hidden = !p; seen.textContent = ''; if (p) D.put(seen, ['Understood:', p.found.map((x) => h('span', { text: x })), 'Title: ' + p.title]); };
       const go = () => {
+        if (sent) return;
         let title = val('nt-title'); if (!title) { D.toast('Give the task a title.', null, true); D.$('#nt-title').focus(); return; }
         const f = { title, due: val('nt-due'), opens: val('nt-open'), priority: val('nt-pri') || 'Normal', area: val('nt-space'), kind: val('nt-kind') || 'action', who: val('nt-who'), next: val('nt-next') };
-        if (!f.due) { const q = D.parseLine(title, { task: true, cats: S.catNames, spaces: spaceOpts() }); if (q.title && (q.due || q.priority || q.cat)) { f.title = q.title; f.due = q.due; if (q.priority) f.priority = q.priority; if (q.cat) f.cat = q.cat; if (q.space) f.area = q.space; if (q.opens) f.opens = q.opens; } }
+        { const q = read(); if (q) { f.title = q.title; if (q.due) f.due = q.due; if (q.priority) f.priority = q.priority; if (q.cat) f.cat = q.cat; if (q.space) f.area = q.space; if (q.opens && !f.opens) f.opens = q.opens; } }
         if (val('nt-cat')) f.cat = val('nt-cat');
         const note = val('nt-note'); if (note) f.log = [{ d: D.nowISO(), t: note, by: 'me' }];
-        close(); D.act.addTask(f);
+        sent = true; close(); D.act.addTask(f);
       };
       box.append(head('New task', close), h('div', { class: 'dlg-b' },
-        field('Title', inp('nt-title', { 'data-focus': '1', value: pre.title || '', placeholder: 'What needs doing', maxlength: '200', autocomplete: 'off' }), 'Dates typed here are understood too, for example "Submit the return fri !high".'),
+        field('Title', inp('nt-title', { 'data-focus': '1', value: pre.title || '', placeholder: 'What needs doing', maxlength: '200', autocomplete: 'off' }), 'Dates typed here are understood too, for example "Submit the return fri !high".'), seen,
         h('div', { class: 'g3' }, field('Due', D.dateField('nt-due', pre.due || (P.newDue === 'today' ? D.TODAY : P.newDue === 'tomorrow' ? D.addDays(D.TODAY, 1) : ''), { aria: 'Due date' })), field('Start', D.dateField('nt-open', pre.opens, { aria: 'Start date', none: 'Now' }), 'Hidden until then.'), field('Priority', D.select(D.PRI, pre.priority || (D.PR[P.newPri] != null ? P.newPri : 'Normal'), () => {}, { id: 'nt-pri' }))),
         h('div', { class: 'g3' }, field('Category', D.select(catOpts(), pre.cat || '', () => {}, { id: 'nt-cat' })), S.spaces.length ? field('Space', D.select(spaceOpts(), pre.area || (ui.space !== 'All' ? ui.space : spaceOpts()[0]), () => {}, { id: 'nt-space' })) : null, field('Type', D.select([['action', 'To do'], ['reply', 'Reply owed'], ['waiting', 'Waiting on someone']], pre.kind || 'action', () => {}, { id: 'nt-kind' }))),
         h('div', { class: 'g2' }, field('Person', inp('nt-who', { placeholder: 'Who it is with or for', maxlength: '80' })), field('Next step', inp('nt-next', { placeholder: 'The very next action', maxlength: '160' }))),
         field('Note', h('textarea', { class: 'in', id: 'nt-note', rows: '2', maxlength: '600' }))),
         h('div', { class: 'dlg-f' }, h('span', { class: 'sp', text: 'Ctrl + Enter saves' }), D.btn('Cancel', close), D.btn('Add task', go, { cls: 'pr' })));
-      submitOn(box, go);
+      submitOn(box, go); box.addEventListener('input', show); box.addEventListener('click', () => setTimeout(show, 0)); show();
     });
   };
 
@@ -40,6 +44,7 @@
         const title = val('ne-title'), d = val('ne-date'), st = val('ne-start'), en = val('ne-end'), link = val('ne-link');
         if (!title || !D.isYMD(d)) { D.toast('An event needs a title and a date.', null, true); return; }
         if (link && !/^https:\/\//.test(link)) { D.toast('The link must start with https://', null, true); return; }
+        if (st && en && en <= st) { D.toast('The event ends before it starts. Check the times.', null, true); D.$('#ne-end').focus(); return; }
         close(); D.act.addEvent({ title, date: d, all_day: !st, start: st ? d + 'T' + st : d, end: st && en ? d + 'T' + en : '', where: val('ne-where'), link, area: val('ne-space'), kind: val('ne-kind') || 'event', note: val('ne-note') });
       };
       box.append(head('New event', close), h('div', { class: 'dlg-b' },
@@ -96,14 +101,14 @@
       .concat(D.NAV.map((n) => ['Go to ' + n[1], n[2], () => D.go(n[0])]), [['Go to Settings', 'gear', () => D.openSetting('index')], ['Open the guide', 'help', () => D.go('guide')], ['Take the tour', 'target', () => D.tour()], ['Change the font', 'type', () => { D.openSetting('type'); }], ['Choose the slicers', 'sliders', () => { D.openSetting('slicers'); }], ['Choose how items open', 'window', () => { D.openSetting('layout'); }], ['Select several tasks', 'select', () => { D.savePrefs({ layout: 'list' }); P.sub.tasks = 'open'; ui.multi = new Set(); D.go('tasks'); ui.multi = new Set(); D.render(); }]],
         arr(S.ws.views).map((v) => ['View: ' + v.name, 'star', () => D.applyView(v)]),
         S.spaces.length > 1 ? [['Show everything', 'group', () => D.setSpace('All')]].concat(S.spaces.map((s) => ['Show only ' + s.id, 'group', () => D.setSpace(s.id)])) : [],
-        [['Switch to ' + (document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark') + ' theme', 'moon', () => { D.savePrefs({ theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark' }); D.applyLook(); D.render(); }], ['Use ' + (P.density === 'compact' ? 'comfortable' : 'compact') + ' rows', 'list', () => { D.savePrefs({ density: P.density === 'compact' ? 'roomy' : 'compact' }); D.applyLook(); D.render(); }],
+        [['Switch to ' + (D.isDark() ? 'light' : 'dark') + ' theme', 'moon', () => { D.savePrefs({ theme: D.isDark() ? 'light' : 'dark' }); D.applyLook(); D.render(); }], ['Use ' + (P.density === 'compact' ? 'comfortable' : 'compact') + ' rows', 'list', () => { D.savePrefs({ density: P.density === 'compact' ? 'roomy' : 'compact' }); D.applyLook(); D.render(); }],
           ['How tasks get in, and refresh', 'mail', () => D.syncDialog()], ['Import an update file', 'upload', () => D.pickImport()], ['Back up my data', 'save', () => D.backup()], ['Keyboard shortcuts', 'bolt', () => { D.openSetting('keys'); }]]).map((c) => ({ type: 'cmd', title: c[0], icon: c[1], run: c[2] }));
     D.dialog(function build(box, close) {
       const list = h('div', { class: 'pal-l', role: 'listbox', id: 'pal-list' });
       const fill = () => {
         const lq = D.lc(q).trim(), C = cmds().filter((c) => !lq || D.lc(c.title).includes(lq)), R = lq ? D.searchAll(q, 30) : [];
         items = (lq ? R.map((r) => ({ type: r.type, title: r.title, sub: r.sub, icon: r.type === 'task' ? 'tasks' : r.type === 'event' ? 'calendar' : r.type === 'mail' ? 'mail' : 'alert', run: () => { const tab = r.type === 'task' ? 'tasks' : r.type === 'event' ? 'events' : r.type === 'mail' ? 'mail' : 'alerts'; if (ui.tab !== tab && ui.tab !== 'today') D.go(tab); D.open(r.type, r.id); } })) : []).concat(C.slice(0, lq ? 6 : 40));
-        if (lq) items.push({ type: 'cmd', title: 'Add task: ' + q.trim(), icon: 'plus', run: () => { const p = D.parseLine(q, { task: true, cats: S.catNames, spaces: S.spaces.map((s) => s.id) }); const f = { title: p.title || q.trim() }; if (p.due) f.due = p.due; if (p.priority) f.priority = p.priority; if (p.cat) f.cat = p.cat; if (p.space) f.area = p.space; D.act.addTask(f); } });
+        if (lq) items.push({ type: 'cmd', title: 'Add task: ' + q.trim(), icon: 'plus', run: () => { const p = D.parseLine(q, { task: true, cats: S.catNames, spaces: S.spaces.map((s) => s.id) }); const f = { title: p.title || q.trim() }; if (p.due) f.due = p.due; if (p.opens) f.opens = p.opens; if (p.priority) f.priority = p.priority; if (p.cat) f.cat = p.cat; if (p.space) f.area = p.space; D.act.addTask(f); } });
         if (kb >= items.length) kb = Math.max(0, items.length - 1);
         list.textContent = ''; let lastType = '';
         items.forEach((it, i) => { const grp = it.type === 'cmd' ? 'Actions' : it.type === 'task' ? 'Tasks' : it.type === 'event' ? 'Events' : it.type === 'mail' ? 'Mail' : 'Alerts'; if (grp !== lastType) { list.append(h('h5', { text: grp })); lastType = grp; }
@@ -152,7 +157,7 @@
     if (mine.length) out.push(h('div', null, mine.map((a) => { const st = D.accountState(a), at = src[a.id] && src[a.id].read_to; return h('div', { class: 'src', 'data-src': a.id }, h('i', { class: 'pulse' + (st.k === 'ok' ? '' : ' warn') }), h('div', null, h('b', { text: a.label }), h('small', { text: (a.via === 'computer' ? 'Read by DueDesk Mail on your computer' : 'Read in the cloud') + (a.address ? ', ' + a.address : '') + (st.note ? '. ' + st.note : '') })), h('div', { class: 'when' }, at ? [D.shortD(D.dayOf(at)), h('br'), D.hmOf(at)] : st.text)); })));
     else out.push(h('div', null, names.map((k) => { const s = src[k] || {}, b = boxes.find((x) => x.id === k), ok = !s.state || s.state === 'ok';
       return h('div', { class: 'src' }, h('i', { class: 'pulse' + (ok ? '' : ' warn') }), h('div', null, h('b', { text: (b && b.label) || D.BOXL[k] || D.cap(k) }), h('small', { text: (b ? (b.via === 'computer' ? 'Read through your computer' : 'Read in the cloud') + (b.address ? ', ' + b.address : '') : k === 'calendar' ? 'Read in the cloud' : k === 'sheet' ? 'Read in the cloud, never written' : '') + (s.note ? '. ' + s.note : '') + (ok ? '' : '. State: ' + s.state) })), h('div', { class: 'when' }, s.read_to ? [D.shortD(D.dayOf(s.read_to)), h('br'), D.hmOf(s.read_to)] : '')); })));
-    if (rv && arr(rv.unreachable).length) out.push(h('div', { class: 'note-c', style: 'margin-top:12px' }, h('small', { text: 'Not reached last time' }), arr(rv.unreachable).join(', ')));
+    if (rv && arr(rv.unreachable).length) out.push(h('div', { class: 'note-c', style: 'margin-top:12px' }, h('small', { text: 'Not reached last time' }), arr(rv.unreachable).map((x) => (x && typeof x === 'object' ? [(D.accounts().find((a) => a.id === x.account) || {}).label || x.account, x.what, x.why].filter(Boolean).map((y) => String(y).replace(/\.$/, '')).join(', ') : String(x))).filter(Boolean).join('. ') + '.'));
     const c = D.collecting(), none = !D.preview() && (c === 'wait' || (!D.ownProcedure() && !clean(S.app && S.app.trigger_id) && !D.workOn()));
     out.push(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;padding-top:16px;align-items:center' }, none ? null : D.btn(D.collectLabel(), () => D.refresh(''), { cls: 'pr', icon: 'bolt', id: 'collect-now' }), D.btn('Tell Claude', () => D.tellDialog(), { icon: 'chat' }), /^https:\/\//.test(S.ws.chatUrl || '') ? h('a', { class: 'btn', href: S.ws.chatUrl, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), 'Open the chat') : null));
     out.push(h('p', { style: 'color:var(--ink-4);font-size:var(--fs-sm);margin-top:12px', text: D.ownProcedure() ? 'The button reads the cloud sources only. Mailboxes read through a computer refresh on their schedule, or when you ask Claude in a chat linked to that computer. Procedure: ' + String(S.app.procedure).replace('config/', '') + '.' : D.collectWords() + ' What you ticked, changed, noted or deleted stays as you left it.' }));
@@ -193,7 +198,7 @@
   };
   /* The Android app has no file input, so it hands files over through CairnHost (DocketHost in the first build). */
   D.host = function () { const H = window.CairnHost || window.DocketHost; return H && typeof H.save === 'function' ? H : null; };
-  D.hostImport = function () { const H = D.host(); if (!H) return; let t = ''; try { t = String(H.takeImport() || ''); } catch (e) { t = ''; } if (!t) { D.toast('No file was chosen.'); return; } if (t.length > 30e6) { D.toast('That file is too large to be a DueDesk backup.', null, true); return; } D.importText('', t); };
+  D.hostImport = function (why) { const H = D.host(); if (!H) return; let t = ''; try { t = String(H.takeImport() || ''); } catch (e) { t = ''; } if (!t) { D.toast(why === 1 ? 'That file is too large to be a DueDesk backup.' : why === 2 ? 'That file could not be read. Save it on this phone first, then choose it again.' : 'That file is empty.', null, true); return; } if (t.length > 30e6) { D.toast('That file is too large to be a DueDesk backup.', null, true); return; } D.importText('', t); };
   D.hostSaved = function (ok) { const f = hostDone; hostDone = null; if (f) f(!!ok); D.toast(ok ? 'Saved.' : 'The file was not saved.', null, !ok); };
   D.pickImport = function () {
     const H = D.host(); if (H) { try { H.pick(); } catch (e) { D.toast('The file picker could not open.', null, true); } return; }

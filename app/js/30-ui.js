@@ -54,7 +54,9 @@
     }
     return t;
   };
-  D.isDark = function () { const r = document.documentElement, mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)'); return P.theme === 'dark' || (P.theme === 'system' && (r.getAttribute('data-theme') === 'dark' || (r.getAttribute('data-theme') !== 'light' && !!(mq && mq.matches)))); };
+  /* the Android app says when the phone turns light or dark while DueDesk is open: its page is not started again for that */
+  let phoneDark = null; D.hostDark = (v) => { phoneDark = !!v; D.applyLook(); D.render(); };
+  D.isDark = function () { if (P.theme === 'system' && phoneDark != null) return phoneDark; const r = document.documentElement, mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)'); return P.theme === 'dark' || (P.theme === 'system' && (r.getAttribute('data-theme') === 'dark' || (r.getAttribute('data-theme') !== 'light' && !!(mq && mq.matches)))); };
   /* every colour on screen, worked out from the choices in Settings. Pure: the contrast checks in the tests read it too. */
   D.lookTokens = function (p, dark) {
     const a = D.hexIn(p.accent) || '#1D4ED8', T = dark ? D.darkTokens(a, p.dtone, p.contrast, p.dshade, p.darkBg) : D.lightTokens(a, D.TONES.some((x) => x[0] === p.tone) ? p.tone : 'tint', p.contrast, p.shade, p.lightBg), to = dark ? W : K;
@@ -126,7 +128,15 @@
   /* ---------- popovers and dialogs ---------- */
   const layer = () => D.$('#layer');
   D.closePop = () => { if (ui.pop) { ui.pop.remove(); ui.pop = null; document.removeEventListener('pointerdown', popOut, true); } };
-  function popOut(ev) { if (ui.pop && !ui.pop.contains(ev.target) && !(ui.popAnchor && ui.popAnchor.contains(ev.target))) D.closePop(); }
+  function popOut(ev) { if (ui.pop && !ui.pop.contains(ev.target) && !(ui.popAnchor && ui.popAnchor.contains(ev.target))) { const f = ui.pop.querySelector('input[type=date]'); if (f && f.__leave) f.__leave(); D.closePop(); } }
+  /* A date box in a small window. The calendar of the browser gives a whole date at once. Typing gives one after every key, and a click in a date that is
+     half typed completes it, so once a key was used the date waits for Enter, or for a click elsewhere. Escape leaves things as they were. */
+  D.pickDate = function (aria, val, onSet, o) {
+    let typed = false, over = false; const el = h('input', { type: 'date', class: 'in', value: val || '', min: o && o.min, 'aria-label': aria, on: {
+      keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); set(); } else if (/^(\d|Arrow(Up|Down)|Backspace|Delete)$/.test(ev.key)) typed = true; }, change: () => { if (!typed) set(); } } });
+    const set = () => { const v = el.value; if (over || !D.isYMD(v) || v < '2000' || (o && o.min && v < o.min)) return; over = true; D.closePop(); if (v !== (val || '')) onSet(v); };
+    el.__leave = () => { if (typed) set(); }; return h('div', { style: 'padding:6px 10px' }, el);
+  };
   D.pop = function (anchor, build, opts) {
     const same = ui.pop && ui.popAnchor === anchor; D.closePop(); if (same) return;
     const el = h('div', { class: 'pop', role: 'menu' }); build(el, D.closePop);
@@ -183,8 +193,10 @@
   D.check = (t) => h('button', { type: 'button', class: 'ck' + priClass(t.priority) + (t.kind === 'waiting' ? ' wait' : ''), role: 'checkbox', 'aria-checked': String(t.status === 'done'), 'aria-label': (t.status === 'done' ? 'Reopen: ' : 'Mark complete: ') + t.title, title: t.priority + ' priority. Click to ' + (t.status === 'done' ? 'reopen' : 'mark complete'), on: { click: (ev) => { ev.stopPropagation(); t.status === 'open' ? D.act.done(t) : D.act.reopen(t); } } }, h('i', null, ic('check')));
 
   /* ---------- selection and the detail pane ---------- */
-  D.open = (type, id) => { ui.sel = { type, id }; D.render(); };
-  D.closePeek = () => { ui.sel = null; D.render(); };
+  /* a note that was typed and not sent yet is saved when its window goes, as the other fields of that window are */
+  D.keepNote = (to) => { const s = ui.sel; if (to && s && s.type === to.type && s.id === to.id) return; const e = s && s.type === 'task' && document.getElementById('pk-note'), v = e ? e.value : '', t = s && S.taskById[s.id]; if (!clean(v) || !t || !e.closest('#peek') || e.closest('#peek').dataset.id !== 'task' + s.id) return; e.value = ''; D.act.note(t, v); };
+  D.open = (type, id) => { D.keepNote(); ui.sel = { type, id }; D.render(); };
+  D.closePeek = () => { D.keepNote(); ui.sel = null; D.render(); };
   const isSel = (type, id) => ui.sel && ui.sel.type === type && ui.sel.id === id;
 
   /* ---------- rows ---------- */
@@ -216,7 +228,7 @@
     const acts = ms ? null : h('div', { class: 'acts' },
       h('button', { type: 'button', class: 'act' + (t.pin ? ' on' : ''), title: t.pin ? 'Remove from Focus' : 'Pin to Focus', 'aria-label': t.pin ? 'Remove from Focus' : 'Pin to Focus', 'aria-pressed': String(!!t.pin), on: { click: (ev) => { ev.stopPropagation(); D.act.patchTask(t, { pin: !t.pin }, t.pin ? 'Removed from Focus' : 'Pinned to Focus'); } } }, ic('pin', 'sm')),
       h('button', { type: 'button', class: 'act', title: 'Snooze', 'aria-label': 'Snooze', on: { click: (ev) => { ev.stopPropagation(); D.snoozePop(ev.currentTarget, t); } } }, ic('clock', 'sm')),
-      h('button', { type: 'button', class: 'act', title: 'Add a note', 'aria-label': 'Add a note', on: { click: (ev) => { ev.stopPropagation(); ui.sel = { type: 'task', id: t.id, focus: 'pk-note' }; D.render(); } } }, ic('note', 'sm')),
+      h('button', { type: 'button', class: 'act', title: 'Add a note', 'aria-label': 'Add a note', on: { click: (ev) => { ev.stopPropagation(); const to = { type: 'task', id: t.id, focus: 'pk-note' }; D.keepNote(to); ui.sel = to; D.render(); } } }, ic('note', 'sm')),
       h('button', { type: 'button', class: 'act', title: 'More', 'aria-label': 'More actions', on: { click: (ev) => { ev.stopPropagation(); D.taskMenu(ev.currentTarget, t); } } }, ic('more', 'sm')));
     const go = (ev) => { if (ms || (ev && (ev.shiftKey || ev.ctrlKey || ev.metaKey))) { if (ev) ev.preventDefault(); D.togglePick(t.id); } else D.open('task', t.id); };
     return h('div', { class: 'row' + (isSel('task', t.id) ? ' sel' : '') + (t.status !== 'open' ? ' done' : '') + (ms ? ' ms' : '') + (picked ? ' picked' : ''), 'data-id': t.id, 'data-type': 'task', draggable: o.drag ? 'true' : null },
@@ -257,20 +269,25 @@
         t ? h('button', { type: 'button', class: 'btn sm gh', title: 'Open the task for this mail', 'aria-label': 'Open task: ' + r.subject, on: { click: (ev) => { ev.stopPropagation(); D.open('task', t.id); } } }, ic('tasks', 'sm'), h('span', { text: 'Task' }))
           : D.outstanding(r) || r.priority === 'Critical' || r.priority === 'High' ? h('button', { type: 'button', class: 'btn sm', title: 'Create a task from this mail', 'aria-label': 'Create task: ' + r.subject, on: { click: (ev) => { ev.stopPropagation(); D.mailToTask(r); } } }, ic('plus', 'sm'), h('span', { text: 'Task' })) : null)));
   };
-  D.mailToTask = (r) => D.act.addTask({ title: clean(r.action) || r.subject, source: 'mine', area: r.area || '', who: clean(String(r.from).replace(/\(.*?\)/g, '')), mail: [r.id], priority: r.priority === 'Critical' || r.priority === 'High' ? r.priority : 'Normal', next: '' }, 'Task created from this mail', () => D.act.unpatchMailRow(r, r, ['task'], '')).then((id) => { if (id) { D.act.patchMailRow(r, { task: id }); D.open('task', id); } });
+  /* one press, one task: a second one while the first is being saved is the same press */
+  /* go gives something when it worked. A press after a failure starts again at once */
+  const making = new Set(); D.once = (key, go) => { if (making.has(key)) return Promise.resolve(''); making.add(key); return Promise.resolve().then(go).then((x) => { if (x) setTimeout(() => making.delete(key), 1500); else making.delete(key); return x; }, (e) => { making.delete(key); throw e; }); };
+  D.mailToTask = (r) => D.once('mail' + r.id, () => D.act.addTask({ title: clean(r.action) || r.subject, source: 'mine', area: S.spaces.some((x) => x.id === D.mailArea(r)) ? D.mailArea(r) : r.area || '', who: clean(String(r.from).replace(/\(.*?\)/g, '')), mail: [r.id], priority: r.priority === 'Critical' || r.priority === 'High' ? r.priority : 'Normal', next: '' }, 'Task created from this mail', () => D.act.unpatchMailRow(r, r, ['task'], '')).then((id) => { if (id) { D.act.patchMailRow(r, { task: id }); D.open('task', id); } return id; }));
+  /* a deadline that is over closes by itself. Reopen keeps it: that is your word, and it stays */
+  D.overWhy = (a) => { const t = a.task && S.taskById[a.task]; return t && t.status !== 'open' ? 'Its task is closed' : 'The day has passed'; };
   D.alertRow = function (a) {
     const sev = a.severity === 'Critical' || a.severity === 'High';
     return h('div', { class: 'row mrow' + (isSel('alert', a.id) ? ' sel' : ''), 'data-id': a.id, 'data-type': 'alert' },
       h('div', { class: 'etime' }, D.shortD(a.date), h('small', { text: a.time || '' })),
       h('div', { class: 'row-b', role: 'button', tabindex: '0', 'aria-label': 'Open alert: ' + a.title, on: { click: () => D.open('alert', a.id), keydown: (ev) => { if (ev.key === 'Enter') D.open('alert', a.id); } } },
         h('div', { class: 'row-t' }, ui.filt.q ? D.mark(a.title) : a.title), a.advice ? h('div', { class: 'sum', text: a.advice }) : null,
-        h('div', { class: 'row-m' }, h('span', { class: 'tag' + (sev && a.status !== 'resolved' ? ' late' : ''), text: D.cap(a.type || 'alert') }), a.due ? h('span', { class: 'it', text: 'Due ' + D.pretty(a.due) }) : null, a.area ? h('span', { class: 'it' }, h('i', { class: 'dot', style: '--c:' + D.spaceColor(a.area) }), a.area) : null)),
+        h('div', { class: 'row-m' }, h('span', { class: 'tag' + (sev && !D.alertDone(a) ? ' late' : ''), text: D.cap(a.type || 'alert') }), a.status !== 'resolved' && D.alertDone(a) ? h('span', { class: 'it', text: D.overWhy(a) }) : null, a.due ? h('span', { class: 'it', text: 'Due ' + D.pretty(a.due) }) : null, a.area ? h('span', { class: 'it' }, h('i', { class: 'dot', style: '--c:' + D.spaceColor(a.area) }), a.area) : null)),
       h('div', { class: 'row-r' }, D.alertActs(a)));
   };
   /* the actions an alert needs, on the row itself, so nothing has to be opened first */
   D.alertActs = function (a) {
     const set = (patch, msg) => (ev) => { ev.stopPropagation(); D.act.patchAlert(a, patch, msg); }, b = (label, icon, fn, cls, title) => h('button', { type: 'button', class: 'btn sm' + (cls ? ' ' + cls : ''), title: title || null, 'aria-label': (title || label) + ': ' + a.title, on: { click: fn } }, ic(icon, 'sm'), h('span', { text: label }));
-    if (a.status === 'resolved') return h('div', { class: 'ra' }, h('span', { class: 'tag ok', text: 'Resolved' }), b('Reopen', 'undo', set({ status: 'open', resolved_at: '' }, 'Alert reopened'), 'gh', 'Reopen'));
+    if (D.alertDone(a)) return h('div', { class: 'ra' }, h('span', { class: 'tag ok', text: a.status === 'resolved' ? 'Resolved' : 'Over' }), b('Reopen', 'undo', set({ status: 'open', resolved_at: '' }, 'Alert reopened'), 'gh', 'Reopen'));
     return h('div', { class: 'ra' }, a.status === 'watching' ? b('Watching', 'eye', set({ status: 'open' }, 'Back to open alerts'), 'gh on', 'Stop watching') : b('Watch', 'eye', set({ status: 'watching' }, 'Now watching'), 'gh', 'Watch'),
       b('Resolve', 'check', set({ status: 'resolved', resolved_at: D.nowISO() }, 'Alert resolved'), 'pr', 'Resolve'));
   };
@@ -280,7 +297,7 @@
     D.pop(anchor, (el) => {
       const T = D.TODAY, nextMon = D.addDays(D.weekStart(T), 7);
       el.append(h('h5', { text: 'Snooze until' }), D.mi('Tomorrow', () => D.act.snooze(t, D.addDays(T, 1)), { right: D.pretty(D.addDays(T, 1)) }), D.mi('In 3 days', () => D.act.snooze(t, D.addDays(T, 3)), { right: D.pretty(D.addDays(T, 3)) }), D.mi('Next week', () => D.act.snooze(t, nextMon), { right: D.pretty(nextMon) }),
-        h('div', { style: 'padding:6px 10px' }, h('input', { type: 'date', class: 'in', 'aria-label': 'Snooze until a date', min: D.addDays(T, 1), on: { change: (ev) => { if (D.isYMD(ev.target.value)) { D.closePop(); D.act.snooze(t, ev.target.value); } } } })),
+        D.pickDate('Snooze until a date', '', (v) => D.act.snooze(t, v), { min: D.addDays(T, 1) }),
         D.snoozed(t) ? D.mi('Clear snooze', () => D.act.snooze(t, ''), { icon: 'x' }) : null);
     }, { right: true, noFocus: true });
   };
@@ -289,7 +306,7 @@
     D.pop(anchor, (el) => {
       const T = D.TODAY, opts = [['Today', T], ['Tomorrow', D.addDays(T, 1)], ['Next week', D.addDays(D.weekStart(T), 7)]];
       el.append(h('h5', { text: (o && o.title) || 'Set the date' }), opts.map(([l, d]) => D.mi(l, () => onSet(d), { right: D.pretty(d), checked: val === d })),
-        h('div', { style: 'padding:6px 10px' }, h('input', { type: 'date', class: 'in', value: val || '', 'aria-label': 'Pick a date', on: { change: (ev) => { if (D.isYMD(ev.target.value)) { D.closePop(); onSet(ev.target.value); } } } })),
+        D.pickDate('Pick a date', val, onSet),
         val && !(o && o.required) ? D.mi('Clear the date', () => onSet(''), { icon: 'x' }) : null);
     }, { noFocus: true });
   };
@@ -297,7 +314,7 @@
   D.dateBtn = (val, onSet, aria, o) => h('button', { type: 'button', class: 'in datebtn' + (o && o.boxed ? '' : ' bare'), 'aria-label': aria + ': ' + (val ? D.longD(val) : 'not set'), on: { click: (ev) => D.datePop(ev.currentTarget, val, onSet, o) } }, dateLabel(val, o && o.none, !(o && o.boxed)), ic('calendar', 'sm'));
   D.dateField = function (id, val, o) {
     const hid = h('input', { type: 'hidden', id, value: val || '' }), wrap = h('span', { class: 'datefield' }, hid);
-    const draw = () => { const old = wrap.querySelector('button'); const b = D.dateBtn(hid.value, (v) => { hid.value = v; draw(); const nb = wrap.querySelector('button'); if (nb) nb.focus(); }, (o && o.aria) || 'Date', Object.assign({ boxed: true }, o)); if (old) old.replaceWith(b); else wrap.append(b); };
+    const draw = () => { const old = wrap.querySelector('button'); const b = D.dateBtn(hid.value, (v) => { hid.value = v; hid.dispatchEvent(new Event('input', { bubbles: true })); draw(); const nb = wrap.querySelector('button'); if (nb) nb.focus(); }, (o && o.aria) || 'Date', Object.assign({ boxed: true }, o)); if (old) old.replaceWith(b); else wrap.append(b); };
     draw(); return wrap;
   };
   D.dupTask = (t) => D.act.addTask({ title: t.title, due: t.due, opens: t.opens, priority: t.priority, area: t.area, kind: t.kind, who: t.who, next: t.next, cat: t.cat, link: t.link, subs: t.subs.map((x) => ({ t: x.t, d: false })) }, 'Copy made');
@@ -321,7 +338,7 @@
   const textIn = (val, onSet, aria, ph, id) => h('input', { type: 'text', class: 'in bare', value: val || '', id, placeholder: ph || '', 'aria-label': aria, on: { change: (ev) => { const v = clean(ev.target.value); if (v !== (val || '')) onSet(v); }, keydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); } } });
   /* the rows on screen, in order, so an open item can step to the one before or after it */
   D.listIds = (type) => { const out = []; for (const el of D.$$('#pane [data-id][data-type="' + type + '"]')) { const id = el.getAttribute('data-id'); if (!out.includes(id)) out.push(id); } return out; };
-  D.stepSel = (dir) => { const s = ui.sel; if (!s) return false; const ids = D.listIds(s.type), i = ids.indexOf(s.id), n = ids[i + dir]; if (i < 0 || !n) return false; ui.sel = { type: s.type, id: n }; D.render(); return true; };
+  D.stepSel = (dir) => { const s = ui.sel; if (!s) return false; const ids = D.listIds(s.type), i = ids.indexOf(s.id), n = ids[i + dir]; if (i < 0 || !n) return false; D.keepNote(); ui.sel = { type: s.type, id: n }; D.render(); return true; };
   const pkNav = () => { const s = ui.sel, ids = s ? D.listIds(s.type) : [], i = s ? ids.indexOf(s.id) : -1; if (i < 0 || ids.length < 2) return null;
     return h('div', { class: 'pk-nav' }, h('button', { type: 'button', class: 'btn gh ico', title: 'Previous (K)', 'aria-label': 'Previous item', disabled: i === 0 ? '' : null, on: { click: () => D.stepSel(-1) } }, ic('up')), h('span', { class: 'num', text: (i + 1) + ' of ' + ids.length }), h('button', { type: 'button', class: 'btn gh ico', title: 'Next (J)', 'aria-label': 'Next item', disabled: i === ids.length - 1 ? '' : null, on: { click: () => D.stepSel(1) } }, ic('down'))); };
   const pkHead = (...nodes) => h('div', { class: 'pk-h' }, nodes, h('span', { class: 'sp' }), pkNav(), h('button', { type: 'button', class: 'btn gh ico', title: 'Close (Esc)', 'aria-label': 'Close details', on: { click: D.closePeek } }, ic('x')));
@@ -329,14 +346,15 @@
   const autoGrow = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
 
   function subsSec(t) {
-    const subs = t.subs, set = (next) => D.act.patchTask(t, { subs: next }, '', true), dn = subs.filter((x) => x.d).length;
-    const add = h('input', { type: 'text', class: 'in', id: 'pk-sub', placeholder: 'Add a step, then press Enter', 'aria-label': 'Add a step to the checklist', maxlength: '140', autocomplete: 'off', on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = clean(e.target.value); if (v) { e.target.value = ''; D.guideDone && D.guideDone('subs'); set(subs.concat([{ t: v, d: false }])); } } } } });
+    /* the list as it is at the moment of the click: inside Claude a change comes back a moment later than it was made, and a second click must not undo the first */
+    const subs = t.subs, set = (fn) => { const now = D.act.listNow(t, 'subs').map((y) => ({ t: y.t, d: !!y.d })), next = fn(now); if (next) D.act.patchTask(t, { subs: next }, '', true); }, at = (now, x, i) => (now[i] && now[i].t === x.t ? i : now.findIndex((y) => y.t === x.t)), dn = subs.filter((x) => x.d).length;
+    const add = h('input', { type: 'text', class: 'in', id: 'pk-sub', placeholder: 'Add a step, then press Enter', 'aria-label': 'Add a step to the checklist', maxlength: '140', autocomplete: 'off', on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = clean(e.target.value); if (v) { e.target.value = ''; D.guideDone && D.guideDone('subs'); set((now) => now.concat([{ t: v, d: false }])); } } } } });
     return h('div', { class: 'pk-sec' }, h('h4', null, 'Checklist', subs.length ? h('span', { class: 'num', text: dn + ' of ' + subs.length + ' done' }) : null),
       subs.length ? h('div', { class: 'prog sm', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(subs.length), 'aria-valuenow': String(dn), 'aria-label': 'Checklist progress' }, h('i', { style: 'width:' + Math.round((dn / subs.length) * 100) + '%' })) : null,
       h('div', { class: 'subs' }, subs.map((x, i) => h('div', { class: 'stp' + (x.d ? ' done' : '') },
-        h('button', { type: 'button', class: 'sbx', role: 'checkbox', 'aria-checked': String(!!x.d), 'aria-label': (x.d ? 'Untick: ' : 'Tick: ') + x.t, on: { click: () => set(subs.map((y, j) => (j === i ? { t: y.t, d: !y.d } : y))) } }, ic('check')),
-        h('input', { type: 'text', class: 'in bare', id: 'pk-sub-' + i, value: x.t, 'aria-label': 'Step ' + (i + 1), maxlength: '140', on: { change: (e) => { const v = clean(e.target.value); if (!v) set(subs.filter((y, j) => j !== i)); else if (v !== x.t) set(subs.map((y, j) => (j === i ? { t: v, d: y.d } : y))); }, keydown: (e) => { if (e.key === 'Enter') e.target.blur(); } } }),
-        h('button', { type: 'button', class: 'act', title: 'Remove this step', 'aria-label': 'Remove step ' + (i + 1), on: { click: () => set(subs.filter((y, j) => j !== i)) } }, ic('x', 'sm'))))), add);
+        h('button', { type: 'button', class: 'sbx', role: 'checkbox', 'aria-checked': String(!!x.d), 'aria-label': (x.d ? 'Untick: ' : 'Tick: ') + x.t, on: { click: () => set((now) => { const k = at(now, x, i); return k < 0 ? null : now.map((y, j) => (j === k ? { t: y.t, d: !y.d } : y)); }) } }, ic('check')),
+        h('input', { type: 'text', class: 'in bare', id: 'pk-sub-' + i, value: x.t, 'aria-label': 'Step ' + (i + 1), maxlength: '140', on: { change: (e) => { const v = clean(e.target.value); if (v !== x.t) set((now) => { const k = at(now, x, i); return k < 0 ? null : v ? now.map((y, j) => (j === k ? { t: v, d: y.d } : y)) : now.filter((y, j) => j !== k); }); }, keydown: (e) => { if (e.key === 'Enter') e.target.blur(); } } }),
+        h('button', { type: 'button', class: 'act', title: 'Remove this step', 'aria-label': 'Remove step ' + (i + 1), on: { click: () => set((now) => { const k = at(now, x, i); return k < 0 ? null : now.filter((y, j) => j !== k); }) } }, ic('x', 'sm'))))), add);
   }
   function peekTask(t) {
     const set = (patch, msg) => D.act.patchTask(t, patch, msg);
@@ -371,7 +389,7 @@
       h('div', { class: 'pk-main' },
         h('div', { class: 'pk-sec pk-next' }, h('h4', { text: 'Next step' }), textIn(t.next, (v) => set({ next: v }, 'Saved'), 'Next step', 'What happens next?', 'pk-next')),
         subsSec(t),
-        ev ? h('div', { class: 'pk-sec' }, h('h4', { text: 'On the calendar' }), h('button', { type: 'button', class: 'mref', on: { click: () => D.open('event', ev.id) } }, h('div', { class: 'a' }, h('b', { text: ev.title }), h('span', { class: 'num', text: D.pretty(ev.date) + (D.evTime(ev) ? ' ' + D.evTime(ev) : '') })))) : null,
+        ev ? h('div', { class: 'pk-sec' }, h('h4', { text: 'On the calendar' }), h('button', { type: 'button', class: 'mref', on: { click: () => D.open('event', ev.id) } }, h('div', { class: 'a' }, h('b', { text: ev.title }), ev.status === 'cancelled' ? h('span', { class: 'tag', text: 'Cancelled' }) : null, h('span', { class: 'num', text: D.pretty(ev.date) + (D.evTime(ev) ? ' ' + D.evTime(ev) : '') })))) : null,
         mails.length ? h('div', { class: 'pk-sec' }, h('h4', null, 'Linked mail', h('span', { class: 'num', text: mails.length })), mails.map((r) => h('button', { type: 'button', class: 'mref', on: { click: () => D.open('mail', r.id) } }, h('div', { class: 'a' }, h('b', { text: r.from }), h('span', { class: 'num', text: D.shortD(r.date) + ' ' + String(r.time || '').slice(0, 5) })), h('div', { class: 's', text: r.summary || r.subject })))) : null,
         D.fromFile('task', t.id),
         h('div', { class: 'pk-sec' }, h('h4', { text: 'Notes and history' }), h('div', { style: 'display:grid;gap:8px;margin-bottom:14px' }, note, h('div', { style: 'display:flex;gap:8px;align-items:center' }, D.btn('Add note', () => { const v = note.value; note.value = ''; D.act.note(t, v); }, { cls: 'sm' }), h('span', { style: 'color:var(--ink-4);font-size:var(--fs-xs)', text: 'Ctrl + Enter' }))), logList(t.log))))];
@@ -384,7 +402,7 @@
       /^https:\/\//.test(e.gcal_link || '') ? h('a', { class: 'btn', href: e.gcal_link, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), 'Open in calendar') : null,
       mineEv ? D.btn('Delete', () => { ui.sel = null; D.act.delEvent(e); }, { cls: 'gh dg', icon: 'trash' }) : null),
     h('div', { class: 'pk-b' },
-      h('div', null, h('div', { class: 'pk-kind' }, e.kind === 'deadline' ? 'Deadline' : 'Event', e.merged ? h('span', { class: 'tag', text: 'Same as a task' }) : null), title),
+      h('div', null, h('div', { class: 'pk-kind' }, e.kind === 'deadline' ? 'Deadline' : 'Event', e.status === 'cancelled' ? h('span', { class: 'tag', text: 'Cancelled' }) : null, e.merged ? h('span', { class: 'tag', text: 'Same as a task' }) : null), title),
       h('dl', { class: 'props' },
         prop('Date', mineEv ? dateIn(e.date, (v) => v && set(Object.assign({ date: v }, e.all_day ? { start: v } : { start: v + String(e.start).slice(10), end: e.end ? v + String(e.end).slice(10) : '' }), 'Moved to ' + D.pretty(v)), 'Date', { required: true }) : h('div', { class: 'val num', text: D.longD(e.date) + ' ' + e.date.slice(0, 4) })),
         prop('Time', h('div', { class: 'val num', text: e.all_day || !D.evTime(e) ? 'All day' : D.evTime(e) + (D.evEnd(e) ? ' to ' + D.evEnd(e) : '') })),
@@ -415,12 +433,12 @@
   }
   function peekAlert(a) {
     const set = (p, msg) => D.act.patchAlert(a, p, msg), t = a.task && S.taskById[a.task];
-    return [pkHead(a.status !== 'resolved' ? D.btn('Resolve', () => set({ status: 'resolved', resolved_at: D.nowISO() }, 'Alert resolved'), { cls: 'pr', icon: 'check' }) : D.btn('Reopen', () => set({ status: 'open', resolved_at: '' }, 'Alert reopened'), { icon: 'undo' }),
-      a.status === 'open' ? D.btn('Watch', () => set({ status: 'watching' }, 'Now watching'), { icon: 'eye' }) : null),
+    return [pkHead(!D.alertDone(a) ? D.btn('Resolve', () => set({ status: 'resolved', resolved_at: D.nowISO() }, 'Alert resolved'), { cls: 'pr', icon: 'check' }) : D.btn('Reopen', () => set({ status: 'open', resolved_at: '' }, 'Alert reopened'), { icon: 'undo' }),
+      a.status !== 'watching' && !D.alertDone(a) ? D.btn('Watch', () => set({ status: 'watching' }, 'Now watching'), { icon: 'eye' }) : null),
     h('div', { class: 'pk-b' },
       h('div', null, h('div', { class: 'pk-kind' }, D.cap(a.type || 'Alert') + ' alert', h('span', { class: 'num', style: 'color:var(--ink-4)', text: D.pretty(a.date) + ' ' + (a.time || '') })), h('div', { class: 'pk-title', style: 'padding:0;margin:6px 0 0', text: a.title })),
       a.advice ? h('div', { class: 'note-c hint' }, h('small', { text: 'What to do' }), a.advice) : null,
-      h('dl', { class: 'props' }, prop('Severity', h('div', { class: 'val', text: a.severity || 'Normal' })), prop('Status', h('div', { class: 'val', text: D.cap(a.status) })), a.due ? prop('Due', h('div', { class: 'val num', text: D.fullD(a.due) })) : null,
+      h('dl', { class: 'props' }, prop('Severity', h('div', { class: 'val', text: a.severity || 'Normal' })), prop('Status', h('div', { class: 'val', text: a.status !== 'resolved' && D.alertDone(a) ? 'Over. ' + D.overWhy(a) + '.' : D.cap(a.status || 'open') })), a.due ? prop('Due', h('div', { class: 'val num', text: D.fullD(a.due) })) : null,
         prop('Space', D.select([['', 'Not set']].concat(S.spaces.map((s) => [s.id, s.id])), a.area || '', (v) => set({ area: v }, v ? 'Moved to ' + v : 'Space cleared'), { bare: true, aria: 'Space' })), a.box ? prop('Found in', h('div', { class: 'val', text: D.BOXL[a.box] || a.box })) : null),
       t ? h('div', { class: 'pk-sec' }, h('h4', { text: 'Linked task' }), h('button', { type: 'button', class: 'mref', on: { click: () => D.open('task', t.id) } }, h('div', { class: 'a' }, h('b', { text: t.title }), h('span', { text: t.status === 'open' ? 'Open' : 'Done' })))) : null)];
   }
@@ -448,7 +466,7 @@
   D.navOrder = () => { const ord = arr(S.ws.nav && S.ws.nav.order), pos = (n) => { const i = ord.indexOf(n[0]); return i < 0 ? 100 + D.NAV.indexOf(n) : i; }; return D.NAV.slice().sort((a, b) => pos(a) - pos(b)); };
   D.navItems = () => D.navOrder().filter((n) => !arr(S.ws.nav && S.ws.nav.hidden).includes(n[0]));
   D.go = function (tab, o) {
-    if (ui.tab !== tab) { ui.kb = -1; ui.multi = null; if (!(o && o.keepSel)) ui.sel = null; if (!(o && o.keepView)) ui.filt.q = ''; }
+    if (ui.tab !== tab) { ui.kb = -1; ui.multi = null; if (!(o && o.keepSel)) { D.keepNote(); ui.sel = null; } if (!(o && o.keepView)) ui.filt.q = ''; }
     ui.tab = tab; ui.drawer = false; if (!(o && o.keepView)) { if (ui.view) ui.filt = D.blankFilt(); ui.view = ''; leaveView(); }
     D.savePrefs({ tab });
     try { if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab); } catch (e) { /* sandboxed */ }

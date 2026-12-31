@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "duedesk-mail",
   "display_name": "DueDesk Mail",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Lets Claude read your work mailbox from this computer, for DueDesk. It cannot send or delete.",
   "long_description": "For mailboxes that Claude cannot connect to by itself, such as a company's own mail server. Type the address and its normal password once. The mail server is found for you.\n\nClaude can then read your mail and its attachments, and save drafts for you to check and send. It has no way to send, delete, move or mark mail.\n\nYour password is kept in this computer's own password store. It goes only to your mail server, over an encrypted connection. A small list on this computer remembers which mails belong together, as codes only, without addresses or text.\n\nThis computer must be on, with the Claude app open, when Claude reads this mail.",
   "author": {

@@ -16,7 +16,7 @@
     if (ui.tour) { D.endTour(); return true; }
     if (ui.pop) { D.closePop(); return true; }
     if (ui.dlg) { if (!D.firstAsk()) D.closeDlg(); return true; }
-    if (typing) { t.blur(); return true; }
+    if (typing) { if (t.id === 'pk-title' && ui.sel) { const x = ui.sel.type === 'event' ? S.eventById[ui.sel.id] : S.taskById[ui.sel.id]; if (x) { t.value = x.title; t.__typed = false; } } t.blur(); return true; }
     if (ui.sel) { D.closePeek(); return true; }
     if (ui.panel) { D.closePanel(); return true; }
     if (ui.multi) { ui.multi = null; D.render(); return true; }
@@ -46,11 +46,11 @@
     if (k === 'f' && ui.tab === 'tasks') { const b = D.$('#btn-filter'); if (b) { ev.preventDefault(); b.click(); } return; }
     if (/^[1-6]$/.test(k)) { const tabs = D.$$('#pane .bar .tab'); if (tabs[Number(k) - 1]) { ev.preventDefault(); tabs[Number(k) - 1].click(); } return; }
     const c = cur(); if (!c) return;
-    if (k === 'Enter' && c.el && document.activeElement === document.body) { ev.preventDefault(); D.open(c.type, c.id); return; }
+    if (k === 'Enter' && c.el && !(t && t.closest && t.closest('button, a, [role=button], [role=menuitem], [role=checkbox], [tabindex="0"]'))) { ev.preventDefault(); D.open(c.type, c.id); return; }
     if (c.type !== 'task') return; const task = S.taskById[c.id]; if (!task) return;
     if (k === 'x') { ev.preventDefault(); task.status === 'open' ? D.act.done(task) : D.act.reopen(task); }
     else if (k === 's' && task.status === 'open') { ev.preventDefault(); D.act.snooze(task, D.addDays(D.TODAY, 1)); }
-    else if (k === 'e') { ev.preventDefault(); ui.sel = { type: 'task', id: task.id, focus: 'pk-title' }; D.render(); }
+    else if (k === 'e') { ev.preventDefault(); const to = { type: 'task', id: task.id, focus: 'pk-title' }; D.keepNote(to); ui.sel = to; D.render(); }
   });
 
   /* ---------- small global hooks ---------- */
@@ -102,5 +102,9 @@
   { const pane = document.getElementById('pane'); let tick = false; if (pane) pane.addEventListener('scroll', () => { if (tick) return; tick = true; requestAnimationFrame(() => { tick = false; if (D.spy) D.spy(); }); }, { passive: true }); }
   D.renderNow();
   D.boot();
-  if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    /* a newer DueDesk took over behind this page: the page on screen is still the old one until it is loaded again */
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => D.toast('A newer DueDesk is ready. Reload the page to use it.'), { once: true });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 })();

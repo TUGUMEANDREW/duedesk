@@ -167,17 +167,19 @@
 
   /* ---------- events ---------- */
   D.eventsIn = () => S.events.filter((e) => e.status !== 'cancelled' && D.inScope(e.area) && (!ui.filt.q || hit(hayEvent(e), words(ui.filt.q))));
-  D.evTime = (e) => (e.all_day || !e.start ? '' : D.hmOf(e.start));
+  D.evTime = (e) => (e.all_day || !e.start || D.isYMD(e.start) ? '' : D.hmOf(e.start));
   D.evEnd = (e) => (e.all_day || !e.end ? '' : D.hmOf(e.end));
   D.evSort = (a, b) => a.date.localeCompare(b.date) || (D.evTime(a) || '00:00').localeCompare(D.evTime(b) || '00:00') || a.title.localeCompare(b.title);
 
   /* ---------- mail ---------- */
   const needsAction = (r) => !!clean(r.action) && r.kind !== 'auto';
   const outstanding = (r) => { if (!needsAction(r)) return false; const t = r.task && S.taskById[r.task]; return !(t ? t.status !== 'open' : r.task && D.merge.isGone(S.deleted, 'tasks/' + r.task)); }; /* a task the owner deleted was dealt with */
-  D.mailIn = () => S.mailRows.filter((r) => D.inScope(r.area || (r.box === 'personal' ? 'Personal' : r.box === 'school' ? 'School' : 'Work')) && (!ui.filt.q || hit(hayMail(r), words(ui.filt.q))));
+  /* the space of a mail row: its own, or that of its mailbox. Every list and every count asks here, so a badge never says more than the list shows */
+  D.mailArea = (r) => { if (clean(r.area)) return r.area; const a = arr(S.ws.accounts).find((x) => x && x.id === r.box); return (a && clean(a.area)) || (r.box === 'personal' ? 'Personal' : r.box === 'school' ? 'School' : 'Work'); };
+  D.mailIn = () => S.mailRows.filter((r) => D.inScope(D.mailArea(r)) && (!ui.filt.q || hit(hayMail(r), words(ui.filt.q))));
   D.mailTabs = (rows) => {
     rows = rows || D.mailIn();
-    const newsRows = []; for (const n of S.news) for (const r of arr(n.rows)) newsRows.push(Object.assign({ date: n.date, news: true }, r));
+    const newsRows = []; for (const n of S.news) for (const r of arr(n.rows)) newsRows.push(Object.assign({ date: D.isYMD(n.date) ? n.date : D.isYMD(String(n.id).slice(0, 10)) ? String(n.id).slice(0, 10) : '', news: true }, r));
     newsRows.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
     return {
       action: rows.filter(outstanding), people: rows.filter((r) => r.kind === 'people' && r.box !== 'slack'), sent: rows.filter((r) => r.kind === 'mine'),
@@ -190,17 +192,19 @@
   /* ---------- alerts ---------- */
   const isDl = (a) => a.type === 'deadline';
   D.alertsIn = () => S.alerts.filter((a) => (ui.space === 'All' || !a.area || a.area === ui.space) && (!ui.filt.q || hit(hayAlert(a), words(ui.filt.q)))).sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || '')));
-  D.alertTabs = (rows) => { rows = rows || D.alertsIn(); return { open: rows.filter((a) => a.status === 'open' && !isDl(a)), watching: rows.filter((a) => a.status === 'watching' && !isDl(a)), deadlines: rows.filter((a) => isDl(a) && a.status !== 'resolved'), resolved: rows.filter((a) => a.status === 'resolved') }; };
+  /* over: resolved, or a deadline whose work is closed or whose day went by (05-merge). A status this page does not know counts as open, so no warning is ever out of sight */
+  D.alertDone = (a) => a.status === 'resolved' || D.merge.alertOver(a, S.taskById || {}, D.TODAY);
+  D.alertTabs = (rows) => { rows = rows || D.alertsIn(); return { open: rows.filter((a) => !isDl(a) && a.status !== 'watching' && a.status !== 'resolved'), watching: rows.filter((a) => a.status === 'watching' && !isDl(a)), deadlines: rows.filter((a) => isDl(a) && !D.alertDone(a)), resolved: rows.filter(D.alertDone) }; };
   D.ALERT_L = { open: 'Open', watching: 'Watching', deadlines: 'Deadlines', resolved: 'Resolved' };
 
   /* ---------- counts used by navigation: scope only, never the search box or filters ---------- */
   D.counts = () => {
     const ts = S.tasks.filter((t) => D.inScope(t.area)), L = ts.filter(live);
     const od = L.filter(overdue).length, td = L.filter((t) => mine(t) && !snoozed(t) && t.due === D.TODAY).length;
-    const mailRows = S.mailRows.filter((r) => D.inScope(r.area || 'Work'));
+    const mailRows = S.mailRows.filter((r) => D.inScope(D.mailArea(r)));
     return {
       overdue: od, today: td, needs: od + td, open: L.filter(mine).length, live: L.length, waitingLate: L.filter((t) => late(t) && !mine(t)).length, waiting: L.filter((t) => !mine(t)).length,
-      mail: mailRows.filter(outstanding).length, alerts: S.alerts.filter((a) => a.status === 'open' && !isDl(a) && (ui.space === 'All' || !a.area || a.area === ui.space)).length,
+      mail: mailRows.filter(outstanding).length, alerts: S.alerts.filter((a) => a.status !== 'watching' && a.status !== 'resolved' && !isDl(a) && (ui.space === 'All' || !a.area || a.area === ui.space)).length,
       events: S.events.filter((e) => !e.merged && e.status !== 'cancelled' && e.date === D.TODAY && D.inScope(e.area)).length,
     };
   };
@@ -238,7 +242,7 @@
     const T = D.TODAY, ws0 = D.weekStart(T), out = [], stored = (S.stats && S.stats.weeks) || {};
     const ts = S.tasks.filter((t) => D.inScope(t.area));
     for (let i = n - 1; i >= 0; i--) {
-      const ws = D.addDays(ws0, -7 * i), we = D.addDays(ws, 6), key = D.weekKey(ws);
+      const ws = D.addDays(ws0, -7 * i), we = D.addDays(ws, 6), key = D.isoWeek(D.addDays(ws, 3)); /* the middle of the week, so a week that starts on Sunday or Saturday finds its own numbers */
       let opened = ts.filter((t) => (t.opened || t.opens) >= ws && (t.opened || t.opens) <= we && (t.opened || t.opens) <= T).length, closed = ts.filter((t) => t.status === 'done' && t.closed >= ws && t.closed <= we).length;
       const st = stored[key]; if (i > 0 && st && ui.space === 'All') { opened = Math.max(opened, Number(st.opened) || 0); closed = Math.max(closed, Number(st.closed) || 0); }
       out.push({ ws, we, key, opened, closed, now: i === 0 });

@@ -43,6 +43,8 @@ function outline(root) {
   return { texts, files };
 }
 const show = (b, charset) => { try { return new TextDecoder(String(charset || 'utf-8').toLowerCase()).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); } };
+/* the lines a mail program or a mailing list puts under everything */
+const END = /^(--|_{3,}|-{3,}|sent from my\b|get outlook for\b|envoyé de|you received this message because|to unsubscribe|\[?(image|cid):)/i;
 /* where the mail being answered begins, at or after a line; -1 if there is none */
 function edge(L, from) {
   for (let i = Math.max(1, from); i < L.length; i++) { const s = L[i].trim(), next = (L[i + 1] || '').trim();
@@ -51,9 +53,16 @@ function edge(L, from) {
     if ((/^_{20,}$/.test(s) && /^\*?from:/i.test(next)) || (/^>/.test(s) && L.slice(i, i + 3).every((x) => /^\s*>/.test(x)))) return i; }
   return -1;
 }
+/* Did the writer answer below the lines they quote, or between them? Then the whole mail is new to read. "On Friday the auditor wrote:" with plain text
+   after it is a sentence, not the head of a quote. Under the head of an Outlook mail all is old, whatever it looks like */
+function below(L, cut) {
+  const q = (x) => /^\s*>/.test(x), s = L[cut].trim(), rest = L.slice(cut + 1).filter((x) => x.trim()); if (q(L[cut])) return rest.some((x) => !q(x) && !END.test(x.trim()));
+  if (!/^(on|le|am|el)\b/i.test(s)) return false; if (rest.length && !/:$/.test(s) && !q(rest[0])) rest.shift(); /* the head took two lines */
+  const at = rest.findIndex(q); return at < 0 ? !rest.slice(0, 6).some((x) => /^\*?(from|to|sent|date|subject|cc):/i.test(x.trim())) && !/@|\d{1,2}[:.h]\d{2}/.test(s) : rest.slice(at).some((x) => !q(x) && !END.test(x.trim()));
+}
 /* what was new in a reply: everything above the mail it answers. A forwarded mail is what the sender wants read, so it stays */
 export function newest(t, forwarded) {
-  const L = t.split('\n'); let cut = edge(L, 1); if (forwarded && cut >= 0) cut = edge(L, cut + 6); const kept = cut > 0 ? L.slice(0, cut).join('\n').trim() : t; return kept ? { text: kept, cut: cut > 0 } : { text: t, cut: false };
+  const L = t.split('\n'); let cut = edge(L, 1); if (forwarded && cut >= 0) cut = edge(L, cut + 6); if (cut > 0 && below(L, cut)) cut = -1; const kept = cut > 0 ? L.slice(0, cut).join('\n').trim() : t; return kept ? { text: kept, cut: cut > 0 } : { text: t, cut: false };
 }
 /* a mail with weeks of older mails below it: the new part and the first of the older ones, and how much was left out */
 export function top(t, keep) {
@@ -165,6 +174,7 @@ export class Mailbox {
   }
   /* a draft in the Drafts folder, for the person to read, change and send. Never sent from here. */
   draft({ to, cc, subject, text, reply_to }) {
+    if (reply_to && parseId(reply_to).address.toLowerCase() !== String(this.box.address).toLowerCase()) throw new Trouble('ask', 'That mail is in ' + parseId(reply_to).address + ', and the draft would go into ' + this.box.address + '. Leave "address" out for a reply.');
     return this.run(async (c) => {
       const p = await this.places(c); if (!p.drafts) throw new Trouble('mail', 'This mailbox has no Drafts folder.'); const mail = { from: this.box.address, to, cc, subject, text, date: new Date() };
       if (reply_to) { const o = await this.at(c, reply_to, async (f) => { const h = heads(f.headers), e = f.envelope || {}; return { mid: e.messageId, refs: ids(h.references), subject: e.subject || '', from: list(e.replyTo && e.replyTo.length ? e.replyTo : e.from).join(', ') }; });

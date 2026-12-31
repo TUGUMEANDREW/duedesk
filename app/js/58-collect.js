@@ -87,10 +87,21 @@
     if (Object.keys(patch).length) { try { await saveApp(patch); } catch (e) { ok = false; D.timesNo.push({ name: 'DueDesk', r: 'failed', e: { code: '', text: 'DueDesk could not note the new time' } }); } }
     return ok;
   };
-  D.saveTimes = async function (t) {
+  /* The accounts or the time zone changed, and with them who has to run and when. The change itself is saved already and stays, whatever Claude answers.
+     One after the other: two switches pressed quickly must not leave the times of the first */
+  let line = Promise.resolve();
+  D.retime = (zone) => (line = line.then(async () => {
+    if (!S.ws.collect || S.canWrite === false || S.mode !== 'claude' || D.ownProcedure() || D.preview()) return true;
+    /* before the first start nothing runs yet, and "Start collecting" sets the times */
+    if (D.collecting() === 'start') return zone ? D.saveTimes(D.times(), true) : true;
+    const ok = zone ? await D.saveTimes(D.times()) : await D.applyTimes(), x = D.timesNo.find((y) => zone || !y.hand);
+    if (!ok && x) D.toast(x.hand ? x.name + ': its scheduled task is saved only on your computer. Change its time there, in the Claude app, under Scheduled.' : 'Saved. The time of a scheduled task did not change with it. ' + D.whyNot(x.r, x.e, true) + ' Then open "When Claude collects" and press Save.', null, true);
+    return ok;
+  }).catch((e) => { console.error(e); return false; }));
+  D.saveTimes = async function (t, only) { /* only: note them, and leave Claude's tasks as they are */
     const c = { auto: t.auto, days: t.days.slice(), at: t.at };
     await D.act.saveWs({ collect: Object.assign(c, { words: D.timesWords(c), cloud: D.cronOf(c), computer: D.cronOf(c, true) }) }, '');
-    return S.mode !== 'claude' || D.ownProcedure() || D.preview() ? true : D.applyTimes(true);
+    return only || S.mode !== 'claude' || D.ownProcedure() || D.preview() ? true : D.applyTimes(true);
   };
 
   /* ---------- collect now, every account from one button ---------- */
@@ -122,16 +133,16 @@
     else if (r !== 'refused' && r !== 'gone') { notBefore = Date.now() + 5 * 6e4; settling = false; }
   };
   /* the cloud task that was switched on for one start and did not go off again: tried until it is off */
-  let offing = false;
+  let offing = false; const idle = () => S.app.cron === 'off' || (!app('cron') && !D.times().auto && !D.ownProcedure()); /* switched off, or made switched off from the start because the owner wanted no times */
   D.putOff = async (now) => {
-    if (!S.app || !S.app.left_on || S.app.cron !== 'off' || offing || (busy && !now) || S.canWrite === false || !S.mcp) return; offing = true; const e = D.lastErr, r = await D.askClaude('update_trigger', { trigger_id: app('trigger_id'), enabled: false }); if (!now) D.lastErr = e;
+    if (!S.app || !S.app.left_on || !idle() || offing || (busy && !now) || S.canWrite === false || !S.mcp) return; offing = true; const e = D.lastErr, r = await D.askClaude('update_trigger', { trigger_id: app('trigger_id'), enabled: false }); if (!now) D.lastErr = e;
     if (r === 'ok') { try { await saveApp({ left_on: '' }); } catch (x) { /* later */ } offing = false; D.tickProg(); } else if (r !== 'refused' || now) offing = false; return r;
   };
   D.onData(() => { if (S.mode === 'claude' && S.app && S.app.work_now) settle(); }); setInterval(() => { if (S.mode !== 'claude' || !S.app) return; if (S.app.work_now) settle(); if (S.app.left_on) D.putOff(); }, 6e4);
   /* Start a task's run now. One that is switched off is on for that moment only. A task that starts a new chat at each run refuses added text,
      so only a tracker with a procedure of its own sends it, and sends the start again without it when Claude says so */
   D.fireTask = async function (id, text) {
-    const off = app('trigger_id') === id && S.app.cron === 'off'; if (off) { const r0 = await D.askClaude('update_trigger', { trigger_id: id, enabled: true }); if (r0 !== 'ok') return r0; }
+    const off = app('trigger_id') === id && idle(); if (off) { const r0 = await D.askClaude('update_trigger', { trigger_id: id, enabled: true }); if (r0 !== 'ok') return r0; }
     let r = await D.askClaude('fire_trigger', D.ownProcedure() && text ? { trigger_id: id, text } : { trigger_id: id });
     if (r === 'failed' && D.ownProcedure() && text && D.lastErr.code === 'tool_error' && /text/i.test(D.lastErr.text)) r = await D.askClaude('fire_trigger', { trigger_id: id });
     const e = D.lastErr; if (off && await D.askClaude('update_trigger', { trigger_id: id, enabled: false }) !== 'ok' && await D.askClaude('update_trigger', { trigger_id: id, enabled: false }) !== 'ok') { try { await saveApp({ left_on: D.nowISO() }); } catch (x) { console.error(x); } }

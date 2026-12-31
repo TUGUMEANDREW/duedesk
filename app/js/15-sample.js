@@ -88,7 +88,7 @@
     ser('timesheet', 'Submit the timesheet', { open_dow: 5, due_dow: 5, covers: 'current', cat: 'Admin' });
     ser('backup-check', 'Check that the weekly backup ran', { active: false, suggested: true, open_dow: 1, due_dow: 1, covers: 'current', cat: 'Security', note: 'You did this on the last three Mondays.' });
     const wk = {}, ws0 = D.weekStart(T), nums = [[9, 7], [11, 12], [8, 9], [13, 10], [10, 11], [12, 13], [9, 10]];
-    nums.forEach((x, i) => { wk[D.weekKey(D.addDays(ws0, -7 * (nums.length - i)))] = { opened: x[0], closed: x[1], on_time: x[1] - 1, returns_due: 0, returns_on_time: 0 }; });
+    nums.forEach((x, i) => { wk[D.isoWeek(D.addDays(ws0, 3 - 7 * (nums.length - i)))] = { opened: x[0], closed: x[1], on_time: x[1] - 1, returns_due: 0, returns_on_time: 0 }; });
     return { tasks, events, mail, news, alerts, series,
       config: { rules: { items: [{ date: d(-20), text: 'Anything from Finance about month-end is High priority.', demo: true }, { date: d(-12), text: 'Newsletters never become tasks.', demo: true }] }, holidays: { items: [{ date: (Number(T.slice(0, 4)) + (T.slice(5) > '01-01' ? 1 : 0)) + '-01-01', name: 'New Year\'s Day', tentative: false }], updated: T } },
       meta: { review: { at: iso(0, '07:30'), by: 'Sample data', headline: 'The quarterly return closes at 17:00 today. Two items are overdue: the supplier reconciliation and a reply to Tom. One contract is two days past its promised date.', recap: 'Read 3 mailboxes and 2 calendars. 5 threads need an answer.', read_to: {}, sources: {}, skipped: [], unreachable: [], demo: true } },

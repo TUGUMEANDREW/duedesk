@@ -89,7 +89,7 @@
   };
   function chips() {
     const f = ui.filt, out = [], chip = (k, label, off) => h('span', { class: 'chip' }, h('span', { class: 'k', text: k }), label, h('button', { type: 'button', 'aria-label': 'Remove slicer ' + label, on: { click: () => { off(); touchFilter(); } } }, ic('x', 'sm')));
-    if (f.due) out.push(chip('Due', D.DUE_S[f.due] || D.pretty(f.due), () => { f.due = ''; }));
+    if (f.due) out.push(chip(D.CLOSED_S[f.due] ? 'Closed' : 'Due', D.DUE_S[f.due] || D.CLOSED_S[f.due] || (D.DUE_L[f.due] || '').replace(/^Due /, '') || D.pretty(f.due), () => { f.due = ''; }));
     for (const v of f.pri) out.push(chip('Priority', v, () => toggleIn(f.pri, v)));
     for (const v of f.cat) out.push(chip('Category', v || 'No category', () => toggleIn(f.cat, v)));
     for (const v of f.kind) out.push(chip('Type', D.KIND_L[v], () => toggleIn(f.kind, v)));
@@ -111,7 +111,7 @@
   const dropZone = (el, onDrop) => { el.addEventListener('dragover', (ev) => { ev.preventDefault(); el.classList.add('over'); }); el.addEventListener('dragleave', () => el.classList.remove('over')); el.addEventListener('drop', (ev) => { ev.preventDefault(); el.classList.remove('over'); const t = S.taskById[ev.dataTransfer.getData('text/plain')]; if (t) onDrop(t); }); return el; };
   function matrix(open) {
     const m = S.ws.matrix, rows = open.slice().sort(D.sorter()), by = { q1: [], q2: [], q3: [], q4: [] }; for (const t of rows) by[D.quadOf(t).q].push(t);
-    return [h('div', { class: 'mx' }, D.QUADS.map((q) => dropZone(h('section', { class: 'mx-q ' + q[0], style: '--qc:' + D.quadColor(q[0]), 'aria-label': q[1] }, h('div', { class: 'mx-h' }, h('b', { text: q[1] }), h('span', { text: q[2] }), h('span', { class: 'n', text: by[q[0]].length })), h('div', { class: 'mx-l' }, by[q[0]].length ? cut('mx' + q[0], by[q[0]], 25).map((t) => card(t, true)) : h('p', { class: 'mx-0', text: 'Nothing here.' }), moreBtn('mx' + q[0], by[q[0]].length, 25))), (t) => { if (D.quadOf(t).q !== q[0] || !t.quad) D.act.patchTask(t, { quad: q[0] }, 'Moved to ' + q[1]); }))),
+    return [h('div', { class: 'mx' }, D.QUADS.map((q) => dropZone(h('section', { class: 'mx-q ' + q[0], style: '--qc:' + D.quadColor(q[0]), 'aria-label': q[1] }, h('div', { class: 'mx-h' }, h('b', { text: q[1] }), h('span', { text: q[2] }), h('span', { class: 'n', text: by[q[0]].length })), h('div', { class: 'mx-l' }, by[q[0]].length ? cut('mx' + q[0], by[q[0]], 25).map((t) => card(t, true)) : h('p', { class: 'mx-0', text: 'Nothing here.' }), moreBtn('mx' + q[0], by[q[0]].length, 25))), (t) => { if (D.quadOf(t).q !== q[0]) D.act.patchTask(t, { quad: q[0] }, 'Moved to ' + q[1]); }))),
       h('p', { class: 'foot-n' }, 'Urgent means ' + (m.urgDays ? 'due within ' + plural(m.urgDays, 'day') : 'due today') + ' or overdue. Drag a card to place it yourself. ', h('button', { type: 'button', class: 'lk', id: 'mx-set', text: 'Change the rules', on: { click: () => D.openPanel('matrix') } }))];
   }
   function board(pool) {
@@ -119,6 +119,7 @@
     if (by === 'due') { for (const k of ['today', 'week', 'nextweek', 'later']) if (!groups.some((g) => g.k === k)) groups.push({ k, label: D.BUCKET_L[k], rows: [] }); groups.sort((a, b) => D.DUE_KEYS.indexOf(a.k) - D.DUE_KEYS.indexOf(b.k)); }
     const fri = () => { const e = D.weekEnd(T); let d = e; while ((D.dow(d) === 0 || D.dow(d) === 6) && d > T) d = D.addDays(d, -1); return d > T ? d : e > T ? D.addDays(T, 1) : T; };
     const drop = (g) => (t) => {
+      if (g.rows.includes(t)) return; /* back where it came from: nothing was asked for */
       if (by === 'due') { const d = g.k === 'today' ? T : g.k === 'week' ? fri() : g.k === 'nextweek' ? D.addDays(D.weekStart(T), 7) : g.k === 'later' ? D.addDays(D.weekStart(T), 14) : ''; if (g.k === 'overdue') D.toast('Tasks become overdue on their own. Drop it on another column to re-date it.'); else D.act.patchTask(t, { due: d, snooze: '' }, d ? 'Due ' + D.pretty(d) : 'Due date cleared'); return; }
       const v = g.label; if (by === 'cat') D.act.patchTask(t, { cat: v === 'No category' ? '' : v }, 'Category: ' + v); else if (by === 'pri') D.act.patchTask(t, { priority: v }, 'Priority: ' + v); else if (by === 'space') D.act.patchTask(t, { area: v === 'No space' ? '' : v }, 'Moved to ' + v);
     };
@@ -151,17 +152,19 @@
     el.textContent = '';
     const ts = Array.from(ui.multi).map((id) => S.taskById[id]).filter(Boolean), n = ts.length, vis = D.listIds('task'), end = () => { ui.multi = null; D.render(); };
     const run = (patch, msg) => { if (!n) { D.toast('Tick some tasks first.'); return; } D.act.patchMany(ts, patch, msg); end(); };
+    /* a task that is closed already keeps the day it was closed */
+    const shut = (status, word) => { const go = ts.filter((t) => t.status !== status), left = n - go.length; if (!n) { D.toast('Tick some tasks first.'); return; } if (go.length) D.act.patchMany(go, { status, closed: T, closed_by: 'me', snooze: '', hint: '' }, plural(go.length, 'task') + ' ' + word + (left ? '. ' + left + (left === 1 ? ' was' : ' were') + ' already' : '')); else D.toast(n === 1 ? 'That one is closed already.' : 'All of them are closed already.'); end(); };
     const menu = (label, icon, build) => h('button', { type: 'button', class: 'btn sm', on: { click: (ev) => D.pop(ev.currentTarget, build, { noFocus: true }) } }, ic(icon, 'sm'), h('span', { class: 'lbl', text: label }));
     const T = D.TODAY, nm = D.addDays(D.weekStart(T), 7);
     el.append(h('b', { class: 'num', text: n + ' selected' }),
       h('button', { type: 'button', class: 'lk', text: n < vis.length ? 'Select all ' + vis.length : 'Select none', on: { click: () => { ui.multi = new Set(n < vis.length ? vis : []); D.render(); } } }), h('span', { class: 'sp' }),
-      D.btn('Complete', () => run({ status: 'done', closed: T, closed_by: 'me', snooze: '', hint: '' }, plural(n, 'task') + ' marked complete'), { cls: 'sm pr', icon: 'check' }),
+      D.btn('Complete', () => shut('done', 'marked complete'), { cls: 'sm pr', icon: 'check' }),
       menu('Due', 'calendar', (p) => p.append(h('h5', { text: 'Set the due date' }), D.mi('Today', () => run({ due: T, snooze: '' }, 'Due today'), { right: D.pretty(T) }), D.mi('Tomorrow', () => run({ due: D.addDays(T, 1), snooze: '' }, 'Due tomorrow'), { right: D.pretty(D.addDays(T, 1)) }), D.mi('Next week', () => run({ due: nm, snooze: '' }, 'Due ' + D.pretty(nm)), { right: D.pretty(nm) }),
-        h('div', { style: 'padding:6px 10px' }, h('input', { type: 'date', class: 'in', 'aria-label': 'Pick a due date', on: { change: (ev) => { if (D.isYMD(ev.target.value)) { D.closePop(); run({ due: ev.target.value, snooze: '' }, 'Due ' + D.pretty(ev.target.value)); } } } })), D.mi('No due date', () => run({ due: '' }, 'Due date cleared'), { icon: 'x' }))),
+        D.pickDate('Pick a due date', '', (v) => run({ due: v, snooze: '' }, 'Due ' + D.pretty(v))), D.mi('No due date', () => run({ due: '' }, 'Due date cleared'), { icon: 'x' }))),
       menu('Priority', 'flag', (p) => p.append(h('h5', { text: 'Set the priority' }), D.PRI.map((x) => D.mi(x, () => run({ priority: x }, 'Priority: ' + x))))),
       menu('Category', 'group', (p) => p.append(h('h5', { text: 'Set the category' }), S.catNames.map((c) => D.mi(c, () => run({ cat: c }, 'Category: ' + c), { dot: D.catColor(c) })))),
       S.spaces.length > 1 ? menu('Space', 'side', (p) => p.append(h('h5', { text: 'Move to' }), S.spaces.map((sp) => D.mi(sp.id, () => run({ area: sp.id }, 'Moved to ' + sp.id), { dot: D.spaceColor(sp.id) })))) : null,
-      D.btn('Remove', () => { if (!n) { D.toast('Tick some tasks first.'); return; } D.ask('Remove ' + plural(n, 'task') + '?', 'They move to the Done list as removed. You can undo straight after.', 'Remove', () => run({ status: 'dropped', closed: T, closed_by: 'me', snooze: '', hint: '' }, plural(n, 'task') + ' removed'), true); }, { cls: 'sm gh dg', icon: 'trash' }),
+      D.btn('Remove', () => { if (!n) { D.toast('Tick some tasks first.'); return; } D.ask('Remove ' + plural(n, 'task') + '?', 'They move to the Done list as removed. You can undo straight after.', 'Remove', () => shut('dropped', 'removed'), true); }, { cls: 'sm gh dg', icon: 'trash' }),
       h('button', { type: 'button', class: 'btn sm gh ico', title: 'Stop selecting (Esc)', 'aria-label': 'Stop selecting', on: { click: end } }, ic('x', 'sm')));
   };
   D.views.tasks = function (w) {
@@ -193,8 +196,8 @@
     if (sub === 'open' && layout !== 'matrix') body.append(quickAdd());
     const none = () => { const el = nf || ui.filt.q || v ? null : D.elsewhere((sp) => S.tasks.filter((t) => t.area === sp && D.inTab(t, sub)).length); return el ? D.empty('Nothing ' + { open: 'open', waiting: 'waiting', upcoming: 'coming up', done: 'closed lately' }[sub] + ' in ' + ui.space, el.text + '.', el.btn) : D.empty(nf || ui.filt.q ? 'No task matches' : sub === 'overdue' ? 'Nothing overdue' : sub === 'done' ? 'Nothing closed lately' : 'Nothing here', nf || ui.filt.q ? 'Loosen the slicers or clear the search.' : sub === 'open' ? 'Add a task on the line above.' : D.BUCKET_N[sub] || '', nf || ui.filt.q ? D.btn('Clear the slicers', () => { ui.filt = D.blankFilt(); touchFilter(); }) : null); };
     if (sub === 'open') {
+      const boxes = S.ws.matrix.waiting ? B.open.concat(B.waiting) : B.open; if (layout === 'matrix' && boxes.length) { body.append(matrix(boxes)); return; }
       if (!B.open.length) { body.append(none()); return; }
-      if (layout === 'matrix') { body.append(matrix(S.ws.matrix.waiting ? B.open.concat(B.waiting) : B.open)); return; }
       if (layout === 'board') { body.append(board(pool)); return; }
       if (layout === 'table') { body.append(table(B.open)); return; }
       const groups = D.groupsOf(pool, P.group);
@@ -235,15 +238,15 @@
       const mon = (n) => D.addMonths(T.slice(0, 7) + '-01', n).slice(0, 7), info = (y) => { const X = dayItems(y); return X.length ? { cls: 'has', tip: plural(X.length, 'item') } : null; };
       w = D.twoCol(w, D.sideOn() ? h('aside', { class: 'sidecal', 'aria-label': 'Months' }, [0, 1, 2].map((n) => D.miniMonth(mon(n), info, (y) => { if (y < T) ui.agPast = true; ui.lim.ag = Math.max(ui.lim.ag || 21, 90); ui.calDay = y; ui.calJump = true; D.render(); }))) : null);
       const days = new Set(); for (const e of all) if (e.date >= T || ui.agPast) days.add(e.date);
-      if (L.tasks) for (const t of S.tasks) if (t.status === 'open' && t.due && (t.due >= T || ui.agPast) && D.inScope(t.area)) days.add(t.due);
+      if (L.tasks) for (const t of S.tasks) if (t.status === 'open' && t.due && (t.due >= T || ui.agPast) && D.inScope(t.area) && (!ui.filt.q || D.hitTask(t, ui.filt.q))) days.add(t.due);
       if (L.holidays) for (const d of Object.keys(S.holMap)) if (d >= T && D.diff(T, d) <= 60) days.add(d);
       days.add(T);
       const list = Array.from(days).sort(), horizon = ui.lim.ag || 21; let shown = 0;
       if (!ui.agPast && (all.some((e) => e.date < T))) w.append(h('button', { type: 'button', class: 'more', text: 'Show earlier days', on: { click: () => { ui.agPast = true; D.render(); } } }));
-      for (const y of list) { const items = dayItems(y); if (!items.length && y !== T && !(L.holidays && S.holMap[y])) continue; if (shown >= horizon) break; shown++;
+      let more = false; for (const y of list) { const items = dayItems(y); if (!items.length && y !== T && !(L.holidays && S.holMap[y])) continue; if (shown >= horizon) { more = true; break; } shown++;
         w.append(dayHead(y, items.length || null)); if (!items.length) w.append(h('p', { style: 'padding:12px 6px;color:var(--ink-4);font-size:var(--fs-sm);border-bottom:1px solid var(--rule)', text: y === T ? 'Nothing scheduled today.' : 'Public holiday.' }));
         for (const it of items) w.append(it.type === 'event' ? D.eventRow(it.x) : D.taskRow(it.x)); }
-      if (list.length > shown) w.append(h('button', { type: 'button', class: 'more', text: 'Show later days', on: { click: () => { ui.lim.ag = horizon + 21; D.render(); } } }));
+      if (more) w.append(h('button', { type: 'button', class: 'more', text: 'Show later days', on: { click: () => { ui.lim.ag = horizon + 21; D.render(); } } }));
       if (ui.calDay && ui.calJump) { const y = ui.calDay; ui.calJump = false; setTimeout(() => { const el = D.$('[data-day="' + y + '"]'); if (el) el.scrollIntoView({ block: 'start' }); }, 0); }
       return;
     }
@@ -280,6 +283,7 @@
       if (sub !== 'news' && at.some((x) => x.n || x.on)) g.push(h('div', { class: 'slc-g' }, h('span', { class: 'slc-l', text: 'Attachments' }), h('div', { class: 'slc-v' }, at.map((x) => D.tile(x, () => { ui.matt = ui.matt === x.k ? '' : x.k; D.render(); })))));
       const mside = D.sideOn() && P.slc.pos !== 'top', me = !g.length ? null : h('div', { class: 'slc' + (mside ? ' col' : ''), role: 'group', 'aria-label': 'Slicers' }, g, ui.box || ui.mpri || ui.matt ? h('div', { class: 'slc-end' }, h('button', { type: 'button', class: 'lk', text: 'Clear all', on: { click: () => { ui.box = ''; ui.mpri = ''; ui.matt = ''; D.render(); } } })) : null); if (me && mside) w = D.twoCol(w, me); else if (me) w.append(me); }
     const list = M[sub];
+    if (!total && ui.filt.q && S.mailRows.length) { w.append(D.empty('Nothing matches', 'No mail in this list holds "' + ui.filt.q + '".', D.btn('Clear the search', () => { ui.filt.q = ''; D.render(); }))); return; }
     if (!total && !S.news.length) { w.append(D.empty('No mail here yet', S.mode === 'claude' ? 'Claude writes one line per thread each time it collects.' : 'Claude reads your mail and writes one line per thread. This copy is on your device, so it gets them from an update file.', D.btn('How mail gets here', () => D.openSetting('sources')))); return; }
     if (!list.length) { w.append(D.empty(sub === 'action' ? 'Inbox zero' : 'Nothing here', sub === 'action' ? 'Every thread that asked for something has a closed task.' : ui.filt.q ? 'No mail matches the search.' : '')); return; }
     if (sub === 'news') { let last = ''; for (const r of cut('news', list, 50)) { if (r.date !== last) { w.append(dayHead(r.date)); last = r.date; } w.append(h('div', { class: 'row mrow' }, h('div', { class: 'etime', text: String(r.time || '').slice(0, 5) }), h('div', { class: 'row-b', style: 'cursor:default' }, h('div', { class: 'from', text: r.sender || '' }), h('div', { class: 'subj', text: r.title || '' }), r.line || r.brief ? h('div', { class: 'sum', text: r.line || r.brief }) : null), h('div', { class: 'row-r' }, r.topic ? h('span', { class: 'tag', text: r.topic }) : null))); } w.append(moreBtn('news', list.length, 50)); return; }

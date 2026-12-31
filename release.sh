@@ -4,8 +4,13 @@
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and android/signing/cairn-release.p12.
 # Neither is in the repo: see README.md.
 set -e -o pipefail
-V=3.6.0
+V=3.7.0
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+# One number in every place. A phone refuses an update whose code is not higher, and a hosted copy keeps its old files while sw.js names the old one
+IFS=. read -r a b c <<< "$V"; CODE=$((a * 10000 + b * 100 + c))
+for x in "app/js/00-util.js|D.VERSION = '$V'" "app/js/05-merge.js|M.VERSION = '$V'" "app/sw.js|'duedesk-$V'" "android/proj/apktool.yml|versionCode: '$CODE'" "android/proj/apktool.yml|versionName: $V" "android/build.sh|V:-$V" "guide/lib.py|VER = '$V'" "README.md|DueDesk-$V.zip"; do
+  grep -qF -- "${x#*|}" "$ROOT/${x%%|*}" || { echo "STOP: ${x%%|*} does not say ${x#*|}"; exit 1; }
+done
 OUT="$ROOT/dist"; P="$OUT/DueDesk-$V"; F="$P/files"
 cd "$ROOT/app" && for f in js/*.js; do node --check "$f"; done
 node "$ROOT/tools/build-helper.mjs" | tail -1

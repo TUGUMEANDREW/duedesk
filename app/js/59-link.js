@@ -18,9 +18,10 @@
     const s = String(text == null ? '' : text).trim(); if (!s) return { url: '', why: 'empty' };
     let claude = false;
     for (const raw of s.split(/\s+/)) {
-      const m = /https?:\/\/.*/i.exec(raw); if (!m) continue; let u = null;
-      try { u = new URL(m[0].replace(/[.,;:!?)\]>"'\u201d\u2019]+$/, '')); } catch (e) { continue; }
-      if (u.hostname !== 'claude.ai' || u.username || u.password || u.port) continue;
+      /* typed or copied without its beginning: claude.ai/... is meant */
+      const m = /https?:\/\/.*/i.exec(raw) || /(?:^|[(<"'])((?:www\.)?claude\.ai\/.*)/i.exec(raw); if (!m) continue; let u = null;
+      try { u = new URL((m[1] ? 'https://' + m[1] : m[0]).replace(/[.,;:!?)\]>"'\u201d\u2019]+$/, '')); } catch (e) { continue; }
+      if (!/^(www\.)?claude\.ai$/.test(u.hostname) || u.username || u.password || u.port) continue;
       if (PAGE.test(u.pathname)) return { url: 'https://claude.ai' + u.pathname.replace(/\/$/, ''), why: '' };
       claude = true;
     }

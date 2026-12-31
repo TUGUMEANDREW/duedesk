@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -57,8 +58,10 @@ public class MainActivity extends Activity {
     private volatile String pendingLink;
     private volatile String pendingRelease;
     private volatile boolean fresh;
-    private volatile boolean fetching;
-    private volatile boolean stop;
+    /** The number of the download that counts. Cancel, a new download and the end of the screen each make the one before it stop, without a word. */
+    private static volatile int turn;
+    /** Why the last chosen file gave nothing: 0 it did, 1 too large, 2 it could not be read. */
+    private int readWhy;
     private volatile int barColor = 0xFF1D4ED8;
 
     @Override
@@ -114,10 +117,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Light or dark, the size of letters, the language: Android would start the screen again for each, and a half-typed task would be gone. */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        if (web == null) {
+            return;
+        }
+        if (now.fontScale > 0) {
+            web.getSettings().setTextZoom(Math.round(now.fontScale * 100));
+        }
+        boolean dark = (now.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        js("window.D&&D.hostDark&&D.hostDark(" + dark + ")");
+    }
+
     @Override
     protected void onDestroy() {
-        stop = true;
+        /* a second copy that closed at once never had a page, so the download is not its own */
+        if (web != null) {
+            next();
+        }
         super.onDestroy();
+    }
+
+    private static synchronized int next() {
+        return ++turn;
     }
 
     @Override
@@ -140,7 +164,7 @@ public class MainActivity extends Activity {
                 return;
             }
             pendingImport = read(uri);
-            js("window.D&&D.hostImport&&D.hostImport()");
+            js("window.D&&D.hostImport&&D.hostImport(" + readWhy + ")");
         } else if (request == REQ_IMAGE) {
             if (uri == null) {
                 return;
@@ -204,6 +228,7 @@ public class MainActivity extends Activity {
 
     private byte[] bytes(Uri uri, int max) {
         InputStream in = null;
+        readWhy = 2;
         try {
             in = getContentResolver().openInputStream(uri);
             if (in == null) {
@@ -215,9 +240,11 @@ public class MainActivity extends Activity {
             while ((n = in.read(chunk)) > 0) {
                 buf.write(chunk, 0, n);
                 if (buf.size() > max) {
+                    readWhy = 1;
                     return null;
                 }
             }
+            readWhy = 0;
             return buf.toByteArray();
         } catch (Exception e) {
             return null;
@@ -358,11 +385,11 @@ public class MainActivity extends Activity {
     }
 
     /** Fetches the file, takes the app out of a release zip, checks it, and only then puts it where the installer may read it. */
-    private void fetch(String url) {
+    private void fetch(String url, final int mine) {
         File apk = ApkProvider.apk(this);
         File dir = apk.getParentFile();
-        File down = new File(dir, "download.tmp");
-        File part = new File(dir, "app.part");
+        File down = new File(dir, "download" + mine + ".tmp");
+        File part = new File(dir, "app" + mine + ".part");
         int why = 0;
         try {
             dir.mkdirs();
@@ -375,7 +402,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void at(long got, long all) {
                     long now = System.currentTimeMillis();
-                    if (now - last >= 300 || got == all) {
+                    if (mine == turn && (now - last >= 300 || got == all)) {
                         last = now;
                         tell("down", got / 1024, Math.max(0, all) / 1024);
                     }
@@ -383,17 +410,19 @@ public class MainActivity extends Activity {
 
                 @Override
                 public boolean stopped() {
-                    return stop;
+                    return mine != turn;
                 }
             });
-            tell("test", 0, 0);
+            if (mine == turn) {
+                tell("test", 0, 0);
+            }
             if (url.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
                 down.renameTo(part);
             } else {
                 Updater.apkFrom(down, part, MAX_APK);
             }
             why = check(part);
-            if (why == 0 && !part.renameTo(apk)) {
+            if (why == 0 && mine == turn && !part.renameTo(apk)) {
                 why = 2;
             }
         } catch (Updater.Fail e) {
@@ -403,7 +432,9 @@ public class MainActivity extends Activity {
         }
         down.delete();
         part.delete();
-        fetching = false;
+        if (mine != turn) {
+            return;
+        }
         if (why == 0) {
             tell("ready", 0, 0);
         } else {
@@ -625,22 +656,18 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void updGet(final String url) {
-            if (fetching) {
-                return;
-            }
-            fetching = true;
-            stop = false;
+            final int mine = next();
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    fetch(url);
+                    fetch(url, mine);
                 }
             }).start();
         }
 
         @JavascriptInterface
         public void updStop() {
-            stop = true;
+            next();
         }
 
         /** Android's own switch "Allow from this source", for this app. */

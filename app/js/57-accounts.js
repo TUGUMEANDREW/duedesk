@@ -45,7 +45,7 @@
 
   const newId = (kind) => { const used = new Set(D.accounts().map((a) => a.id)), base = kind === 'other' ? 'mail' : kind; if (!used.has(base)) return base; let n = 2; while (used.has(base + n)) n++; return base + n; };
   const newLabel = (kind) => { const name = kindOf(kind)[1], used = new Set(D.accounts().map((a) => a.label)); if (!used.has(name)) return name; let n = 2; while (used.has(name + ' ' + n)) n++; return name + ' ' + n; };
-  const saveOwn = (list, msg) => D.act.saveWs({ accounts: list }, msg);
+  const saveOwn = (list, msg) => D.act.saveWs({ accounts: list }, msg).then((ok) => { if (ok) D.retime(); return ok; });
   const ownList = () => arr(S.ws.accounts).filter((a) => a && a.id);
 
   /* an account the person added without a known provider: nobody can say yet how it connects */
@@ -87,7 +87,6 @@
   };
   /* an address inside a sentence becomes a link */
   const linked = (s) => { if (Array.isArray(s)) return s; const m = /https:\/\/[^\s),]+/.exec(s); return m ? [s.slice(0, m.index), h('a', { href: m[0].replace(/\.$/, ''), target: '_blank', rel: 'noopener', text: m[0].replace(/^https:\/\//, '').replace(/\.$/, '') }), s.slice(m.index + m[0].replace(/\.$/, '').length)] : s; };
-  D.linked = linked;
   D.accountNote = (a) => 'DueDesk account "' + a.label + '" (' + kindOf(a.kind)[1] + ')' + (a.address ? ', address ' + a.address : '') + (a.prov ? ', ' + provName(a.prov) : '') + '. Read it ' + (a.via === 'cloud' ? 'through the Claude connector' : a.via === 'computer' ? 'with DueDesk Mail on my computer' : 'when I ask for an update file') + '. File what you find under box id "' + a.id + '"' + (a.area ? ' and space "' + a.area + '"' : '') + '. Never store its password, PINs or sign-in codes.' + (a.on === false ? ' This account is turned off: do not read it until I turn it on.' : '');
 
   const copyBox = (text) => { const ta = h('textarea', { class: 'in', id: 'acc-note', rows: '4', readonly: '', 'aria-label': 'Setup note for Claude' }, text);

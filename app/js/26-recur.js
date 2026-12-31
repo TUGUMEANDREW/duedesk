@@ -122,7 +122,8 @@
     for (const r of S.series) {
       const custom = r.cadence === 'custom'; if (!r.active || (own && !custom)) continue; const sk = r.key || r.id; let list;
       /* the coming dates are written down, so the daily collection can open a task on a day nobody opens the page */
-      if (custom || inClaude) { const nx = arr(r.next); if (!nx.length || nx[0].due < T) writes.push(['series/' + r.id, { next: D.nextDue(r, 12).map((o) => ({ key: o.key, opens: o.opens, due: o.due, label: o.label })) }, true]); }
+      /* they are written again whenever they come out differently: the first one went by, or a holiday, a working day or the time zone changed */
+      if (custom || inClaude) { const nx = D.nextDue(r, 12).map((o) => ({ key: o.key, opens: o.opens, due: o.due, label: o.label })), id = (L) => arr(L).map((o) => o && [o.key, o.opens, o.due].join(' ')).join('|'); if (id(nx) !== id(r.next)) writes.push(['series/' + r.id, { next: nx }, true]); }
       if (custom) { const since = D.isYMD(r.since) ? r.since : T, L = Math.max(0, Math.min(90, num(r.lead, 0))), daily = D.cleanRule(r.rule).unit === 'day'; list = D.occurrences(r, D.addDays(T, -75), D.addDays(T, L * (r.leadWorking ? 2 : 1) + 8)).filter((o) => o.opens <= T && o.due >= since).slice(daily ? -1 : -2); }
       else list = D.periodsFor(r, T).filter((p) => p.opens <= T && (!r.since || p.due >= r.since));
       for (const p of list) { const id = 'R-' + sk + '-' + p.key; if (S.taskById[id] || D.merge.isGone(S.deleted, 'tasks/' + id) || S.tasks.some((t) => D.merge.isPeriod(t, r, p))) continue; /* the same period may be here already, opened by Claude under another number */

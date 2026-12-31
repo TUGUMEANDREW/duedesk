@@ -124,7 +124,7 @@
   const S = (D.store = {
     mode: 'boot', ready: false, canWrite: true, err: '',
     tasks: [], events: [], series: [], mailDocs: [], news: [], alerts: [], inbox: [],
-    app: null, catsDoc: null, holidays: [], rules: [], rulesDoc: null, ws: readWs(null), wsLoaded: false, review: null, refresh: null, stats: null,
+    app: null, catsDoc: null, holidays: [], holDoc: null, rules: [], rulesDoc: null, ws: readWs(null), wsLoaded: false, review: null, refresh: null, stats: null,
     loaded: {}, logo: null, weather: null, deleted: null,
   });
   const subs = [];
@@ -137,12 +137,19 @@
   const DAYS = ['opens', 'due', 'deadline', 'opened', 'closed', 'snooze', 'due0'], days = (d) => { const o = {}; for (const k of DAYS) if (d[k] !== undefined) o[k] = dayIn(d[k]); return o; }, lines = (x) => arr(x).filter((l) => l && typeof l === 'object');
   const normTask = (id, d) => Object.assign({ title: '', source: 'mine', area: '', kind: 'action', status: 'open', priority: 'Normal', opens: '', due: '', deadline: '', period: '', series: '', key: '', who: '', next: '', opened: '', closed: '', closed_by: '', snooze: '', hint: '', cat: '', quad: '', bin: '', event: '', via: '', link: '', due0: '', pin: false, me_at: '', claude_at: '' },
     d, days(d), { id, log: lines(d.log), mail: arr(d.mail), subs: arr(d.subs).filter((x) => x && typeof x === 'object' && clean(x.t)), priority: D.PR[d.priority] != null ? d.priority : 'Normal', status: d.status === 'done' || d.status === 'dropped' ? d.status : 'open' });
-  const normEvent = (id, d) => { const e = Object.assign({ title: '', date: '', start: '', end: '', all_day: false, kind: 'event', ecat: '', area: '', source: 'mine', cal: '', where: '', link: '', gcal_link: '', who: '', rsvp: '', status: 'confirmed', priority: 'Normal', task: '', merged: false, series: '', note: '', quad: '', me_at: '', claude_at: '' }, d, { id, log: lines(d.log), gids: arr(d.gids) }); if (!D.isYMD(e.date)) e.date = dayIn(e.date) || dayIn(e.start); return e; };
+  const normEvent = (id, d) => { const e = Object.assign({ title: '', date: '', start: '', end: '', all_day: false, kind: 'event', ecat: '', area: '', source: 'mine', cal: '', where: '', link: '', gcal_link: '', who: '', rsvp: '', status: 'confirmed', priority: 'Normal', task: '', merged: false, series: '', note: '', quad: '', me_at: '', claude_at: '' }, d, { id, log: lines(d.log), gids: arr(d.gids) }), G = D.merge, first = clean(e.start).slice(0, 10);
+    if (!D.isYMD(e.date)) e.date = dayIn(e.date) || dayIn(e.start); e.all_day = G.allDay(d);
+    /* an hour in UTC whose day was only cut out of the text (up to 3.6): the day is the owner's */
+    if (!e.all_day && e.date === first && !(d.mine && d.mine.date)) e.date = G.dayOf(e.start, D.tz, true) || e.date;
+    for (const f of ['start', 'end']) if (clean(e[f])) e[f] = G.fullTime(e.date, e[f]); return e; };
+  /* The days above depend on the workspace's time zone, which can load after the tasks do: then they are read again */
+  let rawT = [], rawE = [], inT = '', inE = '';
+  const zone = () => D.setZone(S.ws.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const readT = (a) => { rawT = a; inT = D.tz; S.tasks = a.map((x) => normTask(x.id, x.data)); }, readE = (a) => { rawE = a; inE = D.tz; S.events = a.map((x) => normEvent(x.id, x.data)); };
 
   /* derived lookups, rebuilt once per data change */
   function derive() {
-    const ws = S.ws;
-    D.setZone(ws.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    const ws = S.ws; zone(); if (inT && inT !== D.tz) readT(rawT); if (inE && inE !== D.tz) readE(rawE);
     D.weekStartsOn = [0, 1, 6].includes(ws.weekStart) ? ws.weekStart : 1;
     const names = [];
     for (const c of arr(S.catsDoc && S.catsDoc.items)) if (c && clean(c.name) && !names.includes(c.name)) names.push(c.name);
@@ -200,8 +207,7 @@
   window.addEventListener('storage', (ev) => { if (S.mode !== 'local') return; if (ev.key === null) { local.load(); pull(); return; } const c = String(ev.key).indexOf(LS) === 0 ? ev.key.slice(LS.length) : ''; if (!COLLS.includes(c)) return; try { local.data[c] = JSON.parse(ev.newValue || '{}') || {}; } catch (e) { return; } pull(); });
   function pull() { /* local home -> state */
     const g = (c) => local.data[c] || {}, list = (c) => Object.keys(g(c)).map((id) => ({ id, data: g(c)[id] || {} }));
-    S.tasks = list('tasks').map((x) => normTask(x.id, x.data));
-    S.events = list('events').map((x) => normEvent(x.id, x.data));
+    S.ws = readWs(g('config').workspace); zone(); readT(list('tasks')); readE(list('events'));
     S.series = list('series').map((x) => Object.assign({ active: false, suggested: false }, x.data, { id: x.id }));
     S.mailDocs = list('mail').map((x) => Object.assign({}, x.data, { id: x.id }));
     S.news = list('news').map((x) => Object.assign({}, x.data, { id: x.id }));
@@ -209,7 +215,7 @@
     S.inbox = list('inbox').map((x) => Object.assign({}, x.data, { id: x.id }));
     const cfg = g('config'), meta = g('meta');
     S.app = cfg.app || null; S.catsDoc = cfg.categories || null; S.rulesDoc = cfg.rules || null; S.rules = arr(cfg.rules && cfg.rules.items);
-    S.holidays = arr(cfg.holidays && cfg.holidays.items); S.ws = readWs(cfg.workspace); S.wsLoaded = true; S.logo = cfg.logo || null; S.weather = meta.weather || null; S.release = meta.release || null;
+    S.holDoc = cfg.holidays || null; S.holidays = arr(cfg.holidays && cfg.holidays.items); S.wsLoaded = true; S.logo = cfg.logo || null; S.weather = meta.weather || null; S.release = meta.release || null;
     S.review = meta.review || null; S.deleted = meta.deleted || null; S.refresh = meta.refresh || null; S.stats = g('stats').weeks || null;
     emit();
   }
@@ -225,8 +231,7 @@
     const fail = (what) => (e) => { if (e && e.code === 'revoked') { S.mode = 'none'; S.err = 'Access to the tracker database was removed.'; emit(); } else D.toast && D.toast('Could not load ' + what + '. Reopen the page to retry.', null, true); };
     const coll = (name, fn) => cdb.collection(name).onSnapshot((s) => { fn(s.docs.map((d) => ({ id: d.id, data: d.data() || {} }))); S.loaded[name] = true; if (S.loaded.tasks) S.ready = true; emit(); }, fail(name));
     const one = (path, fn) => cdb.doc(path).onSnapshot((s) => { fn(s.exists ? s.data() : null); S.loaded[path] = true; emit(); }, fail(path));
-    coll('tasks', (a) => { S.tasks = a.map((x) => normTask(x.id, x.data)); });
-    coll('events', (a) => { S.events = a.map((x) => normEvent(x.id, x.data)); });
+    coll('tasks', readT); coll('events', readE);
     coll('series', (a) => { S.series = a.map((x) => Object.assign({ active: false, suggested: false }, x.data, { id: x.id })); });
     coll('mail', (a) => { S.mailDocs = a.map((x) => Object.assign({}, x.data, { id: x.id })); });
     coll('news', (a) => { S.news = a.map((x) => Object.assign({}, x.data, { id: x.id })); });
@@ -235,7 +240,7 @@
     one('config/rules', (d) => { S.rulesDoc = d; S.rules = arr(d && d.items); });
     one('config/app', (d) => { S.app = d; });
     one('config/categories', (d) => { S.catsDoc = d; });
-    one('config/holidays', (d) => { S.holidays = arr(d && d.items); });
+    one('config/holidays', (d) => { S.holDoc = d; S.holidays = arr(d && d.items); });
     one('config/workspace', (d) => { S.ws = readWs(d); S.wsLoaded = true; });
     one('config/logo', (d) => { S.logo = d; });
     one('meta/deleted', (d) => { S.deleted = d; });
@@ -319,6 +324,13 @@
   A.wrote = (t, patch) => keepDue(t, patch);
   /* inside Claude the data shows a saved change a moment later; the score in the message counts it at once */
   const shownDone = (id) => { const live = S.tasks.find((x) => x.id === id); if (live && live.status !== 'done') { live.status = 'done'; live.closed = D.TODAY; } };
+  /* The checklist and the notes are lists, stored whole. Inside Claude a saved change shows in the data a moment later, so a second quick change
+     has to build on what was sent, not on what is on screen: else the first one would be lost. An entry goes once the data shows it, or 5 seconds after it was stored. */
+  const SENT = ['subs', 'log'], sent = {}; let sentN = 0;
+  const sentOf = (id, f, live) => { const k = id + '|' + f, s = sent[k]; if (s && (M.util.same(arr(live[f]), arr(s.v)) || (s.done && Date.now() - s.done > 5000))) delete sent[k]; return sent[k] || null; };
+  A.listNow = (t, f) => { const live = S.tasks.find((x) => x.id === t.id) || t, s = sentOf(t.id, f, live); return !s ? arr(live[f]) : f === 'log' ? M.joinLog(s.v, live[f]) : arr(s.v); };
+  const send = async (id, patch, go) => { const keys = SENT.filter((f) => patch[f] !== undefined).map((f) => { const k = id + '|' + f; sent[k] = { v: patch[f], n: ++sentN, done: 0 }; return [k, sentN]; }), end = (fn) => { for (const [k, n] of keys) if (sent[k] && sent[k].n === n) fn(k); }; let ok = false; try { ok = await go(); } finally { end((k) => { if (ok) sent[k].done = Date.now(); else delete sent[k]; }); } return ok; };
+  const asSent = (t) => Object.assign({}, t, { log: A.listNow(t, 'log'), subs: A.listNow(t, 'subs') });
   /* one change to many tasks, one message, one undo */
   A.patchMany = async (ts, patch, msg) => {
     if (!guard() || !ts.length) return false;
@@ -327,8 +339,8 @@
     catch (e) { if (e && e.code === 'full') return failed(e); console.error(e); D.toast('Some of those changes were not saved. Check the connection and try again.', null, true); return false; }
   };
   /* take one change back. was: a copy from before it; wrote: the fields it set */
-  A.putBack = (coll, was, wrote, msg) => { const p = back(was, wrote, liveOf(coll, was.id, was)); if (!p) { D.toast(LATER); return Promise.resolve(false); } return save(() => D.db.update(coll + '/' + was.id, p), msg); };
-  A.patchTask = (t, patch, msg, noUndo) => { patch = noUndo ? patch : keepDue(t, patch); return save(() => D.db.update('tasks/' + t.id, stamp(t, patch)), msg, noUndo ? null : () => A.putBack('tasks', t, patch, 'Undone')); };
+  A.putBack = (coll, was, wrote, msg) => { const now = liveOf(coll, was.id, was), p = back(was, wrote, coll === 'tasks' ? asSent(now) : now); if (!p) { D.toast(LATER); return Promise.resolve(false); } const go = () => save(() => D.db.update(coll + '/' + was.id, p), msg); return coll === 'tasks' ? send(was.id, p, go) : go(); };
+  A.patchTask = (t, patch, msg, noUndo) => { patch = noUndo ? patch : keepDue(t, patch); const was = Object.assign({}, t); return send(t.id, patch, () => save(() => D.db.update('tasks/' + t.id, stamp(t, patch)), msg, noUndo ? null : () => A.putBack('tasks', was, patch, 'Undone'))); };
   /* finishing a task says what it did for the score, in the same small message */
   const cheer = async (msg) => { await Promise.resolve(); const x = D.cheerText ? D.cheerText() : ''; return x ? (msg === 'Marked complete' ? 'Done. ' : msg + '. ') + x : msg; };
   A.done = async (t) => {
@@ -340,7 +352,7 @@
   A.reopen = (t) => A.patchTask(t, { status: 'open', closed: '', closed_by: '' }, 'Reopened');
   A.snooze = (t, date) => A.patchTask(t, { snooze: date || '' }, date ? 'Snoozed until ' + D.pretty(date) : 'Snooze cleared');
   /* the owner's notes are all kept; only very old automatic lines make room */
-  A.note = (t, text) => { text = clean(text); if (!text) return Promise.resolve(false); return A.patchTask(t, { log: M.trimLog(t.log.concat([{ d: D.nowISO(), t: text, by: 'me' }])) }, 'Note added'); };
+  A.note = (t, text) => { text = clean(text); if (!text) return Promise.resolve(false); const cur = asSent(t); return A.patchTask(cur, { log: M.trimLog(cur.log.concat([{ d: D.nowISO(), t: text, by: 'me' }])) }, 'Note added'); };
   /* a task that came from mail, a routine, a return or an event keeps a closed record; one the owner typed goes, and is remembered as deleted */
   D.keepsRecord = (t) => t.source !== 'mine' || !!clean(t.series) || !!clean(t.event) || arr(t.mail).length > 0 || S.mailRows.some((r) => r.task === t.id);
   A.delTask = (t) => {
@@ -371,19 +383,24 @@
   A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(f))), 'Routine added'); };
   A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, was); await unbury(all); }, 'Routine restored')); };
   const goneNow = (was, now) => ({ out: was.filter((x) => x && !now.includes(x)), back: now.filter((x) => x && !was.includes(x)) });
-  A.saveRules = (items) => { if (!loaded('config/rules')) return Promise.resolve(false); const n = (L) => arr(L).map((r) => M.util.norm(r && r.text)), g = goneNow(n(S.rules), n(items)); return save(async () => { await D.db.set('config/rules', Object.assign({}, S.rulesDoc || {}, { items })); await editDel((d) => M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'rules/' + x), D.nowISO()) : d, g.back.map((x) => 'rules/' + x))); }, 'Rules saved'); };
+  /* a list in the settings: the screen follows at once, so the next change starts from this one, and goes back when it could not be stored */
+  const showList = async (docK, listK, next, go) => { const was = S[docK], wasL = listK && S[listK]; S[docK] = next; if (listK) S[listK] = arr(next.items); emit(); const r = { stored: false }, ok = await go(r); if (!r.stored && S[docK] === next) { S[docK] = was; if (listK) S[listK] = wasL; emit(); } return ok; };
+  A.saveRules = (items) => { if (!guard() || !loaded('config/rules')) return Promise.resolve(false); const n = (L) => arr(L).map((r) => M.util.norm(r && r.text)), g = goneNow(n(S.rules), n(items)), next = Object.assign({}, S.rulesDoc || {}, { items }); return showList('rulesDoc', 'rules', next, (r) => save(async () => { await D.db.set('config/rules', next); r.stored = true; await editDel((d) => M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'rules/' + x), D.nowISO()) : d, g.back.map((x) => 'rules/' + x))); }, 'Rules saved')); };
   A.tell = (text) => { const id = uid('I'); return save(() => D.db.set('inbox/' + id, { text: clean(text), at: D.nowISO(), target: '', status: 'new', reply: '', replied_at: '' }), S.mode === 'claude' ? 'Sent. Claude reads it at the next refresh.' : 'Saved. It goes to Claude with the next file you save for it.'); };
   A.untell = (m) => save(async () => { await bury(['inbox/' + m.id]); await D.db.del('inbox/' + m.id); }, 'Message withdrawn');
   /* "alias" remembers a new name, so mail that still uses the old one lands in the right place; a name that is used again loses its alias */
   const noAlias = (d, keys) => { const al = Object.assign({}, d.alias); let n = 0; for (const k of keys) if (al[k] !== undefined) { delete al[k]; n++; } return n ? Object.assign({}, d, { alias: al }) : d; };
   const setAlias = (kind, from, to) => editDel((d) => Object.assign({}, noAlias(d, [kind + '/' + to]), { alias: Object.assign({}, noAlias(d, [kind + '/' + to]).alias, { [kind + '/' + from]: to || '' }) }));
+  /* working days, holidays, the time zone and the first day of the week move the coming dates of the routines, also those a collection opens tasks from */
+  const newDates = () => { setTimeout(() => { if (D.runRoutines && S.ready && !(D.linked && D.linked())) D.runRoutines(); }, 0); };
   /* the screen follows at once, and goes back when the change could not be stored */
   A.saveWs = async (patch, msg) => {
     if (!guard() || !loaded('config/workspace')) { emit(); return false; } const was = S.ws, next = Object.assign({}, S.ws, patch, { v: WS_V }), shown = readWs(next); S.ws = shown; emit(); let stored = false;
-    const ok = await save(async () => { await D.db.set('config/workspace', next); stored = true; if (patch.spaces && S.deleted && S.deleted.alias) await editDel((d) => noAlias(d, arr(patch.spaces).map((x) => 'space/' + x.id))); }, msg || '');
+    const days = ['workdays', 'tz', 'weekStart'].some((k) => patch[k] !== undefined && !M.util.same(was[k], shown[k]));
+    const ok = await save(async () => { await D.db.set('config/workspace', next); stored = true; if (days) newDates(); if (patch.spaces && S.deleted && S.deleted.alias) await editDel((d) => noAlias(d, arr(patch.spaces).map((x) => 'space/' + x.id))); }, msg || '');
     if (!stored && S.ws === shown) { S.ws = was; emit(); } return ok;
   };
-  A.saveCats = (items, msg) => { if (!loaded('config/categories')) return Promise.resolve(false); const n = (L) => arr(L).map((c) => M.util.norm(c && c.name)), g = goneNow(n(S.catsDoc && S.catsDoc.items), n(items)); return save(async () => { await D.db.set('config/categories', Object.assign({}, S.catsDoc || {}, { items, updated: D.TODAY })); await editDel((d) => noAlias(M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'cats/' + x), D.nowISO()) : d, g.back.map((x) => 'cats/' + x)), items.map((c) => 'cat/' + c.name))); }, msg == null ? 'Categories saved' : msg); };
+  A.saveCats = (items, msg) => { if (!guard() || !loaded('config/categories')) return Promise.resolve(false); const n = (L) => arr(L).map((c) => M.util.norm(c && c.name)), g = goneNow(n(S.catsDoc && S.catsDoc.items), n(items)), next = Object.assign({}, S.catsDoc || {}, { items, updated: D.TODAY }); return showList('catsDoc', '', next, (r) => save(async () => { await D.db.set('config/categories', next); r.stored = true; await editDel((d) => noAlias(M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'cats/' + x), D.nowISO()) : d, g.back.map((x) => 'cats/' + x)), items.map((c) => 'cat/' + c.name))); }, msg == null ? 'Categories saved' : msg)); };
   /* A category or a space changes its name, joins another or goes away ("to" empty): everything that names it follows. */
   const swapIn = (list, from, to) => { const out = []; for (const x of arr(list)) { const y = x === from ? to : x; if (y && !out.includes(y)) out.push(y); } return out; };
   /* The connection can drop half-way. The new name is remembered first, and the old one leaves its list last, so doing the same again finishes it.
@@ -416,7 +433,8 @@
     return n;
   };
   A.saveLogo = async (doc, msg) => { const was = S.logo; S.logo = doc; emit(); const ok = await save(() => (doc ? D.db.set('config/logo', doc) : D.db.del('config/logo')), msg || ''); if (!ok && S.logo === doc) { S.logo = was; emit(); } return ok; };
-  A.saveHolidays = (items) => !loaded('config/holidays') ? Promise.resolve(false) : save(() => D.db.set('config/holidays', { items, updated: D.TODAY }), 'Holidays saved');
+  /* a holiday that is taken out is remembered, so no collection and no file puts it back */
+  A.saveHolidays = (items) => { if (!guard() || !loaded('config/holidays')) return Promise.resolve(false); const n = (L) => arr(L).map((x) => x && x.date), g = goneNow(n(S.holidays), n(items)), next = Object.assign({}, S.holDoc || {}, { items, updated: D.TODAY }); return showList('holDoc', 'holidays', next, (r) => save(async () => { await D.db.set('config/holidays', next); r.stored = true; newDates(); await editDel((d) => M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'holidays/' + x), D.nowISO()) : d, g.back.map((x) => 'holidays/' + x))); }, 'Holidays saved')); };
 
   /* ---------- backup, import, a file for Claude ---------- */
   const isDocs = (x) => !!x && typeof x === 'object' && !Array.isArray(x), NOT_DATA = /^(procedure|helper)/;
@@ -433,7 +451,7 @@
   /* what an import would do, without doing it */
   D.planImport = async function (obj) {
     const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file');
-    const base = await D.db.all(), P = M.plan(base, data, { kind: D.fileKind(obj), now: D.nowISO(), exported: String((obj && obj.exported) || '') }), sum = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
+    const base = await D.db.all(), P = M.plan(base, data, { kind: D.fileKind(obj), now: D.nowISO(), exported: String((obj && obj.exported) || ''), tz: D.tz }), sum = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
     let writes = P.writes; if (S.mode === 'local') { const old = new Set(M.stale(P.data, D.TODAY)); writes = writes.filter((w) => !old.has(w.path)); }
     const isNew = (w) => w.op === 'set' && !(base[w.path.split('/')[0]] || {})[w.path.slice(w.path.indexOf('/') + 1)], added = writes.filter(isNew);
     return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
@@ -457,7 +475,7 @@
      the owner's rules and messages, and the instructions Claude follows (14-procedure). The answer comes back as an update file. */
   D.fileForClaude = async function () {
     const all = await D.db.all(), T = D.TODAY, day = (x) => String(x || '').slice(0, 10), pick = (c, f) => { const o = {}; for (const id of Object.keys(all[c] || {})) if (f(all[c][id], id)) o[id] = all[c][id]; return o; }, ws = Object.assign({}, (all.config || {}).workspace);
-    const cfg = {}; for (const k of ['rules', 'categories', 'holidays']) if ((all.config || {})[k]) cfg[k] = all.config[k];
+    const cfg = {}; for (const k of ['rules', 'categories', 'holidays', 'additions']) if ((all.config || {})[k]) cfg[k] = all.config[k];
     cfg.workspace = { name: ws.name, owner: ws.owner, tz: D.tz, spaces: S.ws.spaces, accounts: S.ws.accounts, workdays: S.ws.workdays };
     if (!cfg.categories) cfg.categories = { items: S.catNames.map((n) => ({ name: n, about: S.catAbout[n] || '' })) };
     const data = { tasks: pick('tasks', (t, id) => id.indexOf('demo-') !== 0 && (!t.status || t.status === 'open' || day(t.closed) >= D.addDays(T, -60))), events: pick('events', (e) => day(e.date || e.start) >= D.addDays(T, -7)), series: all.series || {}, mail: pick('mail', (m) => day(m.date) >= D.addDays(T, -30)), alerts: pick('alerts', (a) => a.status !== 'resolved' || day(a.date) >= D.addDays(T, -30)), inbox: all.inbox || {}, config: cfg, meta: { review: (all.meta || {}).review || {}, deleted: (all.meta || {}).deleted || {} } };
