@@ -16,6 +16,7 @@
     const fixed = (hex) => { const f = o.fix ? o.fix(hex) : null; if (f && f.hex !== hex) { say(f.msg, f.act); return f.hex; } say(''); return hex; };
     const pick = h('input', { type: 'color', value: shown(), 'aria-label': (o.aria || 'Colour') + ': pick a colour' });
     const box = h('input', { type: 'text', class: 'in cf-x', id, value: cur || shown(), 'aria-label': (o.aria || 'Colour') + ': hex code', spellcheck: 'false', autocomplete: 'off', maxlength: '9', placeholder: '#1D4ED8' });
+    box.__saves = true; /* saved on change: what was typed is not carried into the next drawing once it is saved (keepTyped in 30-ui) */
     const live = (hex) => { cur = hex; pick.value = hex; if (o.onLive) o.onLive(hex); };
     pick.addEventListener('input', () => { const x = fixed(D.hexIn(pick.value)); box.value = x; live(x); });
     pick.addEventListener('change', () => { const x = fixed(D.hexIn(pick.value)); box.value = x; live(x); o.onSave(x); });

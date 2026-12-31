@@ -314,11 +314,13 @@
   /* the first due date is remembered when a date is pushed back, so the score cannot be improved by moving dates */
   const keepDue = (t, patch) => (patch.due !== undefined && t.due && !t.due0 && (!patch.due || patch.due > t.due) ? Object.assign({ due0: t.due }, patch) : patch);
   A.wrote = (t, patch) => keepDue(t, patch);
+  /* inside Claude the data shows a saved change a moment later; the score in the message counts it at once */
+  const shownDone = (id) => { const live = S.tasks.find((x) => x.id === id); if (live && live.status !== 'done') { live.status = 'done'; live.closed = D.TODAY; } };
   /* one change to many tasks, one message, one undo */
   A.patchMany = async (ts, patch, msg) => {
     if (!guard() || !ts.length) return false;
     const next = ts.map((t) => ['tasks/' + t.id, stamp(t, keepDue(t, patch))]), was = ts.map((t) => [Object.assign({}, t), keepDue(t, patch)]);
-    try { if (patch.status === 'done' && D.scoreBefore) D.scoreBefore(); await D.db.many(next); if (patch.status === 'done') msg = await cheer(msg); D.toast(msg, async () => { try { const prev = was.map(([t, wrote]) => ['tasks/' + t.id, back(t, wrote, liveOf('tasks', t.id, t))]).filter((x) => x[1]); await D.db.many(prev); D.toast(prev.length ? 'Undone' : LATER); } catch (e) { D.toast('The undo did not finish. Check the tasks.', null, true); } }); return true; }
+    try { if (patch.status === 'done' && D.scoreBefore) D.scoreBefore(); await D.db.many(next); if (patch.status === 'done') { for (const t of ts) shownDone(t.id); msg = await cheer(msg); } D.toast(msg, async () => { try { const prev = was.map(([t, wrote]) => ['tasks/' + t.id, back(t, wrote, liveOf('tasks', t.id, t))]).filter((x) => x[1]); await D.db.many(prev); D.toast(prev.length ? 'Undone' : LATER); } catch (e) { D.toast('The undo did not finish. Check the tasks.', null, true); } }); return true; }
     catch (e) { if (e && e.code === 'full') return failed(e); console.error(e); D.toast('Some of those changes were not saved. Check the connection and try again.', null, true); return false; }
   };
   /* take one change back. was: a copy from before it; wrote: the fields it set */
@@ -329,7 +331,7 @@
   A.done = async (t) => {
     if (D.guideDone) D.guideDone('done'); if (D.scoreBefore) D.scoreBefore();
     const patch = { status: 'done', closed: D.TODAY, closed_by: 'me', snooze: '', hint: '' }, was = Object.assign({}, t), ok = await save(() => D.db.update('tasks/' + t.id, stamp(t, patch)), '');
-    if (ok) { const live = S.tasks.find((x) => x.id === t.id); if (live && live.status !== 'done') { live.status = 'done'; live.closed = D.TODAY; } D.toast(await cheer('Marked complete'), () => A.putBack('tasks', was, patch, 'Undone')); }
+    if (ok) { shownDone(t.id); D.toast(await cheer('Marked complete'), () => A.putBack('tasks', was, patch, 'Undone')); }
     return ok;
   };
   A.reopen = (t) => A.patchTask(t, { status: 'open', closed: '', closed_by: '' }, 'Reopened');

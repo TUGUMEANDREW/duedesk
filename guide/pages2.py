@@ -442,7 +442,7 @@ def help_page(c):
     y -= 12
     sha = hashlib.sha256(open(APK, 'rb').read()).hexdigest()
     table(c, M, y, [128, CW - 128], [
-        ['<b>Version</b>', 'DueDesk %s.0, December 2026. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % VER],
+        ['<b>Version</b>', 'DueDesk %s, December 2026. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % VER],
         ['<b>Privacy</b>', 'No analytics, no advertising. Your data stays on your device, or in a private page of your own Claude account. The weather, if you switch it on, comes from open-meteo.com.'],
         ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
         ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker. It asks for no permissions.<br/>'
