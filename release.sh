@@ -4,13 +4,19 @@
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and android/signing/cairn-release.p12.
 # Neither is in the repo: see README.md.
 set -e -o pipefail
-V=3.5.0
+V=3.7.0
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+# One number in every place. A phone refuses an update whose code is not higher, and a hosted copy keeps its old files while sw.js names the old one
+IFS=. read -r a b c <<< "$V"; CODE=$((a * 10000 + b * 100 + c))
+for x in "app/js/00-util.js|D.VERSION = '$V'" "app/js/05-merge.js|M.VERSION = '$V'" "app/sw.js|'duedesk-$V'" "android/proj/apktool.yml|versionCode: '$CODE'" "android/proj/apktool.yml|versionName: $V" "android/build.sh|V:-$V" "guide/lib.py|VER = '$V'" "README.md|DueDesk-$V.zip"; do
+  grep -qF -- "${x#*|}" "$ROOT/${x%%|*}" || { echo "STOP: ${x%%|*} does not say ${x#*|}"; exit 1; }
+done
 OUT="$ROOT/dist"; P="$OUT/DueDesk-$V"; F="$P/files"
 cd "$ROOT/app" && for f in js/*.js; do node --check "$f"; done
 node "$ROOT/tools/build-helper.mjs" | tail -1
 python3 "$ROOT/tools/build-page.py" | tail -1
 (cd "$ROOT/mail-tool" && { [ -d node_modules ] || npm ci --silent; } && node build.mjs | tail -1)
+"$ROOT/android/test/run.sh" 2>/dev/null | tail -1
 (cd "$ROOT/android" && ./build.sh 2>&1 | grep -E "verified|stored entries")
 # the guide prints the APK checksum, so it is built after the APK. Shots need the app served on 127.0.0.1:8765.
 (cd "$ROOT/guide" && node readme-shots.mjs | tail -1 && python3 build.py >/dev/null)

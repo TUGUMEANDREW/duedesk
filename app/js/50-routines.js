@@ -13,7 +13,7 @@
   function routineRow(r) {
     const nx = r._nx, openN = openOf(r).length, od = openOf(r).filter(D.late).length, ld = lastDone(r);
     return h('div', { class: 'row rrow' },
-      h('div', { class: 'rr-t' }, D.toggle(!!r.active, (on) => D.act.patchSeries(r, Object.assign({ active: on, suggested: false }, on ? { since: D.TODAY } : {}), on ? 'Routine on' : 'Routine paused').then(() => D.runRoutines()), (r.active ? 'Pause ' : 'Turn on ') + r.title)),
+      h('div', { class: 'rr-t' }, D.toggle(!!r.active, (on) => D.act.patchSeries(r, Object.assign({ active: on }, r.suggested ? { suggested: false } : {}, on ? { since: D.TODAY } : {}), on ? 'Routine on' : 'Routine paused').then(() => D.runRoutines()), (r.active ? 'Pause ' : 'Turn on ') + r.title)),
       h('div', { class: 'row-b', role: 'button', tabindex: '0', 'aria-label': 'Edit routine: ' + r.title, on: { click: () => D.routineDialog(r), keydown: (ev) => { if (ev.key === 'Enter') D.routineDialog(r); } } },
         h('div', { class: 'row-t', text: r.title }),
         h('div', { class: 'row-m facts' }, h('span', { class: 'f' }, ic('routine'), D.cadence(r)), r.cat ? h('span', { class: 'f' }, h('i', { class: 'dot', style: '--c:' + D.catColor(r.cat) }), r.cat) : null, r.area && ui.space === 'All' ? h('span', { class: 'f' }, h('i', { class: 'dot ring', style: '--c:' + D.spaceColor(r.area) }), r.area) : null, r.who ? h('span', { class: 'f' }, ic('user'), r.who) : null, ld ? h('span', { class: 'f' }, ic('check'), 'Last done ' + D.shortD(ld)) : null)),
@@ -23,7 +23,7 @@
   /* what the app noticed, and what Claude proposed, in one list */
   D.suggestedRoutines = function () {
     const mine = S.series.filter((r) => r.suggested && !r.active && (ui.space === 'All' || !r.area || r.area === ui.space)), found = D.findRoutines().filter((f) => ui.space === 'All' || !f.area || f.area === ui.space);
-    return mine.map((r) => ({ id: r.id, title: r.title, text: D.cadence(r), why: clean(r.note) || 'Proposed by Claude at a refresh', who: r.who, cat: r.cat, from: 'Claude', take: () => D.routineDialog(r, { accept: true }), drop: () => D.act.delSeries(r) }))
+    return mine.map((r) => ({ id: r.id, title: r.title, text: D.cadence(r), why: clean(r.why) || clean(r.note) || 'Proposed by Claude at a refresh', who: r.who, cat: r.cat, from: 'Claude', take: () => D.routineDialog(r, { accept: true }), drop: () => D.act.delSeries(r) }))
       .concat(found.map((f) => ({ id: f.found, title: f.title, text: D.ruleText(f.rule), why: f.why, who: f.who, cat: f.cat, from: f.mail ? 'Your mail' : 'Your tasks', take: () => D.routineDialog(null, { accept: true, pre: { title: f.title, cadence: 'custom', rule: f.rule, lead: 0, who: f.who, cat: f.cat, area: f.area, note: '' }, found: f.found }), drop: () => D.act.saveWs({ routineNo: arr(S.ws.routineNo).concat([f.found]).slice(-120) }, 'It will not be suggested again') })));
   };
   D.routineNudge = function () {
@@ -64,7 +64,7 @@
     return { rule: r.rule, ap: Number(r.lead) ? 'before' : 'on' };
   };
   D.routineDialog = function (r, o) {
-    o = o || {}; const src = Object.assign({ title: '', cadence: 'custom', rule: { unit: 'week', every: 1, days: [5] }, lead: 0, leadWorking: false, covers: 'current', area: ui.space !== 'All' ? ui.space : (S.spaces[0] && S.spaces[0].id) || '', cat: '', priority: 'Normal', who: '', note: '', until: '' }, r || o.pre || {}), old = fromOld(src);
+    o = o || {}; const src = Object.assign({ title: '', cadence: 'custom', rule: { unit: 'week', every: 1, days: [5] }, lead: 0, leadWorking: false, covers: 'current', area: ui.space !== 'All' ? ui.space : (S.spaces[0] && S.spaces[0].id) || '', cat: '', priority: 'Normal', who: '', note: '', until: '' }, r || o.pre || {}), old = fromOld(src), reason = r && !clean(r.why) && (o.accept || !D.merge.routineNote(r)) ? clean(r.note) : ''; if (reason) src.note = ''; /* why Claude proposed it is not something to remember each time */
     const f = { title: src.title, rule: D.cleanRule(old.rule), ap: old.ap, old: old.old, lead: Number(src.lead) || 3, leadWorking: !!src.leadWorking, shift: src.cadence === 'custom' ? src.shift || '' : src.weekend === 'keep' ? 'keep' : 'prior', covers: src.covers === 'closed' ? 'closed' : 'current', area: src.area, cat: src.cat, priority: src.priority, who: src.who, note: src.note, until: src.until || '', words: '', reads: [] };
     let mon = D.TODAY.slice(0, 7), tm = 0;
     /* the document this becomes: old fields when an old schedule says exactly the same, else a rule */
@@ -81,7 +81,7 @@
       const pick = (id, opts, val, fn, aria) => D.select(opts, val, (v) => fn(v), { id, aria }), small = (id, val, max, fn, aria) => h('input', { type: 'number', class: 'in num rt-n', id, min: '1', max: String(max), value: val, 'aria-label': aria, on: { change: (ev) => fn(Math.max(1, Math.min(max, Math.round(Number(ev.target.value)) || 1))) } });
       const go = async () => {
         keep(); if (!f.title) { D.toast('Give the routine a title.', null, true); const e = D.$('#rt-title'); if (e) e.focus(); return; } const c = doc(), was = r ? JSON.stringify([D.cadence(r), r.shift || r.weekend]) : ''; close();
-        if (r) await D.act.patchSeries(r, Object.assign(c, JSON.stringify([D.cadence(c), c.shift || c.weekend]) !== was || o.accept ? { since: D.TODAY } : {}, o.accept ? { active: true, suggested: false } : {}), o.accept ? 'Routine added' : 'Routine saved'); else await D.act.addSeries(Object.assign(c, { since: D.TODAY }));
+        if (r) await D.act.patchSeries(r, Object.assign(c, JSON.stringify([D.cadence(c), c.shift || c.weekend]) !== was || o.accept ? { since: D.TODAY } : {}, o.accept ? { active: true, suggested: false } : {}, reason ? { why: reason } : {}), o.accept ? 'Routine added' : 'Routine saved'); else await D.act.addSeries(Object.assign(c, { since: D.TODAY }));
         if (o.found) await D.act.saveWs({ routineNo: arr(S.ws.routineNo).concat([o.found]).slice(-120) }, ''); await D.runRoutines();
       };
       /* 1. in words */

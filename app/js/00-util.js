@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = (window.D = window.D || {});
-  D.VERSION = '3.5.0';
+  D.VERSION = '3.7.0';
   D.APP = 'DueDesk';
 
   /* ---------- text ---------- */
@@ -28,8 +28,10 @@
   D.today = () => { const p = partsOf(new Date(), D.tz); return p.year + '-' + p.month + '-' + p.day; };
   D.nowHM = () => { const p = partsOf(new Date(), D.tz); return p.hour + ':' + p.minute; };
   D.nowISO = () => { const d = new Date(), off = D.zoneOffsetMin(d), a = Math.abs(off); return new Date(d.getTime() + off * 60000).toISOString().slice(0, 19) + (off >= 0 ? '+' : '-') + D.pad2(Math.floor(a / 60)) + ':' + D.pad2(a % 60); };
-  D.dayOf = (iso) => { if (!iso) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso; try { const p = partsOf(new Date(iso), D.tz); return p.year + '-' + p.month + '-' + p.day; } catch (e) { return ''; } };
-  D.hmOf = (iso) => { if (!iso) return ''; const m = /T(\d{2}:\d{2})/.exec(String(iso)); if (m && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(String(iso))) return m[1]; try { const p = partsOf(new Date(iso), D.tz); return p.hour + ':' + p.minute; } catch (e) { return ''; } };
+  /* a text without a zone is read as it is written, whatever zone this device is in: only one with an offset or a Z is turned into the workspace's time */
+  const ZONE = /(Z|[+-]\d{2}:?\d{2})$/i;
+  D.dayOf = (iso) => { if (!iso) return ''; const m = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(String(iso)); if (m && (m[0].length === 10 || !ZONE.test(String(iso)))) return m[1]; try { const p = partsOf(new Date(iso), D.tz); return p.year + '-' + p.month + '-' + p.day; } catch (e) { return ''; } };
+  D.hmOf = (iso) => { const s = String(iso || ''); if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const m = /(?:^|[T ])(\d{1,2}):(\d{2})/.exec(s); if (m && !ZONE.test(s)) return m[1].padStart(2, '0') + ':' + m[2]; try { const p = partsOf(new Date(iso), D.tz); return p.hour + ':' + p.minute; } catch (e) { return ''; } };
   D.isYMD = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
   const utc = (y) => new Date(y + 'T12:00:00Z');
   D.addDays = (y, n) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -39,6 +41,10 @@
   D.weekStart = (y) => D.addDays(y, -((D.dow(y) - D.weekStartsOn + 7) % 7));
   D.weekEnd = (y) => D.addDays(D.weekStart(y), 6);
   D.monthEnd = (y) => D.addDays(D.addMonths(y, 1), -1);
+  /* The name of a week for weekly routines. In a year whose first Thursday is 7 January (2027, 2038) it counts one more than the calendar does. It is never shown and never
+     meets another week's name, and tasks, coming dates and what was deleted are stored under it: a corrected count would open one week twice and skip another. So it stays.
+     For the calendar's own number, such as the keys of stats/weeks, use D.isoWeek */
+  D.isoWeek = (y) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); const yr = d.getUTCFullYear(); return yr + '-W' + D.pad2(Math.ceil(((d - Date.UTC(yr, 0, 1, 12)) / 864e5 + 1) / 7)); };
   D.weekKey = (y) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); const yr = d.getUTCFullYear(); return yr + '-W' + D.pad2(Math.ceil(((d - Date.UTC(yr, 0, 1)) / 864e5 + 1) / 7)); };
   D.DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   D.DOWL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -180,15 +186,25 @@
   const WD = { sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
   const MN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11, january: 0, february: 1, march: 2, april: 3, june: 5, july: 6, august: 7, september: 8, october: 9, november: 10, december: 11 };
   const nextDow = (from, w, strict) => { let d = (w - D.dow(from) + 7) % 7; if (d === 0 && strict) d = 7; return D.addDays(from, d); };
-  const mkDate = (day, mon, year) => { const T = D.TODAY; let y = year || Number(T.slice(0, 4)); let s = y + '-' + D.pad2(mon + 1) + '-' + D.pad2(day); if (!year && s < T) s = y + 1 + s.slice(4); return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) ? s : ''; };
+  /* A short name such as "sat" or "sun" is a word too, and "may" more often than not. It counts as a day at the end of the line, before other such
+     marks, or after a word that asks for a day. "the Friday report" is the name of a report, whatever its length. */
+  const ASKS = /^(on|by|due|next|from|opens?|this|until|till|before)$/, NAMES = /^(the|a|an|my|our|his|her|their|your|its|every|each|last)$/, UNSURE = /^(sun|mon|wed|sat)$/, CLOCK = /^(\d{1,2}(:\d{2})?(am|pm)|\d{1,2}:\d{2})$/;
+  const mark = (w) => { const l = D.lc(w).replace(/[,.;]$/, ''); return /^[!#@]\S/.test(w) || CLOCK.test(l) || WD[l] != null || MN[l] != null || /^(from|opens?|by|due|on|at|to|-|next|week|today|tomorrow|tmr|\d{1,2}|\d{4}(-\d{2}-\d{2})?)$/.test(l); };
+  const mkDate = (day, mon, year) => { const T = D.TODAY; let y = year || Number(T.slice(0, 4)); let s = y + '-' + D.pad2(mon + 1) + '-' + D.pad2(day); if (!year && s < T) s = y + 1 + s.slice(4); return D.isYMD(s) && D.addDays(s, 0) === s ? s : ''; }; /* there is no 31 April */
   /* lists.task: a task has a day and no time, so a time that was typed stays in its title */
   D.parseLine = function (line, lists) {
     const out = { title: '', due: '', time: '', end: '', priority: '', cat: '', space: '', opens: '', found: [] };
     let words = D.clean(line).split(' ');
     const take = (i, n) => words.splice(i, n);
+    const ends = (i) => words.slice(i).every(mark), asked = (i) => ASKS.test(D.lc(words[i - 1] || '')), named = (i) => NAMES.test(D.lc(words[i - 1] || ''));
+    /* at the start of the line "Sat: buy milk", "wed 3pm meeting" and "May 5 pay the rent" begin with their day */
+    const first = (i) => i === 0 && (words[0] === 'mon' || /:$/.test(words[0]) || CLOCK.test(D.lc(words[1] || '')));
+    const dayOk = (i, l) => !named(i) && (!UNSURE.test(l) || asked(i) || first(i) || ends(i + 1)), monOk = (i, l, n) => !/^(may|mar|march)$/.test(l) || i === 0 || asked(i) || ends(i + n);
+    /* the words that lead to a day go with it: "by this fri", "until sat" */
+    const lead = (i) => { let k = i; while (k > 0 && i - k < 2 && (k === i ? /^(by|due|on|this|before|until|till)$/ : /^(by|due|on|before|until|till)$/).test(D.lc(words[k - 1]))) k--; return k; };
     const pre = (list, frag) => { const f = D.lc(frag); return list.find((x) => D.lc(x) === f) || list.find((x) => D.lc(x).startsWith(f)) || ''; };
     for (let i = 0; i < words.length; i++) {
-      const w = words[i], l = D.lc(w).replace(/[,.;]$/, '');
+      const w = words[i], l = D.lc(w).replace(i ? /[,.;]$/ : /[,.;:]$/, '');
       let m;
       if ((m = /^!(critical|crit|c|high|h|normal|n|low|l|[1-4])$/.exec(l))) { const k = m[1]; out.priority = /^c|^1/.test(k) ? 'Critical' : /^h|^2/.test(k) ? 'High' : /^l|^4/.test(k) ? 'Low' : 'Normal'; out.found.push(out.priority); take(i--, 1); continue; }
       if (w.charAt(0) === '#' && w.length > 1) { const c = pre(lists.cats || [], w.slice(1)); if (c) { out.cat = c; out.found.push(c); take(i--, 1); continue; } }
@@ -198,20 +214,21 @@
         if (ap === 'pm' && hh < 12) hh += 12; if (ap === 'am' && hh === 12) hh = 0;
         if (hh < 24 && mm < 60) { const t = D.pad2(hh) + ':' + D.pad2(mm); if (!out.time) out.time = t; else out.end = t; take(i--, 1); continue; }
       }
+      if (lists.noDate) continue;
       let date = '', n = 1;
-      if (l === 'today' || l === 'tod') date = D.TODAY;
-      else if (l === 'tomorrow' || l === 'tmr' || l === 'tom') date = D.addDays(D.TODAY, 1);
+      if (l === 'today') date = D.TODAY;
+      else if (l === 'tomorrow' || l === 'tmr') date = D.addDays(D.TODAY, 1);
       else if (l === 'next' && words[i + 1] && WD[D.lc(words[i + 1])] != null) { date = D.addDays(nextDow(D.TODAY, WD[D.lc(words[i + 1])], true), D.dow(D.TODAY) < WD[D.lc(words[i + 1])] ? 7 : 0); n = 2; }
       else if (l === 'next' && D.lc(words[i + 1]) === 'week') { date = D.addDays(D.weekStart(D.TODAY), 7); n = 2; }
       else if (l === 'in' && /^\d+$/.test(words[i + 1] || '') && /^(day|days|week|weeks|d|w)$/.test(D.lc(words[i + 2] || ''))) { date = D.addDays(D.TODAY, Number(words[i + 1]) * (/^w/.test(D.lc(words[i + 2])) ? 7 : 1)); n = 3; }
-      else if (WD[l] != null) date = nextDow(D.TODAY, WD[l], false);
-      else if (/^\d{1,2}$/.test(l) && MN[D.lc(words[i + 1] || '').replace(/[,.]$/, '')] != null) { const y = /^\d{4}$/.test(words[i + 2] || '') ? Number(words[i + 2]) : 0; date = mkDate(Number(l), MN[D.lc(words[i + 1]).replace(/[,.]$/, '')], y); n = y ? 3 : 2; }
-      else if (MN[l] != null && /^\d{1,2}$/.test((words[i + 1] || '').replace(/[,.]$/, ''))) { date = mkDate(Number(words[i + 1].replace(/[,.]$/, '')), MN[l], 0); n = 2; }
+      else if (WD[l] != null && dayOk(i, l)) date = nextDow(D.TODAY, WD[l], false);
+      else if (/^\d{1,2}$/.test(l) && MN[D.lc(words[i + 1] || '').replace(/[,.]$/, '')] != null && monOk(i, D.lc(words[i + 1]).replace(/[,.]$/, ''), 2)) { const y = /^\d{4}$/.test(words[i + 2] || '') ? Number(words[i + 2]) : 0; date = mkDate(Number(l), MN[D.lc(words[i + 1]).replace(/[,.]$/, '')], y); n = y ? 3 : 2; }
+      else if (MN[l] != null && /^\d{1,2}$/.test((words[i + 1] || '').replace(/[,.]$/, '')) && monOk(i, l, 2)) { date = mkDate(Number(words[i + 1].replace(/[,.]$/, '')), MN[l], 0); n = 2; }
       else if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(l))) date = l;
       if (date) {
         const prev = D.lc(words[i - 1] || '');
         if (prev === 'open' || prev === 'opens' || prev === 'from') { out.opens = date; take(i - 1, n + 1); i -= 2; }
-        else { if (prev === 'by' || prev === 'due' || prev === 'on') { take(i - 1, n + 1); i -= 2; } else { take(i, n); i--; } out.due = date; }
+        else { const k = lead(i); take(k, i - k + n); i = k - 1; out.due = date; }
         continue;
       }
     }

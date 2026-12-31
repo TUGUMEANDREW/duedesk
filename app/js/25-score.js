@@ -22,7 +22,7 @@
   D.weeklyCloses = (space, n) => keep('w' + space + n, () => {
     const ts = scoped(space), ws0 = D.weekStart(D.TODAY), stored = (S.stats && S.stats.weeks) || {}, out = [];
     let first = ''; for (const t of ts) if (t.status === 'done' && t.closed && (!first || t.closed < first)) first = t.closed;
-    for (let i = n; i >= 1; i--) { const ws = D.addDays(ws0, -7 * i), we = D.addDays(ws, 6), st = space === 'All' ? stored[D.weekKey(ws)] : null; let c = ts.filter((t) => t.status === 'done' && t.closed >= ws && t.closed <= we).length; if (st) c = Math.max(c, Number(st.closed) || 0); if (st || (first && we >= first)) out.push({ ws, we, closed: c, est: !st }); }
+    for (let i = n; i >= 1; i--) { const ws = D.addDays(ws0, -7 * i), we = D.addDays(ws, 6), st = space === 'All' ? stored[D.isoWeek(D.addDays(ws, 3))] : null; let c = ts.filter((t) => t.status === 'done' && t.closed >= ws && t.closed <= we).length; if (st) c = Math.max(c, Number(st.closed) || 0); if (st || (first && we >= first)) out.push({ ws, we, closed: c, est: !st }); }
     return out;
   });
   D.autoGoal = (space) => keep('g' + space, () => { const v = D.weeklyCloses(space, 8).map((x) => x.closed).filter((x) => x > 0).sort((a, b) => a - b); return Math.max(5, v.length ? v[Math.floor(v.length / 2)] : 5); });

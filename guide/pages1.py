@@ -30,7 +30,7 @@ def cover(c):
 
 
 ABOUT = {'start': 'Inside Claude, or on one device', 'claude': 'One sentence and a few questions', 'mail': 'And which password', 'pcmail': 'The add-on DueDesk Mail', 'pchelp': 'Read it now, app passwords, first aid',
-         'collect': 'It never sends', 'fix': 'And what the bar says', 'windows': 'Its own window and icon', 'android': 'Also iPhone and iPad', 'other': 'Any browser, or online', 'first': 'The questions at the start',
+         'collect': 'It never sends', 'fix': 'And what the bar says', 'windows': 'Its own window and icon', 'android': 'Also iPhone and iPad', 'link': 'One DueDesk, always the newest', 'other': 'Any browser, or online', 'first': 'The questions at the start',
          'accounts': 'Add, change, turn off', 'today': 'What each part is', 'score': 'And clearing late work', 'tasks': 'Tabs, slicers, quick add', 'open': 'And four ways to show it', 'layouts': 'Table, Board, Matrix, print', 'screens': 'Events, Mail, Alerts, Insights',
          'routines': 'In your own words', 'phone': 'And in step with your computer', 'yours': 'See each change at once', 'looks': 'Light, dark, your own', 'workspace': 'And spaces, and the logo', 'settings': 'What is where', 'keys': 'All of them', 'backup': 'And a new computer', 'help': 'Questions and answers'}
 
@@ -52,7 +52,7 @@ def contents(c):
         txt(c, str(n), M + lw, yy - 9.5, 'SansB', 9.2, INK3, 'r'); c.linkAbsolute('', 'p%d' % n, (M, yy - 13, M + lw, yy)); yy -= 15.6
     x2 = M + lw + 20; w2 = CW - lw - 20
     want = [('Get tasks from my mail by themselves', 'claude'), ('Know which password to type', 'mail'), ('Add a second Gmail or school address', 'mail'), ("Connect my company's own mail", 'pcmail'), ('Read my mail right now', 'fix'), ('Change the days or the time', 'fix'),
-            ('It says "not started" or "stopped"', 'fix'), ('Update to a new version', 'fix'), ('Have it on my phone', 'phone'), ('Same tasks on phone and computer', 'phone'), ('Change the colours', 'looks'), ('Save a backup, or move to a new PC', 'backup'), ('Take it off my PC again', 'windows'), ('Something else is wrong', 'help')]
+            ('It says "not started" or "stopped"', 'fix'), ('Update to a new version', 'link'), ('Have it on my phone', 'android'), ('Same tasks on phone and computer', 'link'), ('Change the colours', 'looks'), ('Save a backup, or move to a new PC', 'backup'), ('Take it off my PC again', 'windows'), ('Something else is wrong', 'help')]
     hh = 40 + len(want) * 24.5
     box(c, x2, y, w2, hh, SURF, RULE, 8); caps(c, 'I want to', x2 + 14, y - 20, color=SLAB)
     y2 = y - 32
@@ -204,7 +204,7 @@ def windows(c):
 
 def android(c):
     page(c, PG['android'], 'On one device', FOREST)
-    y = h1(c, 'Install on Android', H - 62, 'Three minutes. You need Android 7 or newer. The app asks for no permissions and cannot go online, so its tasks stay on this phone. If you use DueDesk inside Claude (%s), open its link on the phone instead, signed in to Claude.' % pg('claude'))
+    y = h1(c, 'Install on Android', H - 62, 'Three minutes. You need Android 7 or newer. The app keeps its tasks on this phone. If you already use DueDesk inside Claude, install the app the same way, then link it (%s): it opens the same tasks as your computer.' % pg('link'))
     y -= 22
     caps(c, 'Option A: the app file', M, y, color=FOREST); rule(c, M, y - 7, CW, FOREST, 1.1)
     y -= 22
@@ -262,8 +262,8 @@ def android(c):
         txt(c, labels[i], x + pw / 2, yt - phh - 12, 'SansM', 8, INK3, 'c')
     y = min(y, y0 - 2 * (phh + 30)) - 6
 
-    y = note(c, 'Not yet tried on a phone',
-             'The app file was built and checked on a computer, and its screens were tested at phone size, but it has not been installed on a real phone yet. If your phone will not install it, use option B. '
+    y = note(c, 'If your phone will not install it',
+             'Phones differ, and the app has been on few of them so far. Use option B then. '
              'It gives you the same DueDesk on any phone. If Cairn 2.1 or 2.2 (the earlier name) is on the phone, DueDesk installs over it, takes its place and keeps your tasks. '
              'The first release (called Docket) is a separate app: save a backup in it, import that into DueDesk (%s), then remove Docket.' % pg('backup'), M, y, CW, AMBER) - 20
     half = (CW - 22) / 2
@@ -276,6 +276,42 @@ def android(c):
     P(c, 'There is no app file for iPhone. Use DueDesk inside Claude (%s), or an online copy (%s):<br/><b>1.</b> Open its link in Safari.<br/>' % (pg('claude'), pg('other')) +
          ''
          '<b>2.</b> Tap <b>Share</b>, then <b>Add to Home Screen</b>.<br/><b>3.</b> Open DueDesk from the new icon.', x2, y - 16, half, 'cell')
+    c.showPage()
+
+
+def link_phone(c):
+    page(c, PG['link'], 'On one device', FOREST)
+    y = h1(c, 'Link the phone, get updates', H - 62, 'Already use DueDesk inside Claude? The Android app can open that same one. Your tasks stay in Claude, so both show the same and nothing is doubled.')
+    y -= 22
+    caps(c, 'Link the Android app to your DueDesk in Claude', M, y, color=FOREST); rule(c, M, y - 7, CW, FOREST, 1.1)
+    y -= 22
+    lw = 268; y0 = y
+    y = step(c, 1, 'Copy the link of your DueDesk', 'Open your DueDesk in Claude. Press <b>Settings</b>, then <b>Install</b>, then <b>Copy the link</b>. On a computer, send it to your phone in a message to yourself.', M, y, lw, FOREST)
+    y = step(c, 2, 'Open the app on the phone', 'On its first screen, press <b>Link to my DueDesk in Claude</b>. In an app you already use, the same button is under <b>Settings</b>, <b>Install</b>.', M, y, lw, FOREST)
+    y = step(c, 3, 'Paste it', 'Press <b>Paste</b>, then <b>Link this phone</b>.', M, y, lw, FOREST)
+    y = step(c, 4, 'Sign in to Claude, once', 'Your DueDesk opens in the browser of your phone, inside the app. Use the same Claude account as on your computer. From then on it opens by itself with the app.', M, y, lw, FOREST)
+    pw = (CW - lw - 30 - 18) / 2
+    for i, (n, t) in enumerate((('link-first', '2  The first screen'), ('link-home', '4  Linked'))):
+        x = M + lw + 26 + i * (pw + 18); path = SH + n + '.png'; iw, ih = ImageReader(path).getSize(); hh = pw * ih / iw
+        c.setFillColor(HexColor('#1B2233')); c.roundRect(x - 4, y0 - hh - 2, pw + 8, hh + 8, 11, stroke=0, fill=1)
+        c.saveState(); p = c.beginPath(); p.roundRect(x, y0 + 2 - hh, pw, hh, 8); c.clipPath(p, stroke=0, fill=0); c.drawImage(ImageReader(path), x, y0 + 2 - hh, pw, hh); c.restoreState()
+        txt(c, t, x + pw / 2, y0 - hh - 15, 'SansM', 8, INK3, 'c')
+    y = min(y, y0 - hh - 24) - 8
+    half = (CW - 24) / 2; x2 = M + half + 24
+    yl = P(c, '<b>Good to know.</b> A linked phone needs the internet. Close the tab, or press Back, to return to the app; <b>Open my DueDesk</b> opens it again.', M, y, half, 'cell')
+    yl = P(c, '<b>Stop using the link</b> brings back the copy on the phone. Nothing in Claude changes.', M, yl - 6, half, 'cell')
+    yr = P(c, '<b>Tasks already on the phone?</b> They stay there, put aside. To bring them along, press <b>Save them to a file</b>, then open your DueDesk and choose that file under <b>Settings</b>, <b>Data and backup</b>.', x2, y, half, 'cell')
+    yr = P(c, '<b>iPhone and iPad.</b> Open the same link in Safari (%s).' % pg('android'), x2, yr - 6, half, 'cell')
+    y = min(yl, yr) - 20
+    caps(c, 'A newer version of DueDesk', M, y, color=FOREST); rule(c, M, y - 7, CW, FOREST, 1.1)
+    y = P(c, '<b>Settings</b>, <b>About</b> says <b>Up to date</b>, or shows the button <b>Update</b>. Your tasks, notes, settings and colours always stay.', M, y - 11, CW, 'cell') - 4
+    y = table(c, M, y, [92, 168, CW - 260], [
+        ['Where you use it', 'How it finds out', 'What you do'],
+        ['<b>Android app</b>', 'It looks on GitHub once a day and tells you when there is one.', 'Press <b>Update</b>, then <b>Download and install</b>. Android asks before it goes in. The first time, it also asks you to switch on <b>Allow from this source</b>.'],
+        ['<b>Inside Claude</b>', 'Claude looks once a day while it collects.', 'Press <b>Update</b>, get the zip, and give it to Claude (%s).' % pg('fix')],
+        ['<b>On a computer</b>', 'It looks when you open About.', 'Press <b>Update</b> and get the zip. On Windows, run the installer in it (%s). From the folder, put its files over the old ones.' % pg('windows')],
+    ], color=FOREST, pad=4) - 12
+    note(c, 'If the app on your phone is older than 3.6', 'It has neither the link nor the update. Install the new one once by hand, over the old one (%s). Both were tested on a computer that plays the phone, not on a real phone yet.' % pg('android'), M, y, CW, AMBER)
     c.showPage()
 
 
@@ -312,11 +348,12 @@ def other_ways(c):
         ['Way to run it', 'Setup', 'Works offline', 'Same data on all devices', 'Claude collects'],
         ['<b>Windows app</b>', '2 minutes', yes, 'By backup file', 'When you swap files'],
         ['<b>Android app</b>', '3 minutes', yes, 'By backup file', 'When you swap files'],
+        ['<b>Android app, linked</b>', '4 minutes', no, '<font color="#1F7A3D"><b>Yes, always</b></font>', '<font color="#1F7A3D"><b>When you choose</b></font>'],
         ['<b>From the folder</b>', '1 minute', yes, 'By backup file', 'When you swap files'],
         ['<b>Online copy</b>', '10 minutes, once', 'After first visit', 'By backup file', 'When you swap files'],
         ['<b>Inside Claude</b>', 'Three steps', no, '<font color="#1F7A3D"><b>Yes, always</b></font>', '<font color="#1F7A3D"><b>When you choose</b></font>'],
     ], color=PLUM)
-    P(c, 'A backup file moves everything from one device to another (%s). Swapping files means that you save a file for Claude and import the update it sends back (%s).' % (pg('backup'), pg('collect')),
+    P(c, 'A backup file moves everything from one device to another (%s). Swapping files means that you save a file for Claude and import the update it sends back (%s). Linked means that the app opens your DueDesk inside Claude (%s).' % (pg('backup'), pg('collect'), pg('link')),
       M, y - 10, CW, 'small')
     c.showPage()
 

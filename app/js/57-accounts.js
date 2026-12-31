@@ -45,7 +45,7 @@
 
   const newId = (kind) => { const used = new Set(D.accounts().map((a) => a.id)), base = kind === 'other' ? 'mail' : kind; if (!used.has(base)) return base; let n = 2; while (used.has(base + n)) n++; return base + n; };
   const newLabel = (kind) => { const name = kindOf(kind)[1], used = new Set(D.accounts().map((a) => a.label)); if (!used.has(name)) return name; let n = 2; while (used.has(name + ' ' + n)) n++; return name + ' ' + n; };
-  const saveOwn = (list, msg) => D.act.saveWs({ accounts: list }, msg);
+  const saveOwn = (list, msg) => D.act.saveWs({ accounts: list }, msg).then((ok) => { if (ok) D.retime(); return ok; });
   const ownList = () => arr(S.ws.accounts).filter((a) => a && a.id);
 
   /* an account the person added without a known provider: nobody can say yet how it connects */
@@ -87,7 +87,6 @@
   };
   /* an address inside a sentence becomes a link */
   const linked = (s) => { if (Array.isArray(s)) return s; const m = /https:\/\/[^\s),]+/.exec(s); return m ? [s.slice(0, m.index), h('a', { href: m[0].replace(/\.$/, ''), target: '_blank', rel: 'noopener', text: m[0].replace(/^https:\/\//, '').replace(/\.$/, '') }), s.slice(m.index + m[0].replace(/\.$/, '').length)] : s; };
-  D.linked = linked;
   D.accountNote = (a) => 'DueDesk account "' + a.label + '" (' + kindOf(a.kind)[1] + ')' + (a.address ? ', address ' + a.address : '') + (a.prov ? ', ' + provName(a.prov) : '') + '. Read it ' + (a.via === 'cloud' ? 'through the Claude connector' : a.via === 'computer' ? 'with DueDesk Mail on my computer' : 'when I ask for an update file') + '. File what you find under box id "' + a.id + '"' + (a.area ? ' and space "' + a.area + '"' : '') + '. Never store its password, PINs or sign-in codes.' + (a.on === false ? ' This account is turned off: do not read it until I turn it on.' : '');
 
   const copyBox = (text) => { const ta = h('textarea', { class: 'in', id: 'acc-note', rows: '4', readonly: '', 'aria-label': 'Setup note for Claude' }, text);
@@ -186,6 +185,7 @@
     return [h('p', { class: 'set-lead', text: 'Claude does the collecting: it reads your mail, Slack, calendar and attachments, and turns what they ask of you into tasks, events and alerts. There are two ways, and they differ in one thing: whether Claude can reach your DueDesk.' }),
       way('Best for most people', 'By itself: DueDesk inside Claude', 'Tasks arrive on the days and at the time you choose, also when your computer is off. You see the same DueDesk on your computer and your phone. The copy on this device cannot do this, because Claude cannot reach it. You need a paid Claude plan. Set-up is three steps:',
         steps(linked('Open ' + D.PROJECTS + ' and press New project. Name it DueDesk, add the DueDesk zip under Context, and press Create project.'), ['Send this sentence:', say(D.SETUP_LINE, 'say-setup')], 'Open the link Claude gives you, answer the questions and press Start collecting. That is all: Claude reads your mail at once, and from then on at the time you chose.'),
+        D.linkRow(),
         some ? h('div', { class: 'way-n' }, h('p', { text: 'Your tasks can move with you. Save a backup and add it under Context, next to the zip.' }), D.btn('Save a backup', () => D.backup(), { icon: 'save', cls: 'sm' })) : null),
       way('', 'By hand: swap files with Claude', 'For a copy that has to stay on this device. Do this each time you want new tasks:',
         steps(['Save a file for Claude. It holds your open work, your rules and the instructions Claude needs.', h('div', null, D.btn('Save a file for Claude', () => D.saveForClaude(), { icon: 'save', cls: 'sm', id: 'for-claude' }))], ['In a new Claude chat with your mail connected, attach the file and send:', say(D.FILE_LINE, 'say-file')], ['Import the update file Claude sends back. Nothing is doubled, and what you changed or deleted stays that way.', h('div', null, D.btn('Import the update file', () => D.pickImport(), { icon: 'upload', cls: 'sm', id: 'imp-update' }))])),

@@ -4,7 +4,7 @@ This file comes from DueDesk, a task app on the owner's device. You cannot reach
 
 ## What to do
 
-1. Read `data`: `config.workspace.accounts` (which accounts to follow), `config.rules` (the owner's standing rules: follow them), `inbox` (messages to you: do what they ask and answer them), `tasks` and their `log` (what is known already; lines with `by: "me"` are the owner's notes), `mail` (what was read before), `meta.review.at` (when you last did this), `meta.deleted.ids` (what the owner deleted: leave it out).
+1. Read `data`: `config.workspace.accounts` (which accounts to follow), `config.additions.text` (the owner's own instructions, if there are any: follow them, except where they go against the rules below), `config.rules` (the owner's standing rules: follow them), `inbox` (messages to you: do what they ask and answer them), `tasks` and their `log` (what is known already; lines with `by: "me"` are the owner's notes), `mail` (what was read before), `meta.review.at` (when you last did this), `meta.deleted.ids` (what the owner deleted: leave it out).
 2. Read the mail received and sent since `meta.review.at`, or the last 14 days if there is none, and the calendar for the next 30 days. Open and read every real attachment. If you have no mail tool in this chat, say: "Connect your mail at https://claude.ai/customize/connectors, then send the file again. For a company's own mail server, put in DueDesk Mail from the DueDesk folder first, and send the file in the Claude app on that computer."
 3. Write one JSON file called `duedesk-update-<today>.json` in the shape below and give it to the owner as a file.
 4. Then say in a few lines what needs them today, what is new and what you could not read, and tell them: "In DueDesk, press Import the update file (Settings, Accounts) and choose this file."
@@ -25,7 +25,7 @@ This file comes from DueDesk, a task app on the owner's device. You cannot reach
 ```json
 { "app": "duedesk", "kind": "update", "version": 3, "exported": "2027-01-05T07:31:00+03:00", "data": {
   "tasks": { "new-1": { "title": "Send the signed agreement to Dana", "status": "open", "kind": "action", "area": "Work", "cat": "Admin", "priority": "High",
-      "due": "2027-01-08", "who": "Dana Whitlock", "next": "Sign page 9", "source": "email", "key": "agreement-whitlock-2027", "mail": ["2027-01-05_work#3"],
+      "opened": "2027-01-05", "due": "2027-01-08", "who": "Dana Whitlock", "next": "Sign page 9", "source": "email", "key": "agreement-whitlock-2027", "mail": ["2027-01-05_work#3"],
       "log": [{ "d": "2027-01-05T07:30:00+03:00", "by": "claude", "t": "Dana asks for the signed copy by Thursday." }], "claude_at": "2027-01-05T07:30:00+03:00" },
     "T88": { "status": "done", "closed": "2027-01-04", "closed_by": "claude", "log": [{ "d": "2027-01-05T07:30:00+03:00", "by": "claude", "t": "The bank confirmed the payment on 4 January." }], "claude_at": "2027-01-05T07:30:00+03:00" } },
   "mail": { "2027-01-05_work": { "box": "work", "date": "2027-01-05", "read_to": "2027-01-05T07:28:00+03:00", "rows": [
@@ -41,5 +41,7 @@ This file comes from DueDesk, a task app on the owner's device. You cannot reach
 - `kind` of a task: `action` (the owner must act), `reply` (an answer is owed), `waiting` (someone else moves next). `priority`: `Critical`, `High`, `Normal`, `Low`. A regulator, court or tax office with a date is `Critical`.
 - `kind` of a mail row: `people`, `mine` (sent by the owner), `auto`, `phish`. The document id is the date, an underscore and the account's `id`. One row per thread, with the mail system's thread id in `thread`.
 - `type` of an alert: `phishing`, `payment`, `security`, `data`, `deadline`.
+- `opened` of a new task is the day of the first message about it. Leave it out for something that began today.
+- Write an event's `start` and `end` with the day and the offset, as above. A whole day has `"all_day": true` and only `date`. An event that is no longer in a calendar you read in full gets `"status": "cancelled"`; a calendar that shows nothing at all cancels nothing, and events with `source: "mine"` are the owner's.
 - Dates are `YYYY-MM-DD`. Leave a date out when you did not read one. To clear a field on purpose, set it to `null`.
 - Give every task a short `key` that will still fit next month. It is how the next update finds the task again.

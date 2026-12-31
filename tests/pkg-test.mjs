@@ -1,7 +1,7 @@
 // Runs the app exactly as a recipient would: from the unzipped package, in a folder whose name has a space.
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
-const base = process.env.PKG_DIR || '/tmp/unz test/DueDesk-3.5.0/files';
+const base = process.env.PKG_DIR || '/tmp/unz test/DueDesk-3.7.0/files';
 const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
 const p = await ctx.newPage();

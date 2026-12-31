@@ -304,7 +304,7 @@ def fix(c):
     for n, t in enumerate(('Open your DueDesk project in Claude.', 'Press the tab <b>Context</b> and add the new zip there. Claude uses the newest one.', 'In the message box, send:<br/><font name="SansB" color="#7A2E8E">Update my DueDesk from this zip.</font>', 'When Claude says it is done, open DueDesk again. Your tasks, notes, times and colours stay as they were.')):
         c.setFillColor(PLUM); c.circle(M + 7, yl - 7.4, 7, stroke=0, fill=1); txt(c, str(n + 1), M + 7, yl - 10.3, 'SansB', 8, white, 'c'); yl = P(c, t, M + 21, yl, half - 21, 'cell') - 5
     caps(c, 'Good to know', x2, y, color=PLUM); rule(c, x2, y - 7, half, PLUM, 1.1)
-    yr = P(c, '<b>On Windows or Android,</b> install the new version over the old one (%s, %s). Your tasks stay.' % (pg('windows'), pg('android')), x2, y - 14, half, 'cell') - 5
+    yr = P(c, '<b>On Windows or Android,</b> the button <b>Update</b> under <b>Settings</b>, <b>About</b> puts in the new version (%s). Your tasks stay.' % pg('link'), x2, y - 14, half, 'cell') - 5
     yr = P(c, '<b>Do you have an older tracker that Claude fills?</b> It goes on reading the same mail beside your new DueDesk, until you stop it. When DueDesk works, tell Claude in the old chat to pause its scheduled task.', x2, yr, half, 'cell') - 5
     P(c, '<b>Two DueDesks</b> for one person are never needed. Updating keeps the one you have.', x2, yr, half, 'cell')
     c.showPage()

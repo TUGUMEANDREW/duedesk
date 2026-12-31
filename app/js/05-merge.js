@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
   const M = {};
-  M.VERSION = '3.5.0';
+  M.VERSION = '3.7.0';
   M.COLLS = ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox', 'config', 'meta', 'stats'];
 
   /* ---------- small helpers ---------- */
@@ -33,6 +33,28 @@
   /* how alike two titles are, 0 to 1 */
   M.alike = (a, b) => { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / (A.size + B.size - n); };
   const hit = (a, b) => { const B = new Set(arr(b).map(String)); return arr(a).some((x) => B.has(String(x))); };
+  /* ---------- the day and the time of an event ----------
+     Kept as day + T + time. A calendar may give "12:00", "2027-01-08 12:00" or a time in UTC; the day is always the owner's own day. */
+  const BARE = /^(\d{1,2}):(\d{2})(?::\d{2})?$/, ZONED = /(Z|[+-]\d{2}:?\d{2})$/i, MIDNIGHT = /[T ]00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/i;
+  M.fullTime = function (day, v) {
+    const s = str(v), b = BARE.exec(s); if (b) return Number(b[1]) < 24 && Number(b[2]) < 60 && YMD.test(str(day)) ? day + 'T' + b[1].padStart(2, '0') + ':' + b[2] : s;
+    return /^\d{4}-\d{2}-\d{2} \d/.test(s) ? s.replace(' ', 'T').replace(/\s+(?=[+-]\d{2}:?\d{2}$|Z$)/i, '') : s;
+  };
+  /* The day of a text in the zone tz. Midnight in UTC is how some programs write a plain day, unless the event is known to have a time (timed). '' when there is no day in it */
+  M.dayOf = function (v, tz, timed) {
+    const s = str(v); if (YMD.test(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]\d/.exec(s); if (!m) return ''; const f = M.fullTime('', s), at = Date.parse(f); if (!ZONED.test(f) || (!timed && MIDNIGHT.test(f)) || !isFinite(at)) return m[1];
+    try { const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(at))) p[x.type] = x.value; return p.year + '-' + p.month + '-' + p.day; } catch (e) { return m[1]; }
+  };
+  /* a plain day, or midnight in UTC, in "start", and nobody said that it is not an all-day event. Midnight in UTC is also 8 in the morning in Singapore: an end at an hour of its own says that it has a time */
+  M.allDay = (e) => { if (e.all_day != null && e.all_day !== '') return !!e.all_day; const s = str(e.start), z = str(e.end); return YMD.test(s) || (MIDNIGHT.test(s) && (!z || YMD.test(z) || MIDNIGHT.test(z))); };
+  /* puts date, start and end of an event in that form. day: the day it has in the tracker already. A start with a zone decides the day of an event with a time */
+  M.placeTimes = function (e, tz, day) {
+    const whole = M.allDay(e), own = M.dayOf(e.start, tz, !whole); if (own && (!str(e.date) || (!whole && ZONED.test(str(e.start))))) e.date = own;
+    const d = YMD.test(str(e.date)) ? e.date : day || ''; for (const f of ['start', 'end']) if (typeof e[f] === 'string' && e[f]) e[f] = M.fullTime(d, e[f]); return e;
+  };
+  /* the same hour n days later */
+  M.shiftDay = (v, n) => { const s = str(v), m = /^(\d{4}-\d{2}-\d{2})(.*)$/.exec(s); return m && n && isFinite(ms(m[1])) ? new Date(ms(m[1]) + n * 864e5).toISOString().slice(0, 10) + m[2] : s; };
+  const sameStart = (a, b) => { const x = M.fullTime(a.date, a.start), y = M.fullTime(b.date, b.start); return x.slice(0, 16) === y.slice(0, 16) || (ZONED.test(x) && ZONED.test(y) && ms(x) === ms(y)); };
   const union = (a, b) => { const out = arr(a).slice(), seen = new Set(out.map((x) => JSON.stringify(sorted(x)))); for (const x of arr(b)) { const k = JSON.stringify(sorted(x)); if (!seen.has(k)) { seen.add(k); out.push(x); } } return out; };
 
   /* ---------- the owner's marks ---------- */
@@ -98,11 +120,19 @@
 
   /* returns only what changes in cur; {} when nothing does. kept lists the fields where the owner's word stood against the incoming one. */
   M.mergeDoc = function (coll, cur, inc, o) {
-    o = Object.assign({}, o); const patch = {}, kept = [], ci = ms(inc.claude_at) || ms(o.exported), cc = ms(cur.claude_at); o.older = !!(ci && cc && ci < cc); o.at = ci;
+    o = Object.assign({}, o); const patch = {}, kept = [], held = new Set(), ci = ms(inc.claude_at) || ms(o.exported), cc = ms(cur.claude_at); o.older = !!(ci && cc && ci < cc); o.at = ci;
     const done = new Set(['id', 'mine', 'me_at', 'claude_at']), put = (f, v) => { if (!same(cur[f], v)) patch[f] = copy(v); };
     for (const g of GROUPS[coll] || []) {
-      const lead = g[0]; for (const f of g) done.add(f); if (inc[lead] === undefined || g.every((f) => inc[f] === undefined || same(cur[f] == null ? '' : cur[f], inc[f] == null ? '' : inc[f]))) continue;
+      const lead = g[0]; for (const f of g) done.add(f);
+      /* an update names only what changed: a new hour on the same day comes without the day */
+      if (coll === 'events' && inc[lead] === undefined && g.some((f) => inc[f] !== undefined)) inc = Object.assign({}, inc, { [lead]: cur[lead] });
+      /* the day and the hours belong together: one that the owner set here, and that the other side does not answer with a newer word, keeps them all. The newer marks of what was not taken stay out, else both copies would claim their own day for good */
+      const diff = coll === 'events' ? g.filter((f) => inc[f] !== undefined && !same(cur[f] == null ? '' : cur[f], inc[f] == null ? '' : inc[f])) : [];
+      if (diff.some((f) => { const c = own(cur, f), i = own(inc, f); return c.sure && !(i.sure && i.t > c.t); })) { kept.push(lead); for (const f of diff) held.add(f); continue; }
+      if (inc[lead] === undefined || g.every((f) => inc[f] === undefined || same(cur[f] == null ? '' : cur[f], inc[f] == null ? '' : inc[f]))) continue;
       if (lead === 'status' ? takesStatus(coll, cur, inc, o) : takes(lead, cur, inc, o)) { for (const f of g) if (inc[f] !== undefined) put(f, inc[f]); else if (lead === 'status' && cur[f]) put(f, ''); } else kept.push(lead);
+      /* only a new day was given: the hours stay, on that day */
+      if (coll === 'events' && patch.date && YMD.test(str(cur.date))) { const n = Math.round((ms(patch.date) - ms(cur.date)) / 864e5); for (const f of ['start', 'end']) if (inc[f] === undefined && str(cur[f])) put(f, M.shiftDay(M.fullTime(cur.date, cur[f]), n)); }
     }
     for (const f of Object.keys(inc)) {
       if (done.has(f)) continue; const iv = inc[f], cv = cur[f]; if (iv === undefined || same(cv, iv)) continue;
@@ -115,7 +145,7 @@
     }
     /* marks from both sides, the newest time for each field */
     const real = Object.keys(patch).length > 0;
-    if (isObj(inc.mine)) { const m = Object.assign({}, isObj(cur.mine) ? cur.mine : cur.me_at ? { '*': cur.me_at } : {}); for (const f in inc.mine) m[f] = later(m[f], inc.mine[f]); if (!same(m, cur.mine)) patch.mine = m; }
+    if (isObj(inc.mine)) { const m = Object.assign({}, isObj(cur.mine) ? cur.mine : cur.me_at ? { '*': cur.me_at } : {}); for (const f in inc.mine) if (!held.has(f)) m[f] = later(m[f], inc.mine[f]); if (!same(m, cur.mine)) patch.mine = m; }
     else if (isObj(cur.mine) && inc.me_at && real && ms(inc.me_at) > ms(cur.mine['*'])) patch.mine = Object.assign({}, cur.mine, { '*': inc.me_at });
     if (inc.me_at && ms(inc.me_at) > ms(cur.me_at) && (real || patch.mine)) patch.me_at = inc.me_at;
     if (inc.claude_at && ms(inc.claude_at) > ms(cur.claude_at) && real) patch.claude_at = inc.claude_at; /* a new stamp alone is not a change */
@@ -138,15 +168,24 @@
     return (!!p.due && firstDue(t) === p.due) || (!!p.label && norm(t.period) === norm(p.label));
   };
 
+  /* What the owner wants to remember each time: the next step of the task that opens. Up to 3.6 a routine that Claude proposed kept the reason for
+     proposing it in "note" ("why" holds it now). Such a routine was taken over in one save, so its marks for "suggested" and "note" are of one time: that note is no next step */
+  M.routineNote = function (r) { const m = isObj(r.mine) ? r.mine : {}, reason = !str(r.why) && (!!r.suggested || (!!m.suggested && (!m.note || m.note === m.suggested))); return reason ? '' : str(r.note).slice(0, 300); };
+  /* A deadline alert is over when its work is closed, or when its day has passed and no open task still carries it. What the owner said about the alert stands. */
+  M.alertOver = function (a, tasks, today) {
+    if (!isObj(a) || a.type !== 'deadline' || a.status === 'resolved' || own(a, 'status').sure) return false; const T = isObj(tasks) ? tasks : {}, shut = (t) => t.status === 'done' || t.status === 'dropped', t = T[str(a.task)];
+    if (t) return shut(t); if (!YMD.test(str(a.due)) || a.due >= today) return false; return !(arr(a.mail).length && Object.keys(T).some((k) => isObj(T[k]) && !shut(T[k]) && hit(T[k].mail, a.mail)));
+  };
   /* the task a routine opens for one period; the page and the helper make the same one */
-  M.routineTask = (r, p) => { const sk = r.key || r.id; return { title: r.title, source: 'routine', area: r.area || '', kind: 'action', status: 'open', priority: r.priority || 'Normal', opens: p.opens, due: p.due, deadline: '', period: p.label || '', series: sk, key: sk + '-' + p.key, who: r.who || '', next: '', log: [], mail: [], opened: p.opens, closed: '', closed_by: '', snooze: '', hint: '', cat: r.cat || '', quad: '', bin: '', event: '', me_at: '', claude_at: '' }; };
+  M.routineTask = (r, p) => { const sk = r.key || r.id; return { title: r.title, source: 'routine', area: r.area || '', kind: 'action', status: 'open', priority: r.priority || 'Normal', opens: p.opens, due: p.due, deadline: '', period: p.label || '', series: sk, key: sk + '-' + p.key, who: r.who || '', next: M.routineNote(r), log: [], mail: [], opened: p.opens, closed: '', closed_by: '', snooze: '', hint: '', cat: r.cat || '', quad: '', bin: '', event: '', me_at: '', claude_at: '' }; };
   /* Routines due by today, from the dates the page left in "next". It gives the same tasks as the page, so whichever comes first wins and the other finds them. */
   M.openRoutines = function (data, today) {
     const T = (data && data.tasks) || {}, R = (data && data.series) || {}, del = data && data.meta && data.meta.deleted, list = Object.keys(T).map((id) => Object.assign({}, T[id], { id })), out = [];
     for (const rid of Object.keys(R)) {
       const r = Object.assign({}, R[rid], { id: rid }); if (!r.active) continue; const sk = r.key || rid;
       const due = arr(r.next).filter((p) => isObj(p) && p.key && YMD.test(str(p.opens)) && p.opens <= today && (!YMD.test(str(r.since)) || p.due >= r.since));
-      for (const p of due.slice(isObj(r.rule) && r.rule.unit === 'day' ? -1 : -2)) { const id = 'R-' + sk + '-' + p.key; if (T[id] || M.isGone(del, 'tasks/' + id) || list.some((t) => M.isPeriod(t, r, p))) continue; out.push({ path: 'tasks/' + id, op: 'set', data: M.routineTask(r, p) }); }
+      const daily = r.cadence === 'daily' || (isObj(r.rule) && r.rule.unit === 'day'); /* yesterday's daily task is not opened any more; the page does the same */
+      for (const p of due.slice(daily ? -1 : -2)) { const id = 'R-' + sk + '-' + p.key; if (T[id] || M.isGone(del, 'tasks/' + id) || list.some((t) => M.isPeriod(t, r, p))) continue; out.push({ path: 'tasks/' + id, op: 'set', data: M.routineTask(r, p) }); }
     }
     return out;
   };
@@ -213,10 +252,10 @@
   const follow = (alias, kind, v) => { let x = v; for (let i = 0; i < 8 && alias[kind + '/' + x] !== undefined; i++) x = alias[kind + '/' + x]; return x; };
 
   /* ---------- everything ---------- */
-  /* opt: { kind: 'update' | 'backup' | 'run', now, exported }
+  /* opt: { kind: 'update' | 'backup' | 'run', now, exported, tz: the owner's time zone }
      Returns { writes: [{ path, op: 'set' | 'merge', data }], stats }. Applying the writes to base gives the merged data. */
   M.plan = function (base, incoming, opt) {
-    opt = Object.assign({ kind: 'update', now: '', exported: '' }, opt); base = base || {};
+    opt = Object.assign({ kind: 'update', now: '', exported: '', tz: '' }, opt); base = base || {}; const today = YMD.test(str(opt.now).slice(0, 10)) ? str(opt.now).slice(0, 10) : str(opt.exported).slice(0, 10);
     const inc = copy(incoming || {}), B = (c) => (isObj(base[c]) ? base[c] : {}), I = (c) => (isObj(inc[c]) ? inc[c] : {}), withId = (id, d) => Object.assign({}, d, { id });
     const writes = [], stats = { added: {}, updated: {}, same: 0, kept: [], deleted: [], joined: [], renumbered: [], skipped: [], maybe: [] }, bump = (o, c) => { o[c] = (o[c] || 0) + 1; };
     const del = isObj(B('meta').deleted) ? B('meta').deleted : {}, alias = isObj(del.alias) ? del.alias : {}, gone = (p) => M.isGone(del, p), o = { exported: opt.exported };
@@ -232,7 +271,7 @@
     const rowMap = {}, dayMap = {};
     for (const id of Object.keys(I('mail'))) {
       const d = I('mail')[id]; if (!isObj(d)) continue; let to = id;
-      if (!live.mail[id] && d.box && d.date) { const hitId = Object.keys(live.mail).find((k) => live.mail[k].box === d.box && live.mail[k].date === d.date); if (hitId) to = hitId; }
+      if (!live.mail[id] && d.box && d.date) { const hitId = Object.keys(live.mail).find((k) => live.mail[k].box === d.box && live.mail[k].date === d.date); if (hitId) to = hitId; else if (FRESH.test(id)) to = d.date + '_' + d.box; }
       dayMap[id] = to; const have = arr(live.mail[to] && live.mail[to].rows), ids = new Set(have.map((r) => String(r.id)));
       d.rows = arr(d.rows).filter(isObj).map((r, n) => { const rid = str(r.id) || to + '#' + (n + 1), old = have.find((x) => String(x.id) === rid); let nid = rid;
         if (!old || rowClash(old, r)) { const twin = have.find((x) => sameRow(x, r)); if (twin) nid = String(twin.id); else if (old) { for (let i = 2; ids.has(nid); i++) nid = rid + '-' + i; stats.renumbered.push(rid + ' is now ' + nid); } }
@@ -245,7 +284,9 @@
     const apart = {}; for (const id of ids) { apart[id] = new Set(arr(T[id].not_same).map(String)); delete T[id].not_same; } /* whoever made the file read both and says they are two */
     const rowTask = {}; for (const m of Object.values(live.mail)) for (const r of arr(m.rows)) if (r && r.task) rowTask[r.id] = r.task;
     for (const k in live.tasks) for (const r of arr(live.tasks[k].mail)) if (!rowTask[r] || !live.tasks[rowTask[r]]) rowTask[r] = k;
-    for (const id of ids) { const t = T[id]; if (t.mail !== undefined) t.mail = refs(t.mail); if (live.tasks[id] && !clash(id, live.tasks[id], t)) { taskMap[id] = id; used.add(id); } }
+    /* a new task without the day it was found: a file from Claude is of today. Without it, a new request about work that is closed would count as the closed work */
+    if (opt.kind === 'update') { const day = YMD.test(str(opt.exported).slice(0, 10)) ? str(opt.exported).slice(0, 10) : today; for (const id of ids) if (!live.tasks[id] && !str(T[id].opened) && day) T[id].opened = day; }
+    for (const id of ids) { const t = T[id]; if (t.mail !== undefined) t.mail = refs(t.mail); if (live.tasks[id] && !FRESH.test(id) && !clash(id, live.tasks[id], t)) { taskMap[id] = id; used.add(id); } }
     const named = new Set(used); /* tasks the file calls by their own id: whoever made it knows them, so a new one beside them is meant */
     const serOf = {}; for (const src of [I('series'), live.series]) for (const k of Object.keys(src)) if (isObj(src[k])) { if (str(src[k].key)) serOf[str(src[k].key)] = k; serOf[k] = k; } const canon = (x) => serOf[x] || x;
     const loose = ids.filter((id) => !taskMap[id]), index = Object.keys(live.tasks).map((k) => withId(k, live.tasks[k]));
@@ -266,13 +307,16 @@
     for (const id of loose) if (!taskMap[id] && !gone('tasks/' + id)) { if (live.tasks[id] || FRESH.test(id)) { const n = freeId(id, takenT, 'T'); if (!FRESH.test(id)) stats.renumbered.push(id + ' is now ' + n); taskMap[id] = n; takenT.add(n); } else { taskMap[id] = id; takenT.add(id); } }
 
     /* events, routines, alerts: the same question */
-    const eventMap = {}, E = I('events'), usedE = new Set();
-    for (const id of Object.keys(E)) { const e = E[id]; if (!isObj(e)) continue; if (live.events[id]) { eventMap[id] = id; usedE.add(id); continue; } const m = Object.keys(live.events).find((k) => { const x = live.events[k]; return !usedE.has(k) && (hit(x.gids, e.gids) || (norm(x.title) && norm(x.title) === norm(e.title) && x.date === e.date && (str(x.start).slice(0, 16) === str(e.start).slice(0, 16) || x.all_day || e.all_day))); }); eventMap[id] = m || id; if (m) usedE.add(m); }
-    const R = I('series'), serMap = {};
-    for (const id of Object.keys(R)) { const r = R[id]; if (!isObj(r)) continue; serMap[id] = live.series[id] ? id : Object.keys(live.series).find((k) => { const x = live.series[k]; return (str(r.key) && (x.key === r.key || k === r.key)) || x.key === id || (norm(x.title) && norm(x.title) === norm(r.title)); }) || id; }
+    const eventMap = {}, E = I('events'), usedE = new Set(), takenE = new Set(Object.keys(live.events).concat(Object.keys(E), buried('events')));
+    if (opt.kind !== 'backup') for (const id of Object.keys(E)) if (isObj(E[id])) M.placeTimes(E[id], opt.tz, live.events[id] && live.events[id].date);
+    for (const id of Object.keys(E)) { const e = E[id], isNew = FRESH.test(id); if (!isObj(e)) continue; if (live.events[id] && !isNew) { eventMap[id] = id; usedE.add(id); continue; } const m = Object.keys(live.events).find((k) => { const x = live.events[k]; return !usedE.has(k) && (hit(x.gids, e.gids) || (norm(x.title) && norm(x.title) === norm(e.title) && x.date === e.date && (sameStart(x, e) || x.all_day || e.all_day))); }); eventMap[id] = m || (isNew ? freeId(id, takenE, 'E') : id); takenE.add(eventMap[id]); if (m) { usedE.add(m); if (opt.kind !== 'backup' && !str(e.date)) M.placeTimes(e, opt.tz, live.events[m].date); } }
+    /* "new-1" is the first new thing of one file, not a name: a routine proposed under it is found by its title, and gets an id made of its title */
+    const R = I('series'), serMap = {}, takenS = new Set(Object.keys(live.series).concat(Object.keys(R))), slug = (t) => str(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'routine';
+    for (const id of Object.keys(R)) { const r = R[id], isNew = FRESH.test(id); if (!isObj(r)) continue; if (FRESH.test(str(r.key))) delete r.key; serMap[id] = live.series[id] && !isNew ? id : Object.keys(live.series).find((k) => { const x = live.series[k]; return (str(r.key) && (x.key === r.key || k === r.key)) || (!isNew && x.key === id) || (norm(x.title) && norm(x.title) === norm(r.title)); }) || (!isNew ? id : takenS.has(slug(r.title)) ? freeId(slug(r.title), takenS, 'S') : slug(r.title)); takenS.add(serMap[id]); if (isNew && !live.series[serMap[id]] && !str(r.key)) r.key = serMap[id]; }
+    for (const id of ids) if (FRESH.test(str(T[id].series)) && serMap[T[id].series]) T[id].series = serMap[T[id].series];
     const deadSeries = (t) => { const s = str(t.series); if (!s) return ''; if (Object.keys(live.series).some((k) => k === s || live.series[k].key === s)) return ''; return gone('series/' + s) ? del.ids['series/' + s] : ''; };
     const alertMap = {}, L = I('alerts'), takenA = new Set(Object.keys(live.alerts).concat(Object.keys(L), buried('alerts')));
-    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (live.alerts[id] && !clash(id, live.alerts[id], a)) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => { const x = live.alerts[k]; return (str(x.mail) && str(x.mail) === str(a.mail) && x.type === a.type) || (norm(x.title) && norm(x.title) === norm(a.title) && x.date === a.date); }); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
+    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (live.alerts[id] && !FRESH.test(id) && !clash(id, live.alerts[id], a)) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => { const x = live.alerts[k]; return (str(x.mail) && str(x.mail) === str(a.mail) && x.type === a.type) || (norm(x.title) && norm(x.title) === norm(a.title) && x.date === a.date); }); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
 
     /* links follow the final ids; a link to something the owner deleted is dropped */
     const toTask = (x) => { const k = str(x); if (!k) return x; const n = taskMap[k] || k; return gone('tasks/' + n) && !live.tasks[n] ? '' : n; }, toEvent = (x) => eventMap[x] || x;
@@ -282,7 +326,7 @@
     for (const id of ids) if (T[id].event) T[id].event = toEvent(T[id].event);
 
     const bring = function (c, id, to, d) {
-      if (gone(c + '/' + to) || gone(c + '/' + id)) { if (!live[c][to]) { stats.deleted.push(c + '/' + id); return; } }
+      if (gone(c + '/' + to) || (!FRESH.test(id) && gone(c + '/' + id))) { if (!live[c][to]) { stats.deleted.push(c + '/' + id); return; } }
       if (id !== to && live[c][to]) stats.joined.push(c + '/' + id + ' is ' + to);
       if (!live[c][to]) { add(c, to, d); return; }
       const m = M.mergeDoc(c, live[c][to], d, o); for (const f of m.kept) stats.kept.push(c + '/' + to + '.' + f); change(c, to, m.patch);
@@ -294,7 +338,8 @@
     for (const id of Object.keys(dayMap)) { const d = I('mail')[id], to = dayMap[id]; if (live.mail[to]) change('mail', to, mergeMail(live.mail[to], d, o)); else add('mail', to, d); }
 
     /* newsletters: rows of one day are joined */
-    for (const id of Object.keys(I('news'))) { const d = I('news')[id]; if (!isObj(d)) continue; const cur = live.news[id]; if (!cur) { add('news', id, d); continue; } const key = (r) => norm(r.sender) + '|' + norm(r.title), rows = arr(cur.rows).slice(); for (const r of arr(d.rows)) { if (!isObj(r)) continue; const i = rows.findIndex((x) => key(x) === key(r)); if (i < 0) rows.push(r); else rows[i] = Object.assign({}, rows[i], r); } change('news', id, same(rows, arr(cur.rows)) ? {} : { rows }); }
+    for (const id0 of Object.keys(I('news'))) { const d = I('news')[id0]; if (!isObj(d)) continue; let id = id0; /* one document for each day, under that day */ if (!YMD.test(str(d.date)) && opt.kind !== 'backup') d.date = YMD.test(id0.slice(0, 10)) ? id0.slice(0, 10) : today; if (FRESH.test(id0) && YMD.test(str(d.date))) id = d.date;
+      const cur = live.news[id]; if (!cur) { add('news', id, d); continue; } const key = (r) => norm(r.sender) + '|' + norm(r.title), rows = arr(cur.rows).slice(); for (const r of arr(d.rows)) { if (!isObj(r)) continue; const i = rows.findIndex((x) => key(x) === key(r)); if (i < 0) rows.push(r); else rows[i] = Object.assign({}, rows[i], r); } const p = same(rows, arr(cur.rows)) ? {} : { rows }; if (!str(cur.date) && YMD.test(str(d.date))) p.date = d.date; change('news', id, p); }
 
     /* messages to Claude: the words stay the owner's, the answer is Claude's */
     for (const id of Object.keys(I('inbox'))) { const d = I('inbox')[id]; if (!isObj(d)) continue; const cur = live.inbox[id]; if (!cur) { if (opt.kind === 'backup' && !gone('inbox/' + id)) add('inbox', id, d); else stats.skipped.push('inbox/' + id + ': not a message here'); continue; } const p = {}; for (const f of ['reply', 'status', 'replied_at']) if (!blank(d[f]) && d[f] !== cur[f] && !(f === 'status' && d[f] === 'new')) p[f] = d[f]; change('inbox', id, p); }
@@ -302,16 +347,27 @@
     /* settings */
     const C = I('config');
     const joinItems = (id, key, tomb) => { const d = C[id]; if (!isObj(d) || !arr(d.items).length) return; const cur = live.config[id], dead = (x) => tomb && (gone(tomb + '/' + key(x)) || alias['cat/' + x.name] !== undefined); if (!cur) { const items = arr(d.items).filter((x) => isObj(x) && !dead(x)); if (items.length) add('config', id, Object.assign({}, d, { items })); return; } const items = arr(cur.items).slice(), seen = new Set(items.map(key)); for (const x of arr(d.items)) if (isObj(x) && key(x) && !seen.has(key(x)) && !dead(x)) { seen.add(key(x)); items.push(x); } change('config', id, items.length === arr(cur.items).length ? {} : { items }); };
-    joinItems('rules', (x) => norm(x.text), 'rules'); joinItems('categories', (x) => norm(x.name), 'cats'); joinItems('holidays', (x) => str(x.date), '');
+    joinItems('rules', (x) => norm(x.text), 'rules'); joinItems('categories', (x) => norm(x.name), 'cats'); 
+    /* Holidays: a date the owner removed stays out. A date that was marked as "may move" makes room for the final one. "updated" says when the list was last looked at */
+    if (isObj(C.holidays) && arr(C.holidays.items).length) {
+      const d = C.holidays, cur = live.config.holidays, near = (a, b) => Math.abs(ms(a) - ms(b)) <= 10 * 864e5, was = arr(cur && cur.items), items = was.slice();
+      for (const x of arr(d.items)) { if (!isObj(x) || !YMD.test(str(x.date)) || !str(x.name) || gone('holidays/' + x.date)) continue; let i = items.findIndex((y) => y && y.date === x.date); if (i >= 0 && !items[i].tentative) continue; if (i < 0) i = items.findIndex((y) => y && y.tentative && norm(y.name) === norm(x.name) && near(y.date, x.date)); if (i >= 0) items[i] = Object.assign({}, items[i], x, { tentative: !!x.tentative }); else items.push(x); }
+      const p = same(items, was) ? {} : { items }; if (opt.kind === 'run' && today && !(cur && cur.updated === today)) p.updated = today; if (opt.kind === 'run') for (const f of ['source', 'title']) if (str(d[f]) && !(cur && str(cur[f]))) p[f] = d[f];
+      if (!cur) { if (items.length) add('config', 'holidays', Object.assign({}, d, { items }, p)); } else change('config', 'holidays', p);
+    }
+    /* config/additions: what this owner wants on top of the procedure. An update of DueDesk never touches it; Claude adds a line when the owner asks for one, and never takes one away */
+    if (isObj(C.additions)) { const cur = live.config.additions, have = norm(cur && cur.text), more = arr(C.additions.add).map(str).filter((x) => x && !(' ' + have + ' ').includes(' ' + norm(x) + ' ')); if (opt.kind === 'backup') { if (!cur) add('config', 'additions', C.additions); else if (!same(cur, C.additions)) stats.skipped.push('config/additions: your own settings stay'); } else if (more.length) { const p = { text: (cur && String(cur.text || '').trim() ? String(cur.text).replace(/\s+$/, '') + '\n' : '') + more.map((x) => '- ' + x).join('\n'), updated: today }; if (cur) change('config', 'additions', p); else add('config', 'additions', p); } }
     if (isObj(C.app)) { const cur = live.config.app; if (!cur) { if (opt.kind !== 'run') { const d = Object.assign({}, C.app); for (const k of M.APP_OWN) delete d[k]; if (Object.keys(d).length) add('config', 'app', d); } else add('config', 'app', C.app); } else { const p = {}; for (const k in C.app) if (!blank(C.app[k]) && !same(cur[k], C.app[k]) && (opt.kind === 'run' || !M.APP_OWN.includes(k))) p[k] = C.app[k]; change('config', 'app', p); } }
     if (opt.kind === 'backup') for (const id of ['workspace', 'logo']) if (isObj(C[id]) && (!live.config[id] || (id === 'workspace' && !live.config[id].setupDone))) { if (live.config[id]) change('config', id, C[id]); else add('config', id, C[id]); }
-    for (const id of Object.keys(C)) if (!['rules', 'categories', 'holidays', 'app'].includes(id) && !(opt.kind === 'backup' && ['workspace', 'logo'].includes(id))) stats.skipped.push('config/' + id + ': your own settings stay');
+    for (const id of Object.keys(C)) if (!['rules', 'categories', 'holidays', 'additions', 'app'].includes(id) && !(opt.kind === 'backup' && ['workspace', 'logo'].includes(id))) stats.skipped.push('config/' + id + ': your own settings stay');
 
     /* the last review, the weather and the weekly counts: the newest */
     const X = I('meta'), newest = (id, f) => { const d = X[id], cur = live.meta[id]; if (!isObj(d)) return; if (!cur) add('meta', id, d); else if (ms(d[f]) >= ms(cur[f]) && !same(cur, d)) { writes.push({ path: 'meta/' + id, op: 'set', data: d }); live.meta[id] = d; bump(stats.updated, 'meta'); } };
     /* two collections can fill one tracker, one in the cloud and one on a computer. Each speaks for the accounts it read:
        what the other one read, and how far, stays */
-    if (isObj(X.review)) { const cur = live.meta.review, was = (cur && isObj(cur.sources) && cur.sources) || {}, now = isObj(X.review.sources) ? X.review.sources : {}, all = Object.assign({}, was); for (const id in now) all[id] = M.source(was[id], now[id]); X.review = Object.assign({}, X.review, { sources: all }); if (cur && ms(X.review.at) < ms(cur.at) && !same(all, was)) change('meta', 'review', { sources: all }); }
+    if (isObj(X.review)) { const cur = live.meta.review, was = (cur && isObj(cur.sources) && cur.sources) || {}, now = isObj(X.review.sources) ? X.review.sources : {}, all = Object.assign({}, was); for (const id in now) all[id] = M.source(was[id], now[id]); X.review = Object.assign({}, X.review, { sources: all });
+      /* the same for what was left out or not reached: { account, what, why }, or only the account's id */
+      for (const f of ['skipped', 'unreachable']) { const old = arr(cur && cur[f]).filter((x) => { const a = isObj(x) ? str(x.account) : str(x); return !!was[a] && !now[a]; }); if (old.length || X.review[f] !== undefined) X.review[f] = union(X.review[f], old); } if (cur && ms(X.review.at) < ms(cur.at) && !same(all, was)) change('meta', 'review', { sources: all }); }
     newest('review', 'at'); newest('weather', 'date'); if (opt.kind === 'run') newest('refresh', 'finished_at');
     if (isObj(X.deleted) && isObj(X.deleted.ids)) { const add2 = Object.keys(X.deleted.ids).filter((p) => { const [c, k] = [p.slice(0, p.indexOf('/')), p.slice(p.indexOf('/') + 1)]; return !(live[c] && live[c][k]) && !gone(p); }); if (add2.length) { const next = Object.assign({}, del, { ids: Object.assign({}, del.ids, add2.reduce((a, p) => { a[p] = X.deleted.ids[p]; return a; }, {})) }); if (live.meta.deleted) change('meta', 'deleted', { ids: next.ids }); else add('meta', 'deleted', next); } }
     const wk = I('stats').weeks; if (isObj(wk) && isObj(wk.weeks)) { const cur = live.stats.weeks; if (!cur) add('stats', 'weeks', wk); else { const w = Object.assign({}, cur.weeks); for (const k in wk.weeks) w[k] = Object.assign({}, w[k], wk.weeks[k]); change('stats', 'weeks', same(w, cur.weeks) ? {} : { weeks: w }); } }
@@ -329,8 +385,12 @@
     for (const c of ['tasks', 'events', 'series', 'alerts']) for (const id in B(c)) {
       const b = B(c)[id], a = A(c)[id]; if (!a) { if (!M.isGone(del, c + '/' + id)) out.push(c + '/' + id + ' is missing'); continue; }
       let again = false; if (c === 'tasks') { again = closedByOwner(b) && a.status === 'open'; if (closedByOwner(b) && a.status === 'open' && !(own(a, 'status').sure && own(a, 'status').t > own(b, 'status').t)) out.push('tasks/' + id + ' was closed by the owner and is open again'); const have = new Set(arr(a.log).map(lineKey)); for (const l of arr(b.log)) if (isObj(l) && l.by === 'me' && !have.has(lineKey(l))) out.push('tasks/' + id + ' lost the note "' + str(l.t).slice(0, 60) + '"'); for (const x of arr(b.subs)) if (x && x.d) { const y = arr(a.subs).find((z) => norm(z.t) === norm(x.t)); if (y && !y.d && !(own(a, 'subs').t > own(b, 'subs').t)) out.push('tasks/' + id + ' has a ticked step that is open again'); } }
-      if (isObj(b.mine)) for (const f in b.mine) if (f !== '*' && f !== 'log' && f !== 'subs' && !(again && /^(status|closed|closed_by)$/.test(f)) && !same(a[f] == null ? '' : a[f], b[f] == null ? '' : b[f]) && !(isObj(a.mine) && ms(a.mine[f]) > ms(b.mine[f]))) out.push(c + '/' + id + ': the owner set ' + f + ', and it changed');
+      /* A mark without a time is a claim the owner took back (Undo). "next" of a routine is worked out by the page again and again. A name the owner changed for everything is the same name */
+      const alias = isObj(del) && isObj(del.alias) ? del.alias : {}, renamed = (f) => (f === 'cat' || f === 'area') && !!str(b[f]) && follow(alias, f === 'cat' ? 'cat' : 'space', b[f]) === str(a[f]);
+      if (isObj(b.mine)) for (const f in b.mine) if (b.mine[f] && f !== '*' && f !== 'log' && f !== 'subs' && !(c === 'series' && f === 'next') && !renamed(f) && !(again && /^(status|closed|closed_by)$/.test(f)) && !same(a[f] == null ? '' : a[f], b[f] == null ? '' : b[f]) && !(isObj(a.mine) && ms(a.mine[f]) > ms(b.mine[f]))) out.push(c + '/' + id + ': the owner set ' + f + ', and it changed');
     }
+    /* what the owner told Claude to do in every run, and the rules: only checked when the settings were listed again */
+    if (Object.keys(A('config')).length) { const words = (d) => norm(d && d.text), b = B('config').additions, a = A('config').additions; if (words(b) && words(a).indexOf(words(b)) !== 0) out.push('config/additions: the owner\'s own instructions changed or are gone'); const have = new Set(arr((A('config').rules || {}).items).map((x) => norm(x && x.text))); for (const r of arr((B('config').rules || {}).items)) if (r && str(r.text) && !have.has(norm(r.text)) && !M.isGone(del, 'rules/' + norm(r.text))) out.push('config/rules lost "' + str(r.text).slice(0, 60) + '"'); }
     const seen = {}; for (const id in A('tasks')) { const t = A('tasks')[id], p = M.periodOf(Object.assign({}, t, { id })); if (!routineish(t) || !p || !str(t.series)) continue; const k = (Object.keys(A('series')).find((x) => x === t.series || A('series')[x].key === t.series) || str(t.series)) + '|' + p; if (seen[k]) out.push('tasks/' + id + ' and tasks/' + seen[k] + ' are the same routine and period'); else seen[k] = id; }
     return out;
   };

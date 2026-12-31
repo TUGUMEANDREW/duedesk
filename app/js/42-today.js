@@ -53,7 +53,7 @@
   /* ---------- the screen ---------- */
   D.views.today = function (w) {
     const T = D.TODAY, C = D.counts(), L = P.todayL, scope = S.tasks.filter((t) => D.inScope(t.area)), B = D.buckets(scope), on = (id) => !L.off.includes(id);
-    const evs0 = S.events.filter((e) => !e.merged && e.status !== 'cancelled' && e.date === T && D.inScope(e.area)).sort(D.evSort), mail0 = D.mailTabs(S.mailRows.filter((r) => D.inScope(r.area || 'Work'))).action;
+    const evs0 = S.events.filter((e) => !e.merged && e.status !== 'cancelled' && e.date === T && D.inScope(e.area)).sort(D.evSort), mail0 = D.mailTabs(S.mailRows.filter((r) => D.inScope(D.mailArea(r)))).action;
     const wait0 = B.waiting.filter(D.late), al0 = D.alertTabs(S.alerts.filter((a) => ui.space === 'All' || !a.area || a.area === ui.space)).open, focus0 = scope.filter((t) => t.pin && t.status === 'open').sort(D.sorter());
     /* the slicer counts the tasks of the blocks on this page, so its numbers add up to what you see */
     const seen = new Map(); for (const [id, list] of [['focus', focus0], ['over', B.overdue], ['today', B.today], ['wait', wait0]]) if (on(id)) for (const t of list) seen.set(t.id, t);
@@ -79,7 +79,7 @@
     const rv = S.review, strip = [];
     if (P.todayReview !== false && rv && clean(rv.headline)) { const open = !!P.briefOpen, at = rv.at ? (D.dayOf(rv.at) === T ? 'today ' : D.shortD(D.dayOf(rv.at)) + ' ') + D.hmOf(rv.at) : '', att = D.attLine ? D.attLine() : '';
       strip.push(h('div', { class: 'brief' + (open ? ' open' : '') }, h('button', { type: 'button', class: 'brief-h', id: 'brief', 'aria-expanded': String(open), title: open ? 'Show less' : 'Show what was read and done', on: { click: () => { D.savePrefs({ briefOpen: !open }); D.render(); } } }, ic('bolt', 'sm'), h('b', { text: 'Latest review' }), h('span', { class: 'at', text: at }), open ? null : h('span', { class: 'hl', text: rv.headline }), ic('down', 'sm')), open ? h('div', { class: 'brief-b' }, h('p', { text: rv.headline }), clean(rv.recap) ? h('p', { class: 'recap', text: rv.recap }) : null, att ? h('p', { class: 'recap', text: att }) : null) : null)); }
-    for (const f of ['collectNudge', 'routineNudge', 'backupNudge']) if (D[f]) { const x = D[f](); if (x) strip.push(x); }
+    for (const f of ['updateNudge', 'collectNudge', 'routineNudge', 'backupNudge']) if (D[f]) { const x = D[f](); if (x) strip.push(x); }
     if (strip.length) w.append(h('div', { class: 'strips' }, strip));
 
     const task = (t) => D.taskRow(t), make = {
@@ -113,14 +113,15 @@
   D.backlog = function (list) {
     const ids = (list && list.length ? list : S.tasks.filter((t) => D.inScope(t.area) && D.overdue(t)).sort((a, b) => a.due.localeCompare(b.due) || D.PR[a.priority] - D.PR[b.priority])).map((t) => t.id);
     if (!ids.length) { D.toast('Nothing is overdue. The backlog is clear.'); return; }
-    const start = D.score(), tally = { done: 0, today: 0, date: 0, wait: 0, drop: 0, skip: 0 }, hist = []; let i = 0, ask = '';
+    const start = D.score(), tally = { done: 0, today: 0, date: 0, wait: 0, drop: 0, skip: 0 }, hist = []; let i = 0, ask = '', busy = false;
     const T = D.TODAY, mon = D.addDays(D.weekStart(T), 7), dates = []; /* three different dates, whatever the calendar does */
     for (const [l, d] of [['Next working day', D.workNext(D.addDays(T, 1))], ['Next Monday', mon], ['Next Friday', D.addDays(mon, 4)], ['In two weeks', D.addDays(T, 14)]]) if (dates.length < 3 && !dates.some((x) => x[2] === d)) dates.push([String(dates.length + 1), l, d]);
     D.dialog(function build(box, close) {
       const again = () => { box.textContent = ''; build(box, close); const f = box.querySelector('[data-focus]') || box; f.focus({ preventScroll: true }); };
-      const act = async (t, how, patch) => { const was = Object.assign({}, t); if (!(await D.act.patchTask(t, patch, ''))) return; tally[how]++; hist.push([was, D.act.wrote(was, patch), how]); i++; ask = ''; again(); };
+      /* one key, one task: a key pressed while the last answer is still being saved would count for the wrong one */
+      const act = async (t, how, patch) => { if (busy) return; busy = true; let ok = false; const was = Object.assign({}, t); try { ok = await D.act.patchTask(t, patch, ''); } finally { busy = false; } if (!ok) return; tally[how]++; hist.push([was, D.act.wrote(was, patch), how]); i++; ask = ''; again(); };
       const does = { d: (t) => act(t, 'done', { status: 'done', closed: T, closed_by: 'me', snooze: '', hint: '' }), t: (t) => act(t, 'today', { due: T, snooze: '' }), n: () => { ask = ask === 'n' ? '' : 'n'; again(); }, w: () => { ask = ask === 'w' ? '' : 'w'; again(); }, x: (t) => act(t, 'drop', { status: 'dropped', closed: T, closed_by: 'me', snooze: '', hint: '' }) };
-      const skip = () => { tally.skip++; hist.push([null, null, 'skip']); i++; ask = ''; again(); }, undo = async () => { const u = hist.pop(); if (!u) return; tally[u[2]]--; i--; ask = ''; if (u[0]) await D.act.putBack('tasks', u[0], u[1], ''); again(); };
+      const skip = () => { if (busy) return; tally.skip++; hist.push([null, null, 'skip']); i++; ask = ''; again(); }, undo = async () => { if (busy) return; const u = hist.pop(); if (!u) return; tally[u[2]]--; i--; ask = ''; busy = true; try { if (u[0]) await D.act.putBack('tasks', u[0], u[1], ''); } finally { busy = false; } again(); };
       const toWait = (t) => { const e = D.$('#bl-who'); act(t, 'wait', { kind: 'waiting', who: clean(e ? e.value : t.who) || t.who }); };
       const t = S.taskById[ids[i]]; box.tabIndex = -1;
       endScore = null;

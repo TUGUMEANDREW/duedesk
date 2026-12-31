@@ -138,7 +138,7 @@ def on_phone(c):
     x2 = M + half + 24
     yr = h2(c, 'Keeping phone and computer in step', x2, y, half)
     yr = P(c, 'The Android app and the Windows app each keep their own tasks. Two ways to have the same on both:', x2, yr - 6, half, 'cell')
-    yr = P(c, '<b>Always the same.</b> Use DueDesk inside Claude (%s). Open its link on your phone and on your computer, signed in to Claude. Both show the same live tasks.' % pg('claude'), x2, yr - 6, half, 'cell')
+    yr = P(c, '<b>Always the same.</b> Use DueDesk inside Claude (%s). On Android, link the app to it (%s). On an iPhone, open its link in Safari. Both show the same live tasks.' % (pg('claude'), pg('link')), x2, yr - 6, half, 'cell')
     yr = P(c, '<b>By hand.</b> Save a backup on one device and import it on the other (%s). Good for an occasional move.' % pg('backup'), x2, yr - 6, half, 'cell')
     y = min(yl, yr) - 22
     note(c, 'Not on your phone yet?', '%s has the Android steps. For an iPhone, or an Android phone that refuses the app file, use the home screen shortcut on the same page.' % ('Page %d' % PG['android']), M, y, CW, FOREST)
@@ -419,7 +419,7 @@ def help_page(c):
         ('Windows says it protected my PC.', 'That is the check Windows runs on any downloaded script. Click <b>More info</b>, then <b>Run anyway</b> (%s).' % pg('windows')),
         ('The installer stops with an error.', 'Your computer may block scripts. Open <b>files</b>, then <b>app</b>, and double-click <b>index.html</b>. DueDesk runs the same in a browser tab.'),
         ('Android will not install the file.', 'Check that it runs Android 7 or newer and that you allowed the source (%s). Still no? Use the home screen shortcut there.' % pg('android')),
-        ('My computer and phone show different tasks.', 'Each device keeps its own data. Move a backup across (%s), or use DueDesk inside Claude, where both show the same (%s).' % (pg('backup'), pg('claude'))),
+        ('My computer and phone show different tasks.', 'Each device keeps its own data. Use DueDesk inside Claude and link the phone to it, so both show the same (%s). Or move a backup across (%s).' % (pg('link'), pg('backup'))),
         ('I used Cairn or Docket before.', 'Windows: the installer brings your tasks across. Android: DueDesk installs over Cairn and keeps them; from Docket, save a backup there and import it. Inside Claude: %s, "A new version".' % pg('fix') + ''),
         ('I opened index.html from another folder and my tasks are gone.', 'They are not gone: a browser ties them to the place the file was opened from. Open the original, save a backup, and import it in the new one.'),
         ('I see no tasks, but I know I have some.', 'Look at the space beside the screen name. If it says Personal, only personal tasks show. Click it and choose Everything. Also check that no slicer is on: <b>Clear all</b> resets them.'),
@@ -445,7 +445,7 @@ def help_page(c):
         ['<b>Version</b>', 'DueDesk %s, December 2026. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % VER],
         ['<b>Privacy</b>', 'No analytics, no advertising. Your data stays on your device, or in a private page of your own Claude account. The weather, if you switch it on, comes from open-meteo.com.'],
         ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
-        ['<b>Android app</b>', 'File <b>DueDesk for Android.apk</b>. Package app.cairn.tracker. It asks for no permissions.<br/>'
+        ['<b>Android app</b>', 'Package app.cairn.tracker. It goes online only to get its own new version from GitHub.<br/>'
                                'SHA-256 of the app file: <font name="Mono" size="7.2">%s</font>' % (sha[:32] + ' ' + sha[32:])],
         ['<b>Fonts</b>', '16 families, all under the SIL Open Font License 1.1 (files, LICENSES.txt).'],
         ['<b>Storage</b>', 'About 5 MB in a browser: thousands of tasks. Old mail can go: Settings, Data and backup, <b>Free some space</b>.'],

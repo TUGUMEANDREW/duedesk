@@ -1,6 +1,6 @@
 {
   "name": "duedesk-mail",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "DueDesk Mail: lets Claude read a company mailbox from this computer. Read and draft only.",
   "license": "MIT",

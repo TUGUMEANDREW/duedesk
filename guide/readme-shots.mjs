@@ -190,6 +190,15 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
   await page.locator('#mtop button').first().click(); await shot('phone-drawer');
   await a.ctx.close();
 }
+// ---------- the Android app, played by a pretend phone: the first screen, and linked to a DueDesk in Claude ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Europe/London', locale: 'en-GB' }), page = await ctx.newPage();
+  page.on('pageerror', (e) => errs.push('phone app: ' + e.message));
+  await page.addInitScript(() => { window.CairnHost = { save: () => {}, platform: () => 'android', openTab: () => true, takeLink: () => '', clip: () => '', fresh: () => true, appInfo: () => '{"code":1,"sdk":34,"allowed":true,"ready":0}', bars: () => {}, exit: () => {}, updCheck: () => setTimeout(() => D.hostUpd('rel', 200, 0), 10), takeRel: () => JSON.stringify({ tag_name: 'v' + D.VERSION, html_url: 'https://github.com/' + D.REPO + '/releases', assets: [] }) }; });
+  await page.goto(APP); await page.waitForTimeout(900); await page.screenshot({ path: OUT + 'link-first.png' });
+  await page.evaluate(() => { D.savePrefs({ link: 'https://claude.ai/artifact/AbCdEf123456' }); D.closeDlg(); D.linkHome(); }); await page.waitForTimeout(500); await page.screenshot({ path: OUT + 'link-home.png' });
+  await ctx.close();
+}
 fs.writeFileSync(OUT + 'marks.json', JSON.stringify(marks, null, 1));
 console.log(JSON.stringify(marks));
 console.log(errs.length ? 'ERRORS\n' + errs.join('\n') : 'no errors');
