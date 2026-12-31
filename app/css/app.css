@@ -1228,3 +1228,16 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 .say-app { display: grid; gap: 6px; margin-top: 8px; justify-items: start; } .say-app .say { width: 100%; margin-top: 0; } .acc-steps .fh, .say-app .fh { color: var(--ink-3); font-size: var(--fs-sm); display: block; margin-top: 4px; }
 @media (max-width: 520px) { .cn { grid-template-columns: 20px minmax(0, 1fr); } .cn > .btn, .cn > .cn-s { grid-column: 2; justify-self: start; } }
 .upd-steps { margin: 10px 0 12px 20px; padding: 0; display: grid; gap: 6px; color: var(--ink-2); }
+
+/* ---------- a phone linked to DueDesk inside Claude (59-link.js) ---------- */
+:root[data-linked] :is(#app, #fab) { display: none !important; }
+.linkhome { position: fixed; inset: 0; z-index: 39; background: var(--paper); overflow: auto; padding: 32px 20px 28px; }
+.linkhome-in { max-width: 440px; margin: 0 auto; display: grid; gap: 14px; }
+.linkhome h1 { font: 650 1.5rem/1.25 var(--f-display); letter-spacing: -.01em; margin: 0; color: var(--ink); text-wrap: balance; }
+.linkhome p { margin: 0; color: var(--ink-2); line-height: 1.5; } .linkhome .set-p3 { color: var(--ink-3); }
+.linkhome .btn.big { min-height: 52px; font-size: var(--fs-xl); width: 100%; }
+.linkhome .note-c .set-a { margin-top: 10px; } .linkhome-u { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.linkhome .set-row { border-top: 1px solid var(--rule); } .linkhome-f { display: flex; flex-wrap: wrap; gap: 8px 22px; } .linkhome .lk { min-height: 40px; }
+#ob-linkbox { margin-bottom: 18px; } #ob-linkbox p { margin: 0 0 10px; }
+.link-msg { min-height: 1.5em; margin: 8px 0 0; font-size: var(--fs-sm); color: var(--ink-3); overflow-wrap: anywhere; } .link-msg[data-tone="ok"] { color: var(--ok); } .link-msg[data-tone="warn"] { color: var(--late); }
+.link-q { padding: 9px 0; border-bottom: 1px solid var(--rule); } .link-q:last-child { border-bottom: 0; } .link-q b { font-weight: 600; } .link-q p { margin: 3px 0 0; color: var(--ink-2); }

@@ -24,7 +24,7 @@
     if (ui.filt.q) { ui.filt.q = ''; D.render(); return true; }
     return false;
   };
-  D.hostBack = function () { if (D.stepBack(false, null)) return; if (ui.tab !== 'today') { D.go('today'); return; } const H = window.CairnHost || window.DocketHost; if (H && typeof H.exit === 'function') H.exit(); };
+  D.hostBack = function () { if (D.stepBack(false, null)) return; if (ui.tab !== 'today' && !D.linked()) { D.go('today'); return; } const H = window.CairnHost || window.DocketHost; if (H && typeof H.exit === 'function') H.exit(); };
   document.addEventListener('keydown', (ev) => {
     const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     if (ev.key === 'Escape') { D.stepBack(typing, t); return; }
@@ -62,7 +62,7 @@
   try { new MutationObserver(() => D.applyLook()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* no observer */ }
   /* every half minute: a new day, or a new part of the day, redraws the page */
   let hour = '';
-  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== D.TODAY; if (newDay) { D.TODAY = now; ui.tcat = []; D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.render(); hour = hh; };
+  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== D.TODAY; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.render(); hour = hh; };
   D.tick = tick; tick(); setInterval(tick, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
@@ -86,7 +86,7 @@
   D.onData(() => {
     if (first && S.ready) {
       first = false;
-      if (S.mode === 'local') { D.runRoutines(); if (!S.ws.setupDone && !S.tasks.length) setTimeout(D.onboard, 0); }
+      if (S.mode === 'local') { if (!D.linked()) D.runRoutines(); D.linkBoot(); } /* a linked phone leaves its own copy as it was */
       desktopPolish();
     }
     welcome();

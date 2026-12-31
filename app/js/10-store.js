@@ -27,6 +27,8 @@
     todayL: { main: ['start', 'focus', 'over', 'today', 'ev'], second: ['mail', 'wait', 'alerts'], side: ['score', 'week', 'next', 'matrix'], off: [] }, todayReview: true, todayCats: true, briefOpen: false, todayN: 0,
     cheer: true, weather: false, place: null, wx: null, bkSnooze: '',
     bnav: ['today', 'tasks', 'events', 'mail'], tsort: { k: 'due', d: 1 }, guide: {}, guideHide: false,
+    /* the Android app: the DueDesk inside Claude this phone is linked to (59-link.js), and looking for a newer app (56-app-update.js) */
+    link: '', linkAt: '', linkMoved: '', updAuto: true, updHide: '', updWas: '',
   };
   /* A saved copy holds every setting, so a better default never reached people who already had the app. Once per version,
      a value still equal to the OLD default moves to the new one; anything the person chose stays. */
@@ -419,7 +421,13 @@
   /* ---------- backup, import, a file for Claude ---------- */
   const isDocs = (x) => !!x && typeof x === 'object' && !Array.isArray(x), NOT_DATA = /^(procedure|helper)/;
   const dataOf = (obj) => (isDocs(obj) && isDocs(obj.data) ? obj.data : isDocs(obj) ? obj : null);
-  D.exportAll = async function () { const data = await D.db.all(); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k]; return { app: 'duedesk', kind: 'backup', version: 3, exported: D.nowISO(), data }; };
+  /* o.noDemo leaves the sample data out: a phone's own tasks on their way to the DueDesk inside Claude */
+  D.exportAll = async function (o) { const data = JSON.parse(JSON.stringify(await D.db.all())); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k];
+    if (o && o.noDemo) {
+      for (const c of Object.keys(data)) for (const id of Object.keys(data[c] || {})) if (id.indexOf('demo-') === 0 || (c === 'tasks' && String(data[c][id].series).indexOf('demo-') === 0) || (c !== 'config' && data[c][id] && data[c][id].demo)) delete data[c][id];
+      const cfg = data.config || {}; for (const k of ['rules', 'holidays']) if (cfg[k] && Array.isArray(cfg[k].items)) cfg[k].items = cfg[k].items.filter((x) => !x || !x.demo); if (cfg.workspace) cfg.workspace.demo = false;
+    }
+    return { app: 'duedesk', kind: 'backup', version: 3, exported: D.nowISO(), data }; };
   /* A backup holds a whole DueDesk; an update from Claude holds only what a review found. Files from before 3.1 do not say which, but only a backup has the workspace in it. */
   D.fileKind = (obj) => { const d = dataOf(obj); if (!d) return ''; if (obj.kind === 'backup' || obj.kind === 'update') return obj.kind; if (obj.kind) return 'update'; return isDocs(d.config) && isDocs(d.config.workspace) ? 'backup' : 'update'; };
   /* what an import would do, without doing it */

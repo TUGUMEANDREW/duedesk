@@ -79,7 +79,7 @@
     const rv = S.review, strip = [];
     if (P.todayReview !== false && rv && clean(rv.headline)) { const open = !!P.briefOpen, at = rv.at ? (D.dayOf(rv.at) === T ? 'today ' : D.shortD(D.dayOf(rv.at)) + ' ') + D.hmOf(rv.at) : '', att = D.attLine ? D.attLine() : '';
       strip.push(h('div', { class: 'brief' + (open ? ' open' : '') }, h('button', { type: 'button', class: 'brief-h', id: 'brief', 'aria-expanded': String(open), title: open ? 'Show less' : 'Show what was read and done', on: { click: () => { D.savePrefs({ briefOpen: !open }); D.render(); } } }, ic('bolt', 'sm'), h('b', { text: 'Latest review' }), h('span', { class: 'at', text: at }), open ? null : h('span', { class: 'hl', text: rv.headline }), ic('down', 'sm')), open ? h('div', { class: 'brief-b' }, h('p', { text: rv.headline }), clean(rv.recap) ? h('p', { class: 'recap', text: rv.recap }) : null, att ? h('p', { class: 'recap', text: att }) : null) : null)); }
-    for (const f of ['collectNudge', 'routineNudge', 'backupNudge']) if (D[f]) { const x = D[f](); if (x) strip.push(x); }
+    for (const f of ['updateNudge', 'collectNudge', 'routineNudge', 'backupNudge']) if (D[f]) { const x = D[f](); if (x) strip.push(x); }
     if (strip.length) w.append(h('div', { class: 'strips' }, strip));
 
     const task = (t) => D.taskRow(t), make = {

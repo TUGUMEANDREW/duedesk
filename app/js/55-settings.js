@@ -113,9 +113,9 @@
   /* ---------- updates ----------
      The newest version is the latest release of the DueDesk repository on GitHub. Where the page can go online (a browser, the
      Windows app) it asks api.github.com when About opens, at most every six hours, and sends nothing about the person. Inside Claude a page
-     cannot go online, so it shows what Claude's last collection wrote to meta/release. The Android app has no internet permission:
-     it opens the releases page in the phone's browser instead. */
-  const REPO = 'tugumeandrew/duedesk', REL = 'https://github.com/' + REPO + '/releases/latest', UKEY = 'cairn.upd', UHOURS = 6;
+     cannot go online, so it shows what Claude's last collection wrote to meta/release. The screens of the Android app cannot go
+     online either; a small part of the app in Java asks for them and also fetches and checks the new app (56-app-update.js). */
+  const REPO = 'tugumeandrew/duedesk', REL = 'https://github.com/' + REPO + '/releases/latest', UKEY = 'cairn.upd', UHOURS = 6; D.REPO = REPO;
   D.verParts = (v) => String(v || '').trim().replace(/^v/i, '').split(/[^0-9]+/).filter((x) => x !== '').slice(0, 4).map(Number);
   /* 1 when a is newer than b, -1 when older, 0 when the same */
   D.verCmp = (a, b) => { const x = D.verParts(a), y = D.verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
@@ -124,16 +124,24 @@
   D.updCanAsk = () => S.mode === 'local' && !D.host() && !window.claude && typeof fetch === 'function';
   let updBusy = false, updErr = '', updMem = null; try { updMem = JSON.parse(localStorage.getItem(UKEY) || 'null'); } catch (e) { updMem = null; }
   D.updRelease = () => (S.mode === 'claude' ? (okRel(S.release) ? S.release : null) : okRel(updMem) ? updMem : null);
+  D.updUrl = (rel) => safeUrl(rel && rel.url, REL);
+  const NOT = { none: 'GitHub shows no release of DueDesk yet.', busy: 'GitHub is busy for this network right now. Try again in an hour.', net: 'github.com could not be reached. Check the connection and try again.' };
+  /* GitHub's answer (the latest release), or why there is none */
+  D.updAnswer = function (j, why) {
+    updBusy = false; const files = arr(j && j.assets).filter((a) => a && a.name && safeUrl(a.browser_download_url, '')).slice(0, 20).map((a) => ({ name: String(a.name), url: String(a.browser_download_url), size: Number(a.size) || 0 })), zip = files.find((a) => /\.zip$/i.test(a.name));
+    const rel = j ? { version: String(j.tag_name || '').replace(/^v/i, ''), name: String(j.name || ''), url: safeUrl(j.html_url, REL), zip: zip ? zip.url : '', files, published: String(j.published_at || ''), checked_at: D.nowISO() } : null;
+    if (!okRel(rel)) { updErr = NOT[why] || NOT.none; return; }
+    updErr = ''; updMem = rel; try { localStorage.setItem(UKEY, JSON.stringify(rel)); } catch (e) { /* kept for this visit only */ }
+  };
   D.updCheck = function (force) {
-    if (!D.updCanAsk() || updBusy) return;
+    const app = D.updApp(); if (!(app || D.updCanAsk()) || updBusy) return;
     if (!force && okRel(updMem) && Date.now() - Date.parse(updMem.checked_at || 0) < UHOURS * 36e5) return;
-    updBusy = true; updErr = ''; const c = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => c && c.abort(), 9000);
+    updBusy = true; updErr = ''; if (app) { if (!D.appCheck()) D.updAnswer(null, 'net'); return; }
+    const c = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => c && c.abort(), 9000);
     fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { signal: c ? c.signal : undefined, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } })
       .then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'none' : 'http ' + r.status); return r.json(); })
-      .then((j) => { const zip = arr(j.assets).find((a) => a && /\.zip$/i.test(a.name || '')); const rel = { version: String(j.tag_name || '').replace(/^v/i, ''), name: String(j.name || ''), url: safeUrl(j.html_url, REL), zip: zip ? safeUrl(zip.browser_download_url, '') : '', published: String(j.published_at || ''), checked_at: D.nowISO() };
-        if (!okRel(rel)) throw new Error('none'); updMem = rel; try { localStorage.setItem(UKEY, JSON.stringify(rel)); } catch (e) { /* kept for this visit only */ } })
-      .catch((e) => { updErr = e && e.message === 'none' ? 'GitHub shows no release of DueDesk yet.' : 'github.com could not be reached. Check the connection and try again.'; })
-      .finally(() => { clearTimeout(t); updBusy = false; D.render(); });
+      .then((j) => D.updAnswer(j)).catch((e) => D.updAnswer(null, e && e.message === 'none' ? 'none' : 'net'))
+      .finally(() => { clearTimeout(t); D.render(); });
   };
   /* how an update is put in, in each place */
   const updSteps = (rel) => S.mode === 'claude' ? ['Download the zip of version ' + rel.version + ' with the button below. Do not unzip it.', 'Open your DueDesk project in Claude, press the + next to Context and choose that zip.', 'In the message box of that project, send the message below. Your tasks and settings stay as they are.']
@@ -141,6 +149,7 @@
     : navigator.platform && /^win/i.test(navigator.platform) ? ['On the release page, download the zip of version ' + rel.version + ' and unzip it.', 'Open the DueDesk folder and double-click "Install DueDesk on Windows.cmd". It replaces this version and keeps your tasks.']
     : ['On the release page, download the zip of version ' + rel.version + '.', 'Put its files where this DueDesk is kept, over the old ones. Your tasks are kept in this browser and stay.'];
   D.updDialog = function () {
+    if (D.updApp()) { D.updAppDialog(); return; }
     const rel = D.updRelease(); if (!rel) return; const url = safeUrl(rel.url, REL), msg = 'Update my DueDesk from this zip.';
     D.dialog((box, close) => { const copyMsg = () => { const done = () => D.toast('Copied. Paste it to Claude.'); if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(msg).then(done, () => D.toast('Select the message and copy it.')); else D.toast('Select the message and copy it.'); };
       box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Update to ' + D.APP + ' ' + rel.version }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
@@ -151,9 +160,10 @@
           h('a', { class: 'btn pr', id: 'upd-go', href: S.mode === 'claude' && rel.zip ? safeUrl(rel.zip, url) : url, target: '_blank', rel: 'noopener noreferrer' }, ic('download', 'sm'), h('span', { text: S.mode === 'claude' && rel.zip ? 'Download the zip' : 'Open the release page' })))); });
   };
   D.updRow = function () {
-    const rel = D.updRelease(), can = D.updCanAsk(), newer = rel && D.verCmp(rel.version, D.VERSION) > 0, seen = rel && rel.checked_at ? ' Checked ' + D.pretty(String(rel.checked_at).slice(0, 10)) + (D.hmOf(rel.checked_at) ? ' at ' + D.hmOf(rel.checked_at) : '') + '.' : '';
+    const rel = D.updRelease(), can = D.updCanAsk() || D.updApp(), newer = rel && D.verCmp(rel.version, D.VERSION) > 0, seen = rel && rel.checked_at ? ' Checked ' + D.pretty(String(rel.checked_at).slice(0, 10)) + (D.hmOf(rel.checked_at) ? ' at ' + D.hmOf(rel.checked_at) : '') + '.' : '';
     if (can && !updErr && P.sub && P.sub.setup === 'about' && !ui.setQ) D.updCheck(false);
     const page = h('a', { class: 'btn', id: 'upd-page', href: REL, target: '_blank', rel: 'noopener noreferrer' }, ic('out', 'sm'), h('span', { text: 'Releases on GitHub' }));
+    if (newer && D.updReady()) return row('Update ready', 'Version ' + rel.version + ' is on this phone. You have ' + D.VERSION + '.', [h('span', { class: 'tag soon', id: 'upd-tag', text: 'New version' }), D.btn('Install it', () => D.updDialog(), { cls: 'pr', icon: 'download', id: 'upd-btn' })]);
     if (newer) return row('Update available', 'Version ' + rel.version + ' is out. You have ' + D.VERSION + '.' + seen, [h('span', { class: 'tag soon', id: 'upd-tag', text: 'New version' }), D.btn('Update', () => D.updDialog(), { cls: 'pr', icon: 'download', id: 'upd-btn' })]);
     if (rel) return row('Updates', 'This is the newest version.' + seen, [h('span', { class: 'tag ok', id: 'upd-tag', text: 'Up to date' }), can ? D.btn('Check again', () => D.updCheck(true), { id: 'upd-check', icon: 'reset' }) : null]);
     if (can) return row('Updates', updBusy ? 'Asking GitHub for the newest version.' : updErr || 'Not checked yet.', updBusy ? h('span', { class: 'tag', id: 'upd-tag', text: 'Checking' }) : [D.btn('Check for updates', () => D.updCheck(true), { id: 'upd-check', icon: 'reset' }), updErr ? page : null]);
@@ -274,11 +284,11 @@
     sources: () => (S.mode === 'claude' ? [D.accountsSection(), h('h3', { class: 'set-h3', text: 'Collecting' }), D.sourcesSection().slice(1)] : [h('h3', { class: 'set-h3', text: 'How tasks get in' }), D.waysIn(), h('h3', { class: 'set-h3', text: 'Your accounts' }), D.accountsSection()]), data: () => D.dataSection().slice(1), install: () => D.installSection().slice(1),
     keys: () => [h('p', { class: 'set-lead', text: 'They work from any screen unless you are typing in a field.' }), D.KEYS.map(([k, d]) => row(d, null, k.split(' ').map((x) => (x === 'then' || x === 'or' ? h('span', { style: 'color:var(--ink-3);font-size:var(--fs-sm)', text: x }) : h('kbd', { text: x })))))],
     about: () => [h('div', { class: 'about-b' }, D.logo(52, { stone: 'var(--accent)' }), h('div', null, h('b', { text: D.APP + ' ' + D.VERSION }), h('span', { text: 'Mail and tasks, in order: everything that is due, on one desk.' }))),
-      D.updRow(),
+      D.updRow(), D.updAutoRow(),
       row('New here?', 'A short guide with pictures, and a one-minute tour of the screen.', [D.btn('Open the guide', () => D.go('guide'), { cls: 'pr', icon: 'help' }), D.btn('Take the tour', () => D.tour(), { icon: 'target' })]),
       row('Where your data lives', S.mode === 'claude' ? 'In the private database of this Claude artifact. Only people you share the artifact with can read it.' : 'In this browser on this device. Export a backup to move it.', h('span', { class: 'tag' + (S.mode === 'claude' ? ' acc' : ''), text: S.mode === 'claude' ? 'Claude database' : 'This device' })),
       row('Typefaces', 'All ' + (D.FONTS.length - 1) + ' typefaces, plus the serif heading faces, are under the SIL Open Font License 1.1. The licence files are in the fonts folder.', null),
-      row('Privacy', D.APP + ' has no analytics' + (D.updCanAsk() ? '. When you open this page it asks github.com for the number of the newest version, and sends nothing about you.' : ' and loads nothing from other sites.') + (D.weatherOn && D.weatherOn() ? ' You turned on the weather, which asks open-meteo.com for your chosen place. Weather data by Open-Meteo.com (CC BY 4.0), free for personal, non-commercial use.' : ''), null),
+      row('Privacy', D.APP + ' has no analytics' + (D.updApp() ? '. This app goes online for one thing: it asks github.com for the number of the newest version, and downloads that version when you press Update. Nothing about you or your tasks is sent. GitHub sees the internet address of your phone, as every website does.' : D.updCanAsk() ? '. When you open this page it asks github.com for the number of the newest version, and sends nothing about you.' : ' and loads nothing from other sites.') + (D.weatherOn && D.weatherOn() ? ' You turned on the weather, which asks open-meteo.com for your chosen place. Weather data by Open-Meteo.com (CC BY 4.0), free for personal, non-commercial use.' : ''), null),
       row('Start again', 'Puts colours, fonts, layout and screens back to how the app came. Your tasks are not touched.', D.btn('Reset the look', () => D.ask('Reset the look?', 'Colours, fonts, layout, slicers, rows and the Today screen go back to how the app came. Your tasks and your workspace stay.', 'Reset', () => { for (const k of LOOK_KEYS) P[k] = copy(D.PREF_D[k]); D.savePrefs(); D.applyLook(); D.render(); D.toast('The look is back to how it came.'); }), { icon: 'reset' }))],
   };
   D.KEYS = [['N', 'New task'], ['[ or Ctrl+\\', 'Show or hide the sidebar'], ['Ctrl+K or /', 'Search and commands'], [', (comma)', 'Settings for this screen, beside it'], ['G then T', 'Go to Today'], ['G then K', 'Go to Tasks'], ['G then E', 'Go to Events'], ['G then M', 'Go to Mail'], ['G then A', 'Go to Alerts'], ['G then R', 'Go to Routines'], ['G then I', 'Go to Insights'], ['G then S', 'Go to Settings'], ['G then H', 'Open the guide'], ['B', 'Clear the backlog, one task at a time'], ['J or ↓', 'Next row'], ['K or ↑', 'Previous row'], ['Enter', 'Open the selected row'], ['X', 'Complete or reopen the selected task'], ['S', 'Snooze the selected task until tomorrow'], ['F', 'Show or hide the slicers'], ['Shift+click', 'Select several tasks'], ['1 to 6', 'Switch between the lists on a screen'], ['Esc', 'Close a window or panel'], ['?', 'Show this list']];
