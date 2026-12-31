@@ -19,7 +19,7 @@ every update installs in place and keeps everyone's data.
 ## Contents
 
 - [Set it up](#set-it-up)
-- [What is new in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [What is new in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -28,7 +28,7 @@ every update installs in place and keeps everyone's data.
 
 ## Set it up
 
-You need `DueDesk-3.4.1.zip`, from the
+You need `DueDesk-3.5.0.zip`, from the
 [latest release](https://github.com/tugumeandrew/duedesk/releases/latest), and a
 paid Claude plan. Set it up inside Claude in three steps:
 
@@ -48,6 +48,19 @@ Android or in a browser.
 new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
 Windows, run the installer of the new zip. On Android, open the new app file. Your
 tasks, notes, settings and colours stay as they are.
+
+## What is new in 3.5
+
+- **Settings, About** says whether a newer DueDesk is out. When there is one, an
+  **Update** button shows the steps for where you use it (inside Claude, Windows,
+  Android or a browser) and the link to the new zip. Otherwise it says **Up to date**.
+- Where the page can go online (a browser, the Windows app) it asks
+  `api.github.com` for the latest release when About opens, at most every six
+  hours, and sends nothing about you. Inside Claude a page cannot go online, so
+  Claude checks once a day while it collects and writes `meta/release`. The Android
+  app still has no internet permission: About opens the releases page instead.
+- The check reads the public GitHub API, so it works only while this repository is
+  public. While it is private, About says GitHub could not be reached.
 
 ## What is new in 3.4.1
 
@@ -166,6 +179,7 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node tests/t32-mail.mjs` | Work mail: the two collections, the steps for each kind of mailbox, and which password each one wants (build the page first) |
 | `node tests/t34-collect.mjs` | Collect now: what is sent, each reason Claude can give, nothing started twice, the bar and its messages, linking a task made by hand (build the page first) |
 | `node tests/t35-older.mjs` | The older bugs fixed in 3.4 and 3.4.1: undo, failed and late saves, two windows, renames, imports, long names (build the page first) |
+| `node tests/t36-update.mjs` | The update check on About: newer, up to date, offline, a private repository, Android, and inside Claude (GitHub is answered by the test) |
 | `node tests/t33-times.mjs` | The owner's days and times: the schedules made from them, starting from the page, changing and pausing, Collect now for every account, and Claude saying no (build the page first) |
 | `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
@@ -184,7 +198,7 @@ After a change to `claude-setup/` or `app/js/05-merge.js`, run
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
-Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.4.1.zip`, then tests the unzipped package.
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.5.0.zip`, then tests the unzipped package.
 
 Two things are not in this repo and must be put back by hand before building the
 Android app:

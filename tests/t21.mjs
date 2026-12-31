@@ -8,6 +8,7 @@ const ok = (name, cond, detail) => { if (cond) pass++; else { fail++; fails.push
 const sleep = (p, ms) => p.waitForTimeout(ms);
 async function open(vp, o = {}) {
   const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: vp.width < 700, isMobile: vp.width < 700 });
+  await ctx.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ tag_name: 'v1.0.0', html_url: 'https://github.com/tugumeandrew/duedesk/releases/tag/v1.0.0', assets: [] }) })); /* 3.5: About asks GitHub; tests never go online */
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 500)));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console: ' + m.text().slice(0, 300)); });
