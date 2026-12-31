@@ -188,7 +188,7 @@
   const nextDow = (from, w, strict) => { let d = (w - D.dow(from) + 7) % 7; if (d === 0 && strict) d = 7; return D.addDays(from, d); };
   /* A short name such as "sat" or "sun" is a word too, and "may" more often than not. It counts as a day at the end of the line, before other such
      marks, or after a word that asks for a day. "the Friday report" is the name of a report, whatever its length. */
-  const ASKS = /^(on|by|due|next|from|opens?|this|until|till|before)$/, NAMES = /^(the|a|an|my|our|his|her|their|your|its|every|each|last)$/, UNSURE = /^(sun|wed|sat)$/, CLOCK = /^(\d{1,2}(:\d{2})?(am|pm)|\d{1,2}:\d{2})$/;
+  const ASKS = /^(on|by|due|next|from|opens?|this|until|till|before)$/, NAMES = /^(the|a|an|my|our|his|her|their|your|its|every|each|last)$/, UNSURE = /^(sun|mon|wed|sat)$/, CLOCK = /^(\d{1,2}(:\d{2})?(am|pm)|\d{1,2}:\d{2})$/;
   const mark = (w) => { const l = D.lc(w).replace(/[,.;]$/, ''); return /^[!#@]\S/.test(w) || CLOCK.test(l) || WD[l] != null || MN[l] != null || /^(from|opens?|by|due|on|at|to|-|next|week|today|tomorrow|tmr|\d{1,2}|\d{4}(-\d{2}-\d{2})?)$/.test(l); };
   const mkDate = (day, mon, year) => { const T = D.TODAY; let y = year || Number(T.slice(0, 4)); let s = y + '-' + D.pad2(mon + 1) + '-' + D.pad2(day); if (!year && s < T) s = y + 1 + s.slice(4); return D.isYMD(s) && D.addDays(s, 0) === s ? s : ''; }; /* there is no 31 April */
   /* lists.task: a task has a day and no time, so a time that was typed stays in its title */
@@ -198,10 +198,10 @@
     const take = (i, n) => words.splice(i, n);
     const ends = (i) => words.slice(i).every(mark), asked = (i) => ASKS.test(D.lc(words[i - 1] || '')), named = (i) => NAMES.test(D.lc(words[i - 1] || ''));
     /* at the start of the line "Sat: buy milk", "wed 3pm meeting" and "May 5 pay the rent" begin with their day */
-    const first = (i) => i === 0 && (/:$/.test(words[0]) || CLOCK.test(D.lc(words[1] || '')));
+    const first = (i) => i === 0 && (words[0] === 'mon' || /:$/.test(words[0]) || CLOCK.test(D.lc(words[1] || '')));
     const dayOk = (i, l) => !named(i) && (!UNSURE.test(l) || asked(i) || first(i) || ends(i + 1)), monOk = (i, l, n) => !/^(may|mar|march)$/.test(l) || i === 0 || asked(i) || ends(i + n);
     /* the words that lead to a day go with it: "by this fri", "until sat" */
-    const lead = (i) => { let k = i; while (k > 0 && i - k < 2 && /^(by|due|on|this|before|until|till)$/.test(D.lc(words[k - 1]))) k--; return k; };
+    const lead = (i) => { let k = i; while (k > 0 && i - k < 2 && (k === i ? /^(by|due|on|this|before|until|till)$/ : /^(by|due|on|before|until|till)$/).test(D.lc(words[k - 1]))) k--; return k; };
     const pre = (list, frag) => { const f = D.lc(frag); return list.find((x) => D.lc(x) === f) || list.find((x) => D.lc(x).startsWith(f)) || ''; };
     for (let i = 0; i < words.length; i++) {
       const w = words[i], l = D.lc(w).replace(i ? /[,.;]$/ : /[,.;:]$/, '');
