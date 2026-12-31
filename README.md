@@ -29,7 +29,7 @@ every update installs in place and keeps everyone's data.
 
 ## Set it up
 
-You need `DueDesk-3.8.2.zip`, from the
+You need `DueDesk-3.9.0.zip`, from the
 [latest release](https://github.com/tugumeandrew/duedesk/releases/latest), and a
 paid Claude plan. Set it up inside Claude in three steps:
 
@@ -293,7 +293,7 @@ After a change to `claude-setup/`, `app/js/05-merge.js` or `app/js/06-sync-rules
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
-Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.8.2.zip`, then tests the unzipped package.
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.0.zip`, then tests the unzipped package.
 
 Two things are not in this repo and must be put back by hand before building the
 Android app:
