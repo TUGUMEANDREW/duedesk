@@ -223,7 +223,10 @@
     const out = [h('h2', { text: 'Install' }), h('p', { text: 'Installed, DueDesk opens in its own window with its own icon, like any other app.' })], st = ui.dstate;
     const row = (t, d, c) => h('div', { class: 'set-row' }, h('div', null, h('b', { text: t }), h('span', { class: 'd', text: d })), h('div', { class: 'ctl' }, c));
     if (S.desktop && S.desktop.install) {
-      if (!st) S.desktop.install.state().then((x) => { ui.dstate = x; D.render(); }, () => { ui.dstate = 'unavailable'; D.render(); });
+      if (!st && !ui.dask) { /* asked once: an empty answer, or none at all, must not start another drawing that asks again */
+        const said = (x) => { ui.dstate = x === 'installed' || x === 'available' ? x : 'unavailable'; if (ui.dstate !== 'unavailable') D.render(); };
+        ui.dask = true; try { Promise.resolve(S.desktop.install.state()).then(said, () => said('')); } catch (e) { said(''); }
+      }
       out.push(row('Claude desktop app', st === 'installed' ? 'DueDesk is installed on this computer.' : st === 'available' ? 'Install DueDesk as a desktop app from here.' : 'Open this page in the Claude desktop app, then choose "Install as app" from the artifact menu.', st === 'available' ? D.btn('Install as app', () => S.desktop.install.request().then((r) => { if (r === 'installed') { ui.dstate = 'installed'; D.toast('DueDesk is installing.'); D.render(); } }, () => D.toast('The install did not start.', null, true)), { cls: 'pr', icon: 'download' }) : st === 'installed' && S.desktop.install.open ? D.btn('Open the app', () => S.desktop.install.open().catch(() => {}), { icon: 'out' }) : null));
     }
     if (D.host()) out.push(row('This phone', D.synced() ? 'DueDesk is running as the Android app, in step with your DueDesk in Claude.' : 'DueDesk is running as the Android app. Your data stays on this phone.', h('span', { class: 'tag ok', text: 'Installed' })), D.linkRow());
