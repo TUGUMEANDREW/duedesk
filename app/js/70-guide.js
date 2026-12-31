@@ -16,7 +16,7 @@
     look: () => { D.openSetting('type'); },
   };
   D.startCard = function () {
-    const n = doneN(); if (P.guideHide || n >= D.STARTS.length) return null;
+    const n = doneN(); if (P.guideHide || D.synced() || n >= D.STARTS.length) return null;
     return h('section', { class: 'startc', 'aria-label': 'Getting started' },
       h('div', { class: 'startc-h' }, h('b', { text: 'Getting started' }), h('span', { class: 'num', text: n + ' of ' + D.STARTS.length }), h('div', { class: 'prog sm', style: 'flex:1;max-width:160px;margin:0' }, h('i', { style: 'width:' + Math.round((n / D.STARTS.length) * 100) + '%' })), h('span', { class: 'sp' }),
         h('button', { type: 'button', class: 'lk', text: 'Open the guide', on: { click: () => D.go('guide') } }), h('button', { type: 'button', class: 'act', title: 'Hide this', 'aria-label': 'Hide the getting started list', on: { click: () => { D.savePrefs({ guideHide: true }); D.render(); D.toast('Hidden. The Guide is always in the sidebar.'); } } }, ic('x', 'sm'))),

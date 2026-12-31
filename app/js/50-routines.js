@@ -27,6 +27,7 @@
       .concat(found.map((f) => ({ id: f.found, title: f.title, text: D.ruleText(f.rule), why: f.why, who: f.who, cat: f.cat, from: f.mail ? 'Your mail' : 'Your tasks', take: () => D.routineDialog(null, { accept: true, pre: { title: f.title, cadence: 'custom', rule: f.rule, lead: 0, who: f.who, cat: f.cat, area: f.area, note: '' }, found: f.found }), drop: () => D.act.saveWs({ routineNo: arr(S.ws.routineNo).concat([f.found]).slice(-120) }, 'It will not be suggested again') })));
   };
   D.routineNudge = function () {
+    if (D.synced()) return null;
     const n = D.suggestedRoutines().length, seen = Number(P.routineSeen) || 0; if (!n || n <= seen) return null;
     return h('div', { class: 'strip' }, ic('routine', 'sm'), h('span', null, h('b', { text: n === 1 ? 'One thing you do keeps coming back. ' : n + ' things you do keep coming back. ' }), n === 1 ? 'Turn it into a routine?' : 'Turn them into routines?'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'lk', text: 'Look at ' + (n === 1 ? 'it' : 'them'), on: { click: () => { D.savePrefs({ routineSeen: n }); P.sub.routines = 'suggested'; D.go('routines'); } } }), h('button', { type: 'button', class: 'act', title: 'Not now', 'aria-label': 'Hide this', on: { click: () => { D.savePrefs({ routineSeen: n }); D.render(); } } }, ic('x', 'sm')));
   };

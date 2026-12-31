@@ -28,7 +28,7 @@
     cheer: true, weather: false, place: null, wx: null, bkSnooze: '',
     bnav: ['today', 'tasks', 'events', 'mail'], tsort: { k: 'due', d: 1 }, guide: {}, guideHide: false,
     /* the Android app: the DueDesk inside Claude this phone is linked to (59-link.js), and looking for a newer app (56-app-update.js) */
-    link: '', linkAt: '', linkMoved: '', updAuto: true, updHide: '', updWas: '',
+    link: '', linkAt: '', linkMoved: '', sync: '', /* the Google Sheet this phone shares with DueDesk inside Claude (61-sync.js) */ updAuto: true, updHide: '', updWas: '',
   };
   /* A saved copy holds every setting, so a better default never reached people who already had the app. Once per version,
      a value still equal to the OLD default moves to the new one; anything the person chose stays. */
@@ -221,7 +221,7 @@
   }
 
   /* ---------- claude home ---------- */
-  let cdb = null;
+  let cdb = null; const raw = {}; /* the documents as they are stored, for the copy on the phone (61-sync.js) */
   const remote = {
     set: (path, doc) => cdb.doc(path).set(doc), update: (path, patch) => cdb.doc(path).update(patch), del: (path) => cdb.doc(path).delete(),
     async many(list) { for (const [path, patch] of list) await cdb.doc(path).update(patch); },
@@ -229,8 +229,8 @@
   };
   function listen() {
     const fail = (what) => (e) => { if (e && e.code === 'revoked') { S.mode = 'none'; S.err = 'Access to the tracker database was removed.'; emit(); } else D.toast && D.toast('Could not load ' + what + '. Reopen the page to retry.', null, true); };
-    const coll = (name, fn) => cdb.collection(name).onSnapshot((s) => { fn(s.docs.map((d) => ({ id: d.id, data: d.data() || {} }))); S.loaded[name] = true; if (S.loaded.tasks) S.ready = true; emit(); }, fail(name));
-    const one = (path, fn) => cdb.doc(path).onSnapshot((s) => { fn(s.exists ? s.data() : null); S.loaded[path] = true; emit(); }, fail(path));
+    const coll = (name, fn) => cdb.collection(name).onSnapshot((s) => { const L = s.docs.map((d) => ({ id: d.id, data: d.data() || {} })); raw[name] = {}; for (const x of L) raw[name][x.id] = x.data; fn(L); S.loaded[name] = true; if (S.loaded.tasks) S.ready = true; emit(); }, fail(name));
+    const one = (path, fn) => cdb.doc(path).onSnapshot((s) => { const d = s.exists ? s.data() : null, [c, id] = local.split(path); raw[c] = Object.assign({}, raw[c]); if (d) raw[c][id] = d; else delete raw[c][id]; fn(d); S.loaded[path] = true; emit(); }, fail(path));
     coll('tasks', readT); coll('events', readE);
     coll('series', (a) => { S.series = a.map((x) => Object.assign({ active: false, suggested: false }, x.data, { id: x.id })); });
     coll('mail', (a) => { S.mailDocs = a.map((x) => Object.assign({}, x.data, { id: x.id })); });
@@ -261,6 +261,21 @@
     create: async (path, doc) => { if (S.mode === 'claude') { if ((await cdb.doc(path).get()).exists) return false; } else { const [c, id] = local.split(path); if ((local.data[c] || {})[id]) return false; } await home().set(path, doc); return true; },
   };
 
+  /* for the sync: every document as it is stored, by collection; and writing what the other side says, without calling it the owner's change here.
+     list: [path, document or null]. del: [paths, time] that were deleted there, back: paths that were brought back */
+  D.db.raw = () => (S.mode === 'claude' ? raw : local.data);
+  D.db.take = async function (list, del, back) {
+    const gone = (d) => { let n = d || {}; for (const [paths, at] of del || []) n = M.bury(n, paths, at); return back && back.length ? M.unbury(n, back) : n; };
+    if (S.mode !== 'claude') { const cols = Array.from(new Set(list.map((x) => local.split(x[0])[0]).concat('meta'))); local.write(cols, (d) => { for (const [path, doc] of list) { const [c, id] = local.split(path); if (doc) d[c][id] = JSON.parse(JSON.stringify(doc)); else delete d[c][id]; } if ((del && del.length) || (back && back.length)) d.meta.deleted = gone(d.meta.deleted); }); return; }
+    if ((del && del.length) || (back && back.length)) await editDel(gone);
+    for (const [path, doc] of list) {
+      const [c, id] = local.split(path), was = (raw[c] || {})[id]; if (!doc) { await remote.del(path); continue; } if (!was) { await D.db.create(path, doc); continue; }
+      const p = {}; for (const k of Object.keys(doc)) if (!M.util.same(doc[k], was[k])) p[k] = doc[k]; for (const m of ['mine', 'void']) if (was[m]) { const n = Object.assign({}, doc[m]); for (const k of Object.keys(was[m])) if (n[k] === undefined) n[k] = ''; if (M.util.same(n, was[m])) delete p[m]; else p[m] = n; } /* the database merges maps: a claim that ended has to be emptied */
+      if (Object.keys(p).length) await remote.update(path, p);
+    }
+  };
+  D.synced = () => S.mode === 'local' && !!prefs.sync; D.syncOn = () => D.synced() || !!(S.mode === 'claude' && S.app && S.app.sync && S.app.sync.id);
+
   D.boot = async function () {
     derive();
     const inClaude = !!(window.claude && typeof window.claude.use === 'function');
@@ -270,7 +285,7 @@
       if (db) {
         cdb = db; S.mode = 'claude'; listen();
         setTimeout(() => { if (!S.ready) { S.ready = true; emit(); } }, 10000);
-        try { const user = await window.claude.use('user'); if (user) { const c = await user.can('data.write'); let own = false; try { own = !!(await user.isOwner()); } catch (e2) { /* older runtime */ } S.canWrite = own || c === true ? true : c === false ? false : true; } } catch (e) { /* keep default */ }
+        try { const user = await window.claude.use('user'); if (user) { const c = await user.can('data.write'); let own = false; try { own = !!(await user.isOwner()); S.own = own; } catch (e2) { /* older runtime */ } S.canWrite = own || c === true ? true : c === false ? false : true; } } catch (e) { /* keep default */ }
         try { S.mcp = await window.claude.use('mcp'); } catch (e) { S.mcp = null; }
         try { S.downloads = await window.claude.use('downloads'); } catch (e) { S.downloads = null; }
         try { S.desktop = await window.claude.use('desktop'); } catch (e) { S.desktop = null; }
@@ -280,7 +295,7 @@
     }
     local.load(); S.mode = 'local'; S.ready = true; pull();
     /* mail summaries are kept 30 days and newsletters 7, the same as in Claude; mail that an open task points at stays */
-    try { const old = D.merge.stale(local.data, D.TODAY); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); } catch (e) { /* it is tried again at the next start */ }
+    if (!prefs.sync) try { const old = D.merge.stale(local.data, D.TODAY); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); } catch (e) { /* it is tried again at the next start */ }
   };
 
   /* ---------- writes, each with undo ---------- */
@@ -288,7 +303,8 @@
   const guard = () => { if (!S.canWrite) { D.toast('You can view this tracker but not change it.', null, true); return false; } return true; };
   const failed = (e) => { console.error(e); D.toast(e && e.code === 'full' ? 'That change was not saved: the storage of this device is full or turned off. Settings, Data and backup shows how to free some space.' : 'That change was not saved. Check the connection and try again.', null, true); return false; };
   /* a document that did not load must not be written: what is on screen are only the defaults, and they would take the place of the owner's own */
-  const loaded = (...paths) => { if (S.mode !== 'claude' || paths.every((p) => S.loaded[p])) return true; D.toast('Your settings have not loaded yet, so nothing was changed. Close this page, open it again and try once more.', null, true); return false; };
+  const loaded = (...paths) => {
+    if (D.synced()) { D.toast('This phone follows your DueDesk in Claude. Change it there, and it comes to this phone by itself.', null, true); return false; } if (S.mode !== 'claude' || paths.every((p) => S.loaded[p])) return true; D.toast('Your settings have not loaded yet, so nothing was changed. Close this page, open it again and try once more.', null, true); return false; };
   async function save(fn, okMsg, undo) {
     if (!guard()) return false;
     try { await fn(); if (okMsg) D.toast(okMsg, undo || null); return true; } catch (e) { return failed(e); }
@@ -301,13 +317,13 @@
      back leaves no claim on the field ('' is no claim; the database merges maps, so leaving it out would not remove it). Null when nothing is left to undo. */
   const isEq = (a, b) => M.util.same(a === undefined || a === null ? '' : a, b === undefined || b === null ? '' : b);
   const back = (was, wrote, live) => {
-    const p = {}, mine = M.mark(live, [], ''), old = M.mark(was, [], ''); let n = 0;
+    const p = {}, sync = D.syncOn(), off = {}, now = D.nowISO(), mine = M.mark(live, [], ''), old = M.mark(was, [], ''); let n = 0;
     for (const k of Object.keys(wrote)) {
-      if (k === 'log') { const had = new Set(arr(was.log).map(M.lineKey)), mineNow = new Set(arr(wrote.log).map(M.lineKey).filter((x) => !had.has(x))), log = arr(live.log).filter((l) => !mineNow.has(M.lineKey(l))); if (log.length === arr(live.log).length && !isEq(live.log, was.log)) continue; p.log = log; n++; if (isEq(log, was.log)) mine.log = old.log || ''; continue; }
-      if (!isEq(live[k], wrote[k]) && !isEq(live[k], was[k])) continue; p[k] = was[k] === undefined ? '' : was[k]; n++; mine[k] = old[k] || '';
+      if (k === 'log') { const had = new Set(arr(was.log).map(M.lineKey)), mineNow = new Set(arr(wrote.log).map(M.lineKey).filter((x) => !had.has(x))), log = arr(live.log).filter((l) => !mineNow.has(M.lineKey(l))); if (log.length === arr(live.log).length && !isEq(live.log, was.log)) continue; p.log = log; n++; if (sync) p.cut = arr(live.cut).concat(Array.from(mineNow)).slice(-60); if (isEq(log, was.log)) mine.log = old.log || ''; continue; }
+      if (!isEq(live[k], wrote[k]) && !isEq(live[k], was[k])) continue; p[k] = was[k] === undefined ? '' : was[k]; n++; mine[k] = old[k] || ''; if (sync) off[k] = now; /* the other copy has seen the change, so it has to see that it was taken back */
     }
     const at = Object.keys(mine).map((k) => mine[k]).concat([was.me_at]).filter((x) => typeof x === 'string' && x).sort().pop();
-    return n ? Object.assign(p, { mine, me_at: at || '' }) : null;
+    return n ? Object.assign(p, { mine, me_at: at || '' }, Object.keys(off).length ? { void: Object.assign({}, live.void, off) } : {}) : null;
   };
   const LISTS = { tasks: 'tasks', events: 'events', alerts: 'alerts', series: 'series' }, liveOf = (coll, id, was) => S[LISTS[coll]].find((x) => x.id === id) || was;
   const LATER = 'You changed that again after this, so it stays as it is.';
@@ -318,6 +334,8 @@
   const editDel = async (fn) => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); };
   const bury = (paths) => { const L = paths.filter((p) => p.indexOf('/demo-') < 0); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
   const unbury = (paths) => editDel((d) => M.unbury(d, paths));
+  /* brought back after a deletion: while two copies are in step it needs a time after that deletion, else the other copy deletes it again */
+  const again = (doc) => (D.syncOn() ? Object.assign({}, doc, { me_at: D.isoOf ? D.isoOf(Date.now() + 1000) : D.nowISO() }) : doc), drop = async (path) => { if (D.syncOn()) await bury([path]); await D.db.del(path); };
   const A = (D.act = {});
   /* the first due date is remembered when a date is pushed back, so the score cannot be improved by moving dates */
   const keepDue = (t, patch) => (patch.due !== undefined && t.due && !t.due0 && (!patch.due || patch.due > t.due) ? Object.assign({ due0: t.due }, patch) : patch);
@@ -358,7 +376,7 @@
   A.delTask = (t) => {
     if (D.keepsRecord(t)) return A.patchTask(t, { status: 'dropped', closed: D.TODAY, closed_by: 'me', snooze: '', hint: '' }, 'Task removed. It will not come back.');
     const was = bare(t), path = 'tasks/' + t.id;
-    return save(async () => { await bury([path]); await D.db.del(path); }, 'Task deleted', () => save(async () => { await D.db.set(path, was); await unbury([path]); }, 'Task restored'));
+    return save(async () => { await bury([path]); await D.db.del(path); }, 'Task deleted', () => save(async () => { await D.db.set(path, again(was)); await unbury([path]); }, 'Task restored'));
   };
   A.addTask = (f, msg, onUndo) => {
     const id = uid('M'), path = 'tasks/' + id;
@@ -366,11 +384,11 @@
     if (!doc.cat) doc.cat = D.guessCat ? D.guessCat(doc.title) : '';
     if (!doc.key) doc.key = 'm-' + D.lc(doc.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
     if (D.guideDone) D.guideDone('add');
-    return save(() => D.db.set(path, doc), msg || 'Task added', () => save(async () => { await D.db.del(path); if (onUndo) await onUndo(); }, 'Removed')).then((ok) => (ok ? id : null));
+    return save(() => D.db.set(path, doc), msg || 'Task added', () => save(async () => { await drop(path); if (onUndo) await onUndo(); }, 'Removed')).then((ok) => (ok ? id : null));
   };
   A.patchEvent = (e, patch, msg, noUndo) => save(() => D.db.update('events/' + e.id, stamp(e, patch)), msg, noUndo ? null : () => A.putBack('events', e, patch, 'Undone'));
-  A.addEvent = (f) => { const id = uid('E'); const doc = Object.assign({ title: '', date: '', start: '', end: '', all_day: true, kind: 'event', ecat: '', area: D.ui && D.ui.space !== 'All' ? D.ui.space : (S.spaces[0] && S.spaces[0].id) || '', source: 'mine', cal: '', where: '', link: '', gcal_link: '', who: '', rsvp: '', status: 'confirmed', priority: 'Normal', task: '', merged: false, series: '', note: '', quad: '', log: [], gids: [], claude_at: '' }, f, own(f)); return save(() => D.db.set('events/' + id, doc), 'Event added', () => save(() => D.db.del('events/' + id), 'Removed')).then((ok) => (ok ? id : null)); };
-  A.delEvent = (e) => { const was = bare(e), path = 'events/' + e.id, all = [path].concat(arr(e.gids).map((g) => 'gid/' + g)); return save(async () => { await bury(all); await D.db.del(path); }, 'Event deleted', () => save(async () => { await D.db.set(path, was); await unbury(all); }, 'Event restored')); };
+  A.addEvent = (f) => { const id = uid('E'); const doc = Object.assign({ title: '', date: '', start: '', end: '', all_day: true, kind: 'event', ecat: '', area: D.ui && D.ui.space !== 'All' ? D.ui.space : (S.spaces[0] && S.spaces[0].id) || '', source: 'mine', cal: '', where: '', link: '', gcal_link: '', who: '', rsvp: '', status: 'confirmed', priority: 'Normal', task: '', merged: false, series: '', note: '', quad: '', log: [], gids: [], claude_at: '' }, f, own(f)); return save(() => D.db.set('events/' + id, doc), 'Event added', () => save(() => drop('events/' + id), 'Removed')).then((ok) => (ok ? id : null)); };
+  A.delEvent = (e) => { const was = bare(e), path = 'events/' + e.id, all = [path].concat(arr(e.gids).map((g) => 'gid/' + g)); return save(async () => { await bury(all); await D.db.del(path); }, 'Event deleted', () => save(async () => { await D.db.set(path, again(was)); await unbury(all); }, 'Event restored')); };
   A.patchAlert = (a, patch, msg) => save(() => D.db.update('alerts/' + a.id, stamp(a, patch)), msg, () => A.putBack('alerts', a, patch, 'Undone'));
   A.patchMailRow = (row, patch, msg) => {
     const live = () => S.mailDocs.find((d) => d.id === row.docId), doc = live(); if (!doc) return Promise.resolve(false); const at = D.nowISO();
@@ -381,18 +399,18 @@
   A.unpatchMailRow = (row, was, wrote, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId), live = doc && arr(doc.rows).find((r) => r.id === row.id), p = live && back(was, Array.isArray(wrote) ? Object.fromEntries(wrote.map((k) => [k, live[k]])) : wrote, live); if (!doc) return Promise.resolve(false); if (!p) { D.toast(LATER); return Promise.resolve(false); } delete p.me_at; for (const k of Object.keys(p.mine)) if (!p.mine[k]) delete p.mine[k]; return save(() => D.db.update('mail/' + doc.id, { rows: arr(doc.rows).map((r) => (r.id === row.id ? Object.assign({}, r, p) : r)) }), msg); };
   A.patchSeries = (r, patch, msg) => save(() => D.db.update('series/' + r.id, stamp(r, patch)), msg);
   A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(f))), 'Routine added'); };
-  A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, was); await unbury(all); }, 'Routine restored')); };
+  A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, again(was)); await unbury(all); }, 'Routine restored')); };
   const goneNow = (was, now) => ({ out: was.filter((x) => x && !now.includes(x)), back: now.filter((x) => x && !was.includes(x)) });
   /* a list in the settings: the screen follows at once, so the next change starts from this one, and goes back when it could not be stored */
   const showList = async (docK, listK, next, go) => { const was = S[docK], wasL = listK && S[listK]; S[docK] = next; if (listK) S[listK] = arr(next.items); emit(); const r = { stored: false }, ok = await go(r); if (!r.stored && S[docK] === next) { S[docK] = was; if (listK) S[listK] = wasL; emit(); } return ok; };
   A.saveRules = (items) => { if (!guard() || !loaded('config/rules')) return Promise.resolve(false); const n = (L) => arr(L).map((r) => M.util.norm(r && r.text)), g = goneNow(n(S.rules), n(items)), next = Object.assign({}, S.rulesDoc || {}, { items }); return showList('rulesDoc', 'rules', next, (r) => save(async () => { await D.db.set('config/rules', next); r.stored = true; await editDel((d) => M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'rules/' + x), D.nowISO()) : d, g.back.map((x) => 'rules/' + x))); }, 'Rules saved')); };
-  A.tell = (text) => { const id = uid('I'); return save(() => D.db.set('inbox/' + id, { text: clean(text), at: D.nowISO(), target: '', status: 'new', reply: '', replied_at: '' }), S.mode === 'claude' ? 'Sent. Claude reads it at the next refresh.' : 'Saved. It goes to Claude with the next file you save for it.'); };
+  A.tell = (text) => { const id = uid('I'); return save(() => D.db.set('inbox/' + id, { text: clean(text), at: D.nowISO(), target: '', status: 'new', reply: '', replied_at: '' }), S.mode === 'claude' || D.synced() ? 'Sent. Claude reads it at the next refresh.' : 'Saved. It goes to Claude with the next file you save for it.'); };
   A.untell = (m) => save(async () => { await bury(['inbox/' + m.id]); await D.db.del('inbox/' + m.id); }, 'Message withdrawn');
   /* "alias" remembers a new name, so mail that still uses the old one lands in the right place; a name that is used again loses its alias */
   const noAlias = (d, keys) => { const al = Object.assign({}, d.alias); let n = 0; for (const k of keys) if (al[k] !== undefined) { delete al[k]; n++; } return n ? Object.assign({}, d, { alias: al }) : d; };
   const setAlias = (kind, from, to) => editDel((d) => Object.assign({}, noAlias(d, [kind + '/' + to]), { alias: Object.assign({}, noAlias(d, [kind + '/' + to]).alias, { [kind + '/' + from]: to || '' }) }));
   /* working days, holidays, the time zone and the first day of the week move the coming dates of the routines, also those a collection opens tasks from */
-  const newDates = () => { setTimeout(() => { if (D.runRoutines && S.ready && !(D.linked && D.linked())) D.runRoutines(); }, 0); };
+  const newDates = () => { setTimeout(() => { if (D.runRoutines && S.ready && !(D.linked && D.linked()) && !D.synced()) D.runRoutines(); }, 0); };
   /* the screen follows at once, and goes back when the change could not be stored */
   A.saveWs = async (patch, msg) => {
     if (!guard() || !loaded('config/workspace')) { emit(); return false; } const was = S.ws, next = Object.assign({}, S.ws, patch, { v: WS_V }), shown = readWs(next); S.ws = shown; emit(); let stored = false;
@@ -432,7 +450,7 @@
     try { await setAlias('space', from, to); await D.db.many(list); await must(A.saveWs(Object.assign({ views, accounts }, spaces ? { spaces } : {}), '')); } catch (e) { return stopped(e); }
     return n;
   };
-  A.saveLogo = async (doc, msg) => { const was = S.logo; S.logo = doc; emit(); const ok = await save(() => (doc ? D.db.set('config/logo', doc) : D.db.del('config/logo')), msg || ''); if (!ok && S.logo === doc) { S.logo = was; emit(); } return ok; };
+  A.saveLogo = async (doc, msg) => { if (!guard() || !loaded()) return false; const was = S.logo; S.logo = doc; emit(); const ok = await save(() => (doc ? D.db.set('config/logo', doc) : D.db.del('config/logo')), msg || ''); if (!ok && S.logo === doc) { S.logo = was; emit(); } return ok; };
   /* a holiday that is taken out is remembered, so no collection and no file puts it back */
   A.saveHolidays = (items) => { if (!guard() || !loaded('config/holidays')) return Promise.resolve(false); const n = (L) => arr(L).map((x) => x && x.date), g = goneNow(n(S.holidays), n(items)), next = Object.assign({}, S.holDoc || {}, { items, updated: D.TODAY }); return showList('holDoc', 'holidays', next, (r) => save(async () => { await D.db.set('config/holidays', next); r.stored = true; newDates(); await editDel((d) => M.unbury(g.out.length ? M.bury(d, g.out.map((x) => 'holidays/' + x), D.nowISO()) : d, g.back.map((x) => 'holidays/' + x))); }, 'Holidays saved')); };
 
@@ -459,7 +477,7 @@
   D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '');
   /* mode "replace" puts a backup in the place of everything here (this device only); any other mode merges, and a merge never removes anything */
   D.importAll = async function (obj, mode) {
-    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file');
+    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file'); if (D.synced() && mode !== 'own') { D.toast('This phone follows your DueDesk in Claude. Import the file there.', null, true); throw new Error('This phone follows DueDesk in Claude'); }
     const was = S.mode === 'local' ? Object.assign({}, local.data) : null, undo = was ? async () => { local.write(COLLS, (d) => { for (const c of COLLS) d[c] = was[c] || {}; }); } : null;
     if (mode === 'replace' && S.mode === 'local') {
       if (D.fileKind(obj) !== 'backup') throw new Error('Only a backup can replace what is here');
@@ -482,7 +500,7 @@
     return { app: 'duedesk', kind: 'for-claude', version: 3, exported: D.nowISO(), read_me_first: D.BY_HAND || '', data };
   };
   /* the way out when the device is full: mail summaries older than a week, except those an open task needs */
-  D.freeSpace = function () { const old = M.stale(local.data, D.addDays(D.TODAY, 23)); try { if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
+  D.freeSpace = function () { const old = M.stale(local.data, D.addDays(D.TODAY, 23)); try { if (old.length && D.synced()) D.syncLet(old); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
   D.wipeLocal = function () { for (const c of COLLS) { local.data[c] = {}; try { localStorage.removeItem(LS + c); } catch (e) { /* ignore */ } } pull(); };
   D.WS_D = WS_D; D.CATS_D = CATS_D;
   derive();

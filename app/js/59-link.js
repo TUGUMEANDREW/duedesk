@@ -31,7 +31,8 @@
   /* ---------- where it applies: only the Android app, from the version whose bridge can open a tab ---------- */
   const H = () => { const x = D.host(); return x && typeof x.openTab === 'function' ? x : null; };
   D.canLink = () => S.mode === 'local' && !!H();
-  D.linked = () => (P.link && D.canLink() ? D.linkFind(P.link).url : '');
+  /* a phone that keeps its tasks in step with Claude (61-sync.js) shows them in its own screens; the link is then only a way to open the page */
+  D.linked = () => (P.link && !P.sync && D.canLink() ? D.linkFind(P.link).url : '');
   D.linkOpen = function () { const u = D.linked(); if (!u) return false; let ok = false; try { ok = !!H().openTab(u); } catch (e) { ok = false; } if (!ok) D.toast('No browser on this phone could open the link.', null, true); return ok; };
   /* tasks that live only in this phone, sample data left out */
   const own = () => S.tasks.filter((t) => t.id.indexOf('demo-') !== 0 && String(t.series || '').indexOf('demo-') !== 0).length;
@@ -63,13 +64,14 @@
     const root = document.documentElement, url = D.linked(); let el = document.getElementById('linkhome');
     if (!url) { if (el) el.remove(); delete root.dataset.linked; return; }
     if (!el) { el = h('section', { id: 'linkhome', class: 'linkhome', 'aria-label': 'Linked to DueDesk in Claude' }); document.body.append(el); }
-    root.dataset.linked = '1'; const n = own(), up = D.updPending ? D.updPending() : null, at = el.scrollTop; el.textContent = '';
+    root.dataset.linked = '1'; const sync = D.canSync && D.canSync(), n = own(), up = D.updPending ? D.updPending() : null, at = el.scrollTop; el.textContent = '';
     D.put(el, h('div', { class: 'linkhome-in' },
       h('div', { class: 'linkhome-l', 'aria-hidden': 'true' }, D.logo(56, { stone: 'var(--accent)' })),
-      h('h1', { text: 'This phone is linked to your DueDesk in Claude' }),
-      h('p', { text: 'Your tasks are kept in Claude. This app opens them, so you see the same tasks here and on your computer.' }),
+      h('h1', { text: sync ? 'Use DueDesk like any other app' : 'This phone is linked to your DueDesk in Claude' }),
+      h('p', { text: sync ? 'This app can now show your Claude tasks in its own screens, also without internet. A tick here is a tick there.' : 'Your tasks are kept in Claude. This app opens them, so you see the same tasks here and on your computer.' }),
+      sync ? D.btn('Use my Claude tasks', () => D.syncDialogGo(), { cls: 'pr big', icon: 'check', id: 'link-sync' }) : null,
       up ? h('div', { class: 'note-c hint', id: 'link-upd' }, h('small', { text: 'A new version of this app is out' }), h('p', { text: 'Version ' + up.version + '. It takes a minute, and your link stays.' }), h('div', { class: 'set-a' }, D.btn('Update', () => D.updDialog(), { cls: 'pr', icon: 'download', id: 'link-upd-go' }), D.btn('Not now', () => { D.savePrefs({ updHide: up.version }); D.linkHome(); }, { cls: 'gh' }))) : null,
-      D.btn('Open my DueDesk', () => D.linkOpen(), { cls: 'pr big', icon: 'out', id: 'link-open' }),
+      D.btn(sync ? 'Open it in the browser, as before' : 'Open my DueDesk', () => D.linkOpen(), { cls: sync ? 'big' : 'pr big', icon: 'out', id: 'link-open' }),
       h('p', { class: 'set-p3', text: 'It opens in your browser, inside this app, and needs the internet. The first time, sign in to Claude with the account you use on your computer.' }),
       n && !P.linkMoved ? h('div', { class: 'note-c', id: 'link-own' }, h('small', { text: plural(n, 'task') + (n === 1 ? ' is' : ' are') + ' kept on this phone' }), h('p', { text: 'They were here before the link, and stay put aside. Not in your DueDesk in Claude yet? Save them to a file and add it there. Nothing is doubled.' }), h('div', { class: 'set-a' }, D.btn('Save them to a file', () => move(), { icon: 'save', id: 'link-save' }), D.btn('Hide this', () => { D.savePrefs({ linkMoved: 'hidden' }); D.linkHome(); }, { cls: 'gh', id: 'link-hide' }))) : null,
       h('p', { class: 'linkhome-u' }, 'Linked to ', h('span', { class: 'num', title: url, text: short(url) }), ' ', h('button', { type: 'button', class: 'lk', id: 'link-change', text: 'Change the link', on: { click: () => D.linkDialog({ url }) } })),
@@ -106,18 +108,19 @@
   D.linkBoot = function () {
     const url = D.linked(); if (url) D.linkHome(); if (D.updBoot) D.updBoot();
     if (outside()) return;
-    if (!url) { if (!S.ws.setupDone && !S.tasks.length) setTimeout(D.onboard, 0); return; }
+    if (!url) { if (!P.sync && !S.ws.setupDone && !S.tasks.length) setTimeout(D.onboard, 0); return; }
     /* Android sometimes ends this app while its tab is open, and starts it again when the tab is closed: then the tab must not open again by itself */
     let fresh = true; try { fresh = typeof H().fresh !== 'function' || !!H().fresh(); } catch (e) { fresh = true; }
-    if (fresh && !(D.updPending && D.updPending())) D.linkOpen();
+    if (fresh && !(D.updPending && D.updPending()) && !(D.canSync && D.canSync())) D.linkOpen();
   };
   D.onData(() => { if (D.linked()) D.linkHome(); });
 
   /* ---------- where the rest of the app offers it ---------- */
-  D.linkBox = () => (D.canLink() ? h('div', { class: 'note-c hint', id: 'ob-linkbox' }, h('small', { text: 'Already use DueDesk inside Claude?' }), h('p', { text: 'Then there is nothing to set up here. Link this phone to it, and this app opens the same tasks you see on your computer.' }), D.btn('Link to my DueDesk in Claude', () => D.linkDialog({ first: true }), { cls: 'pr', icon: 'link', id: 'ob-link' })) : null);
-  D.linkRow = () => (D.canLink() ? row('Already have DueDesk inside Claude?', 'Link this phone to it. The app then opens the same tasks you see on your computer, and this copy is put aside.', D.btn('Link to my DueDesk in Claude', () => D.linkDialog(), { icon: 'link', id: 'set-link' })) : null);
+  D.linkBox = () => (D.canSync && D.canSync() ? D.syncBox() : D.canLink() ? h('div', { class: 'note-c hint', id: 'ob-linkbox' }, h('small', { text: 'Already use DueDesk inside Claude?' }), h('p', { text: 'Then there is nothing to set up here. Link this phone to it, and this app opens the same tasks you see on your computer.' }), D.btn('Link to my DueDesk in Claude', () => D.linkDialog({ first: true }), { cls: 'pr', icon: 'link', id: 'ob-link' })) : null);
+  D.linkRow = () => (D.canSync && D.canSync() ? D.syncRows() : D.canLink() ? row('Already have DueDesk inside Claude?', 'Link this phone to it. The app then opens the same tasks you see on your computer, and this copy is put aside.', D.btn('Link to my DueDesk in Claude', () => D.linkDialog(), { icon: 'link', id: 'set-link' })) : null);
   /* inside Claude: the link of this page, to carry to the phone. The page cannot see its own address; Claude wrote it into config/app at the setup */
   D.linkShare = function () {
+    if (S.mcp && S.own && D.phoneRows) return D.phoneRows();
     const url = D.linkFind(S.app && S.app.link).url, text = 'Install the DueDesk app from the zip on your phone and press "Link to my DueDesk in Claude" in it. ';
     if (!url) return row('Android phone', text + 'Then paste the address of this page. Copy it from the top of your browser: it starts with https://claude.ai/', null);
     const inp = h('input', { type: 'text', class: 'in', id: 'link-val', readonly: '', value: url, 'aria-label': 'The link of this DueDesk', on: { focus: (e) => e.target.select() } });

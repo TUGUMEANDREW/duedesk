@@ -551,6 +551,7 @@
   D.onRun = () => { if (S.ready) D.tickProg(); };
   setInterval(() => { if (S.mode === 'claude' && !document.hidden) D.tickProg(); }, 5000);
   D.syncState = function () {
+    const both = D.syncSay && D.syncSay(); if (both) return both;
     const rf = S.refresh, rv = S.review;
     if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
     if (D.running()) return { cls: 'run', title: D.ownProcedure() ? 'Refresh running' : 'Collecting now', sub: D.ownProcedure() ? rf.progress || 'Claude is reading your sources' : D.runLine() };
@@ -584,7 +585,7 @@
       h('button', { type: 'button', class: 'jump', title: 'Search or run a command', on: { click: () => D.palette() } }, ic('search', 'sm'), h('span', { text: 'Search or jump' }), h('kbd', { text: 'Ctrl K' })),
       scroll,
       h('div', { class: 'side-foot' },
-        h('button', { type: 'button', class: 'sync', title: 'How tasks get in', on: { click: () => D.syncDialog() } }, h('i', { class: 'pulse ' + st.cls }), h('span', null, h('b', { text: st.title }), st.sub)),
+        h('button', { type: 'button', class: 'sync', title: D.synced() ? 'This phone and Claude' : 'How tasks get in', on: { click: () => (D.synced() ? D.syncWin() : D.syncDialog()) } }, h('i', { class: 'pulse ' + st.cls }), h('span', null, h('b', { text: st.title }), st.sub)),
         h('div', { class: 'foot-2' }, h('button', { type: 'button', class: 'nav-i', id: 'nav-guide', 'aria-current': ui.tab === 'guide' ? 'page' : null, title: 'Guide: how to use ' + D.APP, on: { click: () => D.go('guide') } }, ic('help'), h('span', { class: 'lb', text: 'Guide' })),
           h('button', { type: 'button', class: 'nav-i', id: 'nav-setup', 'aria-current': ui.tab === 'setup' ? 'page' : null, title: 'Settings', on: { click: () => { P.sub.setup = 'index'; D.go('setup'); } } }, ic('gear'), h('span', { class: 'lb', text: 'Settings' })))));
     const ns = el.querySelector('.side-scroll'); if (ns) ns.scrollTop = top;
@@ -631,6 +632,7 @@
     const view = D.views[ui.tab] || D.views.today;
     const wrap = h('div', { class: 'wrap' + (ui.tab !== 'today' ? ' sec' : '') });
     if (S.mode === 'local' && S.err && !ui.hideErr) pane.append(h('div', { class: 'banner' }, h('span', { text: S.err + ' Showing what is saved on this device.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hideErr = true; D.render(); } } })));
+    { const sb = D.syncBanner && D.syncBanner(); if (sb) pane.append(sb); }
     if (S.ws.preview && !ui.hidePrev) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'Preview copy. It holds your tracker data as it stood on ' + (S.ws.previewAt || 'the day it was built') + '. Changes made here stay here and never touch the live tracker.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hidePrev = true; D.render(); } } })));
     if (S.mode === 'claude' && !D.preview() && !D.ownProcedure()) pane.append(D.progBox('top'));
     if (S.ws.demo) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'You are looking at sample data.' }), h('button', { type: 'button', text: 'Clear it and start fresh', on: { click: () => D.ask('Clear the sample data?', 'All sample tasks, mail and events are removed. Your settings stay.', 'Clear', () => D.clearDemo(), true) } })));

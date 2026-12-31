@@ -35,7 +35,7 @@
   </dependencies>
   <build>
     <directory>../build/jvm-test</directory>
-    <sourceDirectory>../src</sourceDirectory>
+    <sourceDirectory>../build/jvm-src</sourceDirectory>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

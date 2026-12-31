@@ -1242,3 +1242,7 @@ div.fl .seg { justify-self: start; flex-wrap: wrap; }
 #ob-linkbox { margin-bottom: 18px; } #ob-linkbox p { margin: 0 0 10px; }
 .link-msg { min-height: 1.5em; margin: 8px 0 0; font-size: var(--fs-sm); color: var(--ink-3); overflow-wrap: anywhere; } .link-msg[data-tone="ok"] { color: var(--ok); } .link-msg[data-tone="warn"] { color: var(--late); }
 .link-q { padding: 9px 0; border-bottom: 1px solid var(--rule); } .link-q:last-child { border-bottom: 0; } .link-q b { font-weight: 600; } .link-q p { margin: 3px 0 0; color: var(--ink-2); }
+
+/* the phone in step with Claude (61-sync.js) */
+.sync-code { font: 700 1.75rem/1.2 var(--f-mono, ui-monospace, monospace); letter-spacing: .06em; text-align: center; background: var(--wash); border-radius: var(--r-2); padding: 14px 8px; margin: 4px 0 12px; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+#sync-win > p, #sync-win + .dlg-f { line-height: 1.5; } .link-q summary { cursor: pointer; font-weight: 600; padding: 6px 0; } .link-q details, details.link-q p { margin: 4px 0 8px; }

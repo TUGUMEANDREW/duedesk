@@ -50,7 +50,7 @@
   /* ---------- backup reminder: only where the tasks live on this device alone ---------- */
   D.backupNudge = function () {
     if (S.mode !== 'local' || S.ws.demo || ui.demo) return null; const own = S.tasks.filter((t) => t.id.indexOf('demo-') !== 0); if (own.length < 5) return null;
-    const last = D.isYMD(P.lastBackup) ? P.lastBackup : '', age = last ? D.diff(last, D.TODAY) : null; if ((last && age <= 14) || (D.isYMD(P.bkSnooze) && P.bkSnooze > D.TODAY)) return null;
+    if (D.synced()) return null; /* Claude has them too */ const last = D.isYMD(P.lastBackup) ? P.lastBackup : '', age = last ? D.diff(last, D.TODAY) : null; if ((last && age <= 14) || (D.isYMD(P.bkSnooze) && P.bkSnooze > D.TODAY)) return null;
     const hide = () => { D.savePrefs({ bkSnooze: D.addDays(D.TODAY, 14) }); D.render(); };
     return h('div', { class: 'strip', id: 'bk-strip' }, ic('save', 'sm'), h('span', null, h('b', { text: 'Your tasks live only on this device. ' }), last ? 'The last backup is ' + age + ' days old.' : 'There is no backup yet.'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'lk', text: 'Save a backup', on: { click: () => D.backup().then(() => D.render()) } }), h('button', { type: 'button', class: 'act', title: 'Remind me in two weeks', 'aria-label': 'Remind me in two weeks', on: { click: hide } }, ic('x', 'sm')));
   };

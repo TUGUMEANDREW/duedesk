@@ -117,6 +117,7 @@
      The page opens them. In Claude the daily collection opens the same ones from "next" when the page is not open. Where a tracker has
      its own procedure, that opens the old kinds (weekly, monthly), so the page leaves those alone. */
   D.runRoutines = async function () {
+    if (D.synced && D.synced()) return 0; /* the DueDesk inside Claude opens them, once for both */
     if (!S.ws.setupDone && S.mode === 'local') return 0; if (S.mode === 'claude' && (S.canWrite === false || !S.ready || !S.loaded || !S.loaded.tasks || !S.loaded.series || !S.loaded['config/app'])) return 0;
     const T = D.TODAY, writes = [], inClaude = S.mode === 'claude', own = inClaude && D.ownProcedure(); let made = 0;
     for (const r of S.series) {

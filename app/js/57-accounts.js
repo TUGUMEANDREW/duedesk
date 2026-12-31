@@ -216,7 +216,7 @@
   };
   D.collectNudge = function () {
     const strip = (icon, b, text, label, fn, hide) => h('div', { class: 'strip', id: 'collect-strip' }, ic(icon, 'sm'), h('span', null, h('b', { text: b + ' ' }), text), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'lk', text: label, on: { click: fn } }), hide ? h('button', { type: 'button', class: 'act', title: 'Not now', 'aria-label': 'Hide this', on: { click: hide } }, ic('x', 'sm')) : null);
-    if (D.preview()) return null; const c = D.collecting();
+    if (D.preview() || D.synced()) return null; const c = D.collecting();
     if (c === 'wait') return S.canWrite === false ? null : strip('bolt', 'One step left.', 'Go back to the chat with Claude and type "continue". It connects your mail and starts collecting.', 'Show me', () => D.nextStep());
     if (c === 'start') return S.canWrite === false ? null : strip('bolt', 'Ready to start.', 'Claude can now read your mail and calendar, and turn them into tasks.', 'Start collecting', () => D.startDialog());
     if (c === 'hand') return S.mailDocs.length || S.ws.demo || P.collectHide ? null : strip('mail', 'Let Claude collect your tasks.', 'It reads your mail, Slack and calendar, so you do not have to type them in.', 'Show me how', () => D.openSetting('sources'), () => { D.savePrefs({ collectHide: true }); D.render(); });

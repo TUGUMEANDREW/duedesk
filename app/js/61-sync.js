@@ -1,0 +1,226 @@
+/* DueDesk on the phone, in step with the DueDesk inside Claude.
+   No app outside Claude can read the data of a page inside Claude, and a page inside Claude cannot call a phone. Both can reach the owner's own Google Drive:
+   the page through Claude's Google Sheets connector, the phone through Google's sign-in for devices (Google.java). So they meet in one Google Sheet that the
+   phone makes and that belongs to the owner:
+     tab "info", column A: 1 the format, 2 a number of this link, 3 "the page wrote", 4 "a phone wrote", 5 "a run wrote", 6 which page it is, and "ready" once everything is in
+     tab "docs": one row for each document (06-sync-rules.js: Y.row)
+   Each side looks at the few cells of "info"; when one changed it reads the short columns, fetches only the rows that differ from what it has, joins them by the
+   rules of 06-sync-rules.js, and writes back only what the sheet does not have yet. It looks once more after it wrote, so nothing written in between is missed.
+   Phone: P.sync = the id of the sheet ('' = off). Page: config/app.sync = { id, page, mail }. The rest of what a side remembers can be lost without harm. */
+(function () {
+  'use strict';
+  const D = window.D, S = D.store, P = D.prefs, M = D.merge, Y = M.sync, { h, ic, arr, clean, plural } = D, isObj = M.util.isObj;
+  const X = (close) => h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'));
+  const row = (t, d, c, cls) => h('div', { class: 'set-row' + (cls ? ' ' + cls : '') }, h('div', null, h('b', { text: t }), h('span', { class: 'd', text: d })), h('div', { class: 'ctl' }, c));
+  const note = (small, text, ...btns) => h('div', { class: 'note-c hint' }, h('small', { text: small }), text ? h('p', { text }) : null, btns.length ? h('div', { class: 'set-a' }, btns) : null);
+  const KEY = 'cairn.sync', OWN = 'cairn.own', EVERY = 60000, SOON = 2500, PART = 60, page = () => S.mode === 'claude', role = () => (page() ? 'page' : 'phone');
+  const err = (why, more) => Object.assign(new Error('sync: ' + why + (more ? ' (' + more + ')' : '')), { why }), cell = Y.cell;
+
+  /* ---------- the phone's side of the line: CairnHost.g() starts a call, D.hostG(id) says that the answer is there ---------- */
+  const H = () => { const x = D.host(); return x && typeof x.g === 'function' && typeof x.gTake === 'function' ? x : null; };
+  const signed = () => { try { return JSON.parse(H().gState()); } catch (e) { return {}; } };
+  D.canSync = () => S.mode === 'local' && !!H() && !!signed().keys;
+  const wait = {}; let callN = 0;
+  D.hostG = (id) => { const w = wait[id]; if (!w) return; delete wait[id]; clearTimeout(w.t); let s = ''; try { s = String(H().gTake(id) || ''); } catch (e) { s = ''; } const i = s.indexOf('\n'), code = Number(s.slice(0, i)) || 0; let body = null; try { body = JSON.parse(s.slice(i + 1)); } catch (e) { body = null; } w.r({ code, body }); };
+  const g = (op, a, b) => new Promise((r) => { const id = ++callN; wait[id] = { r, t: setTimeout(() => { delete wait[id]; r({ code: 0, body: null }); }, 90000) }; try { H().g(id, op, String(a || ''), String(b || '')); } catch (e) { clearTimeout(wait[id].t); delete wait[id]; r({ code: 0, body: null }); } });
+  const must = async (p) => { const r = await p; if (r.code === 200) return r.body || {}; throw err(!r.code ? 'offline' : r.code === 401 ? 'signin' : r.code === 404 || r.code === 403 ? 'lost' : 'busy', r.code); };
+  const phoneLine = () => ({ read: async (ranges) => arr((await must(g('get', P.sync, JSON.stringify(ranges)))).valueRanges).map((x) => arr(x.values)), write: (L) => must(g('put', P.sync, JSON.stringify(L.map(([range, values]) => ({ range, values }))))), add: (rows) => must(g('add', P.sync, JSON.stringify(rows))) });
+
+  /* ---------- the page's side: Claude's own connectors. Claude asks the owner before the first call ---------- */
+  const GS = 'Google Sheets', GD = 'Google Drive', load = (r) => { let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } } return isObj(p) ? (isObj(p.content) && !p.values && !p.files ? p.content : p) : {}; };
+  const WHY = { approval_required: 'denied', denied: 'denied', not_in_manifest: 'update', needs_reauth: 'connector', server_not_connected: 'connector', unavailable: 'connector' };
+  const tool = async (server, name, input) => { if (!S.mcp || !S.mcp.callTool) throw err('update'); try { return load(await S.mcp.callTool(server, name, input, { cache: false })); } catch (e) { if (e && e.why) throw e; const c = String((e && e.code) || ''), t = String((e && e.message) || ''); throw err(WHY[c] || (/404|not found/i.test(t) ? 'lost' : /403|permission/i.test(t) ? 'lost' : 'busy'), c + ' ' + t.slice(0, 120)); } };
+  const pageLine = (id) => ({
+    read: async (ranges) => { const out = []; for (const range of ranges) out.push(arr((await tool(GS, 'get_values', { spreadsheetId: id, range })).values)); return out; },
+    write: async (L) => { for (const [range, values] of L) await tool(GS, 'update_values', { spreadsheetId: id, range, values }); },
+    add: (rows) => tool(GS, 'append_values', { spreadsheetId: id, range: 'docs!A1', values: rows }),
+  });
+
+  /* ---------- what this side remembers ----------
+     seen: path -> the check sum both had when they last agreed ("-" in front: settled, and not here); was: the checklist at that moment; stamp: the cells of "info" */
+  const fresh = (id) => ({ id, stamp: '', seen: {}, was: {}, bin: [], at: '', ready: false, moved: '' });
+  let st = fresh(''), state = { k: '', n: 0, left: 0 }, busy = false, again = false, tm = 0, on = false, fails = 0; const wrote = {}, sums = {};
+  const loadSt = (id) => { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (isObj(x) && x.id === id) { st = Object.assign(fresh(id), x); return; } } catch (e) { /* storage off */ } st = fresh(id); };
+  const saveSt = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* it is worked out again */ } };
+  const link = () => (page() ? (S.app && S.app.sync && S.app.sync.id) || '' : P.sync), mailOn = () => !page() || !(S.app && S.app.sync && S.app.sync.mail === false);
+  const docs = () => D.db.raw(), split = (p) => { const i = p.indexOf('/'); return [p.slice(0, i), p.slice(i + 1)]; }, docOf = (p) => { const [c, id] = split(p); return (docs()[c] || {})[id] || null; };
+  /* a document is replaced when it changes, never edited in place, so its sum has to be worked out only once */
+  const sumOf = (p, d) => { const x = sums[p]; if (x && x[0] === d) return x[1]; const s = Y.sumOf(p, { doc: d }); sums[p] = [d, s]; return s; };
+  const mine = () => { const L = [], all = docs(); for (const c of Y.COLLS) for (const id of Object.keys(all[c] || {})) { const p = c + '/' + id; if (Y.travels(p, { mail: mailOn() })) L.push(p); } return L; };
+  const goneOf = () => { const d = docOf('meta/deleted') || (page() ? S.deleted : null); return (isObj(d) && isObj(d.ids) && d.ids) || {}; };
+  const settle = (p, d, s) => { st.seen[p] = s; const L = d && arr(d.subs).filter((x) => isObj(x) && clean(x.t)); if (L && L.length) st.was[p] = L; else delete st.was[p]; };
+  const down = (p) => !page() && Y.DOWN.includes(p);
+  /* something here the sheet does not have yet */
+  const dirty = () => { const G = goneOf(); let n = 0; for (const p of mine()) if (!down(p) && st.seen[p] !== sumOf(p, docOf(p))) n++; for (const p of Object.keys(st.seen)) if (st.seen[p][0] !== '-' && !docOf(p) && (G[p] || page())) n++; return n; };
+
+  /* ---------- one round ---------- */
+  const spans = (ns, gap) => { const out = []; for (const n of ns.slice().sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && n - l[1] <= gap && n - l[0] < PART) l[1] = n; else out.push([n, n]); } return out; };
+  const order = (p) => ['config', 'meta', 'tasks', 'events', 'series', 'alerts', 'inbox', 'stats', 'mail', 'news'].indexOf(split(p)[0]);
+  const round = async (force) => {
+    const id = link(), C = page() ? pageLine(id) : phoneLine(), head = (await C.read(['info!A1:A6']))[0].map((r) => (r && r[0]) || '');
+    if (head[0] !== Y.FORMAT) throw err(/stopped/.test(head[0]) ? 'stopped' : 'format', head[0]); if (page() && !new RegExp('^page ' + S.app.sync.page + '( |$)').test(cell(head[5]))) throw err('other');
+    const ready = / ready /.test(cell(head[5]) + ' '), stamp = JSON.stringify(head.slice(2)); if (ready) st.ready = true;
+    if (!force && st.stamp === stamp && !dirty()) return 0;
+    const who = role() + ' ' + D.nowISO(), ix = Y.index((await C.read(['docs!A1:C']))[0]), G = goneOf(), here = mine(), todo = [], off = []; let n = 0, guess = 0;
+    const twice = {}; for (const x of ix.twice) (twice[x.path] = twice[x.path] || []).push(x);
+    for (const p of new Set(here.concat(Object.keys(ix.at)))) {
+      const r = ix.at[p], L = docOf(p), s = L ? sumOf(p, L) : ''; if (!Y.travels(p, { mail: mailOn() })) { if (page() && r && !r.gone && Y.travels(p)) off.push(p); continue; } /* mail was switched off for the phone */
+      if (twice[p]) { todo.push(p); continue; } if (r && L && r.sum === s) { settle(p, L, s); continue; } if (r && !L && st.seen[p] === '-' + r.sum) continue; if (r && r.gone && !L && page()) { if (Y.DOWN.includes(p) || /^(mail|news)\//.test(p)) { settle(p, null, '-' + r.sum); continue; } } if (!r && (!L || down(p) || st.seen[p] === '!' + s)) continue; todo.push(p);
+    }
+    todo.sort((a, b) => order(a) - order(b) || (a < b ? -1 : 1)); state.left = todo.length;
+    for (let i = 0; i < todo.length || (i === 0 && off.length); i += PART * 2) {
+      const part = todo.slice(i, i + PART * 2), need = []; for (const p of part) { if (ix.at[p]) need.push(ix.at[p].n); for (const x of twice[p] || []) need.push(x.n); }
+      /* the rows, each with its own sum: it may have been written again since the short columns were read */
+      const sp = spans(need, 3), got = {}; if (sp.length) { const V = page() || sp.length < 40 ? await C.read(sp.map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b)) : (await C.read(sp.slice(0, 40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))).concat(await C.read(sp.slice(40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))); sp.forEach(([a], k) => arr(V[k]).forEach((r, j) => { got[a + j] = arr(r); })); }
+      /* from here to the end of this block nothing waits: what is on screen now is what is joined */
+      const list = [], bury = {}, back = [], put = [], add = [], now = D.nowISO(), take = (p, x) => { const r = got[x.n] || []; if (cell(r[0]) !== p) return undefined; return Y.read(cell(r[1]), r.slice(3)); }; let drops = 0;
+      const send = (p, x) => { const r = Y.row(p, x, who), L = (wrote[p] = arr(wrote[p]).filter((t) => t > Date.now() - 600000)); if (!r) { if (x.doc) st.seen[p] = '!' + Y.sumOf(p, x); return; } if (L.length >= 12) return; L.push(Date.now()); if (ix.at[p]) put.push([ix.at[p].n, r]); else add.push(r); };
+      for (const p of part) {
+        const L = docOf(p), r = ix.at[p]; let R = r ? take(p, r) : null; if (R === undefined) { again = true; continue; } const broken = r && !R;
+        for (const x of twice[p] || []) { const R2 = take(p, x); if (R2 === undefined) { again = true; continue; } R = Y.both(p, R, R2, now); put.push([x.n, Y.EMPTY]); }
+        if (broken && !R) { if (L && !down(p)) send(p, { doc: L }); else { put.push([r.n, ['~' + p, '~?', '~' + who]]); st.seen[p] = '-?'; } continue; } /* changed by hand: a side that has a good copy writes it again, and one that has none says so in the sum */
+        const out = Y.step(p, L, R, { role: role(), gone: G[p], was: st.was[p], now, known: !!r && r.page });
+        if (out.guess && !/^(mail|news)\//.test(p) && ++guess > 10) continue; /* so many at once were hardly taken away on purpose */
+        if (out.drop) { list.push([p, null]); drops++; st.bin = arr(st.bin).concat([{ p, at: now, d: L }]).slice(-60); } else if (out.set) list.push([p, out.set]);
+        if (out.bury) { const E = [p]; if (L && p.indexOf('events/') === 0) for (const x of arr(L.gids)) E.push('gid/' + x); if (L && p.indexOf('series/') === 0 && L.key) E.push('series/' + L.key); bury[out.bury] = (bury[out.bury] || []).concat(E); } if (out.unbury) { back.push(p); if (R && R.doc) for (const x of arr(R.doc.gids)) back.push('gid/' + x); }
+        if (out.push) send(p, out.push); else if (twice[p]) send(p, out.set ? { doc: out.set } : R); if (!out.push && !out.set && !out.drop && !L && r) st.seen[p] = '-' + r.sum; if (out.drop && r) st.seen[p] = '-' + r.sum;
+      }
+      if (i === 0) for (const p of off) send(p, { gone: now });
+      const del = Object.keys(bury).map((t) => [bury[t], t]); if (list.length || del.length || back.length) await D.db.take(list, del, back);
+      if (put.length || add.length) {
+        put.sort((a, b) => a[0] - b[0]); const W = []; for (const [k, r] of put) { const l = W[W.length - 1]; if (l && l.b === k - 1 && l.v.length < PART) { l.v.push(r); l.b = k; } else W.push({ a: k, b: k, v: [r] }); }
+        if (W.length) await C.write(W.map((w) => ['docs!A' + w.a + ':' + Y.LAST + w.b, w.v])); for (let k = 0; k < add.length; k += PART) await C.add(add.slice(k, k + PART));
+        await C.write([[page() ? 'info!A3' : 'info!A4', [['~' + who + ' ' + D.uid('')]]]]); n += put.length + add.length;
+      }
+      n += list.length; state.n += list.length; state.left = Math.max(0, todo.length - i - PART * 2); if (todo.length > PART * 2) say();
+    }
+    if (n) { st.stamp = ''; again = true; } else if (!again) { st.stamp = stamp; if (page() && !ready) { await C.write([['info!A6', [['~page ' + S.app.sync.page + ' ready ' + D.nowISO()]]]]); st.ready = true; again = true; } }
+    return n;
+  };
+
+  /* ---------- the rhythm: on opening, on coming back, a moment after a change, and once a minute while it is in view ---------- */
+  const say = () => { D.render(); const w = document.getElementById('sync-win'); if (w && w.__fill) w.__fill(); };
+  const kick = (ms) => { clearTimeout(tm); if (on) tm = setTimeout(go, ms); };
+  const STOP = ['signin', 'lost', 'stopped', 'format', 'other', 'denied', 'update', 'connector'];
+  let cur = Promise.resolve(), after = null; const go = (force) => { if (busy) { again = true; return cur; } return (cur = goOn(force)); }; /* the round that runs now */
+  const goOn = async (force) => {
+    if (!on || !link()) return; if (document.hidden && force !== true && page()) return; busy = true; again = false; const was = state.k, rd = st.ready; let bad = '';
+    try { await round(force === true); fails = 0; st.at = D.nowISO(); if (!again) state.left = 0; } catch (e) { bad = (e && e.why) || (e && e.code === 'full' ? 'full' : 'busy'); if (!e || !e.why) console.error(e); else console.warn(e.message); state.say = String((e && e.message) || ''); fails++; }
+    busy = false; state.k = bad; saveSt(); if (was !== bad || rd !== st.ready || state.left || !state.once) say(); else side(); state.once = true;
+    kick(!bad ? (again ? SOON : EVERY) : STOP.includes(bad) && page() ? 3600000 : bad === 'offline' ? 20000 : Math.min(600000, EVERY * fails));
+  };
+  /* only the small line about the state is drawn again, so a half-typed note stays where it is */
+  const side = () => { const s = document.querySelector('.sync'), x = D.syncState(), t = s && s.querySelector('span'); if (t && t.textContent !== x.title + x.sub) { t.textContent = ''; t.append(h('b', { text: x.title }), x.sub); s.querySelector('.pulse').className = 'pulse ' + x.cls; } const w = document.getElementById('sync-win'); if (w && w.__fill) w.__fill(); };
+  const canGo = () => (page() ? !!link() && S.own === true && S.canWrite && !!S.mcp && Y.COLLS.concat(['config/app', 'meta/deleted'], Y.DOWN).every((k) => ['config', 'meta', 'stats'].includes(k) || S.loaded[k]) : !!P.sync && !!H());
+  D.syncStart = () => { if (!canGo()) { on = false; return false; } if (!on || st.id !== link()) { on = true; loadSt(link()); state = { k: '', n: 0, left: 0 }; fails = 0; kick(50); } return true; };
+  D.onData(() => { if (!S.ready) return; if (!on || st.id !== link()) { D.syncStart(); return; } if (!busy && dirty()) kick(SOON); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && on && !busy) kick(300); });
+  window.addEventListener('online', () => { if (on && !busy) kick(500); });
+  /* removed here to make room: it stays in Claude, and comes back only when it changes there */
+  D.syncLet = (paths) => { for (const p of paths) if (st.seen[p] && st.seen[p][0] !== '-') st.seen[p] = '-' + st.seen[p]; saveSt(); };
+  /* a check that is asked for while another one runs comes right after it: only then is "Up to date" true. All who ask meanwhile share that one */
+  D.syncNow = () => { if (!on) D.syncStart(); if (busy) return after || (after = cur.catch(() => {}).then(() => { after = null; return D.syncNow(); })); clearTimeout(tm); return go(true); };
+
+  /* ---------- in words ---------- */
+  const NEED = { signin: ['Sign in to Google again', 'Google ended the sign-in on this phone. Your changes wait here until you sign in.'], lost: ['The sheet is not there', 'The Google Sheet between this phone and Claude was deleted or closed off.'], stopped: ['The link was stopped', 'The phone stopped the link.'], format: ['The sheet was changed', 'The first cells of the Google Sheet are not as they should be.'], other: ['Another DueDesk uses the sheet', 'The Google Sheet was connected to another DueDesk in Claude.'], full: ['This phone is full', 'There is no room to store the tasks.'], denied: ['Claude was not allowed', 'Claude needs your yes to use Google Sheets for this.'], update: ['Not possible in this DueDesk', 'This DueDesk in Claude has to be updated before a phone can be connected.'], connector: ['Google Sheets is not connected', 'Connect Google Sheets and Google Drive in Claude, under Settings, Connectors.'] };
+  D.syncSay = function () {
+    if (page()) return null; const k = state.k; if (!D.synced()) return null; const rv = S.review && S.review.at, at = st.at ? D.hmOf(st.at) : '';
+    if (NEED[k]) return { cls: 'warn', title: NEED[k][0], sub: 'Press to see what to do' }; if (k === 'offline') return { cls: 'warn', title: 'No internet', sub: dirty() ? 'Your changes wait here' : at ? 'As it was at ' + at : 'It goes on by itself' };
+    if (!st.ready) return { cls: 'run', title: 'Waiting for Claude', sub: 'One step left' }; if (state.left > 20) return { cls: 'run', title: 'Getting your tasks', sub: plural(state.left, 'item') + ' to go' };
+    if (k === 'busy') return { cls: 'warn', title: 'Google does not answer', sub: 'It tries again by itself' }; return { cls: '', title: 'In step with Claude', sub: rv ? 'Mail read ' + (D.dayOf(rv) === D.TODAY ? 'today ' : D.shortD(D.dayOf(rv)) + ' ') + D.hmOf(rv) : at ? 'Checked at ' + at : 'Checking' };
+  };
+  /* the empty screen of a phone that still waits for its tasks */
+  D.syncEmpty = () => (D.synced() && !S.tasks.length ? D.empty('Your tasks are on their way', st.ready ? 'It takes less than a minute the first time.' : 'They come as soon as this phone is connected in your DueDesk in Claude.', st.ready ? null : D.btn('Show me how', () => D.syncDialogGo({ step: 'claude' }), { cls: 'pr', id: 'sync-empty' })) : null);
+  D.syncBanner = function () {
+    if (!D.synced() || !S.ready) return null; const b = (t, l, f) => h('div', { class: 'banner', id: 'sync-ban' }, h('span', { text: t }), h('button', { type: 'button', text: l, on: { click: f } }));
+    if (state.k === 'signin') return b(NEED.signin[1], 'Sign in', () => D.syncDialogGo({ again: true })); if (NEED[state.k]) return b(NEED[state.k][1], 'What to do', () => D.syncWin()); if (!st.ready && !state.left) return b('One step left: connect this phone in your DueDesk in Claude.', 'Show me', () => D.syncDialogGo({ step: 'claude' })); return null;
+  };
+
+  /* ---------- the phone: sign in, make the sheet, show the last step ---------- */
+  const ownN = () => S.tasks.filter((t) => t.id.indexOf('demo-') !== 0 && String(t.series || '').indexOf('demo-') !== 0 && t.status === 'open').length;
+  /* What was typed on this phone before is kept aside, once for each time it was set up. What came from Claude the last time and was not touched since is not the phone's own */
+  const LAST = 'cairn.sync.last', readJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const own = () => { const L = arr(readJ(OWN)).filter((x) => isObj(x) && isObj(x.data)); return L.length ? { L, n: L.reduce((a, x) => a + (x.n || 0), 0) } : null; };
+  const keepOwn = () => {
+    const seen = readJ(LAST) || {}, all = docs(), data = {}; let k = 0, n = 0; for (const c of Object.keys(all)) { data[c] = {}; for (const id of Object.keys(all[c] || {})) { const p = c + '/' + id, d = all[c][id]; if (seen[p] && seen[p] === sumOf(p, d)) continue; if (id.indexOf('demo-') === 0 || String((d && d.series) || '').indexOf('demo-') === 0) continue; data[c][id] = d; if (['tasks', 'events', 'series'].includes(c)) k++; if (c === 'tasks' && (!d.status || d.status === 'open')) n++; } }
+    if (k) localStorage.setItem(OWN, JSON.stringify((own() || { L: [] }).L.concat([{ at: D.TODAY, n, data }])));
+  };
+  const begin = async (sheet) => { if (P.sync !== sheet) { try { keepOwn(); } catch (e) { throw err('full'); } D.wipeLocal(); D.savePrefs({ sync: sheet }); on = false; } if (D.linkHome) D.linkHome(); D.syncStart(); D.render(); };
+  const makeSheet = async () => { /* one that this app made before is used again, unless the phone stopped it */
+    const old = arr((await must(g('find'))).files).filter((f) => f && f.id); for (const f of old) { const r = await g('get', f.id, JSON.stringify(['info!A1:A6'])), v = r.code === 200 && arr(r.body && r.body.valueRanges)[0]; if (v && arr(v.values)[0] && v.values[0][0] === Y.FORMAT) return f.id; }
+    const x = await must(g('make', Y.TITLE)); if (!x.id) throw err('busy'); await must(g('put', x.id, JSON.stringify([{ range: 'info!A1:A4', values: [[Y.FORMAT], ['~link ' + D.uid('p')], ['~page'], ['~phone']] }, { range: 'info!B1:B2', values: [['~DueDesk keeps your phone and your DueDesk in Claude in step here. Please do not change anything in this file.'], ['~To stop, use Settings in the DueDesk app on your phone.']] }, { range: 'docs!A1:D1', values: [['~path', '~sum', '~who', '~data']] }]))); return x.id;
+  };
+  D.syncDialogGo = function (o) {
+    o = o || {}; let step = o.step || 'intro', code = null, msg = '', dead = false, timer = 0, redraw = () => {}; const show = (s, m) => { step = s; msg = m || ''; if (!dead) redraw(); };
+    const signIn = async () => { show('busy'); const r = await g('start'); if (dead) return; if (r.code !== 200 || !r.body || !r.body.user_code) { show('intro', r.code ? 'Google did not give a code. Try again in a minute.' : 'There is no internet. Connect the phone and try again.'); return; } code = Object.assign({ at: Date.now() }, r.body); show('code'); poll((Number(code.interval) || 5) * 1000); };
+    const poll = (ms) => { clearTimeout(timer); timer = setTimeout(async () => { if (dead || step !== 'code') return; if (document.hidden) { poll(1500); return; } const r = await g('poll'), s = r.code === 200 && r.body ? r.body.state : 'wait'; if (dead || step !== 'code') return;
+      if (s === 'ok') { ready(); return; } if (s === 'denied') { show('intro', 'You pressed Cancel at Google. Nothing was changed.'); return; } if (s === 'expired' || Date.now() - code.at > (Number(code.expires_in) || 1800) * 1000) { show('intro', 'That code is too old. Press the button for a new one.'); return; } poll(s === 'slow' ? ms + 5000 : ms); }, ms); };
+    const ready = async () => { show('busy2'); try { if (o.again && P.sync) { on = false; D.syncStart(); close(); D.toast('Signed in. Your changes are on their way.'); return; } await begin(await makeSheet()); show('claude'); D.render(); } catch (e) { console.error(e); if (dead) return; if (e && e.why === 'signin') { show('intro', 'Google did not accept the sign-in. Try again.'); return; } show('retry', e && e.why === 'full' ? 'This phone has no room to put your own tasks aside.' : e && e.why === 'offline' ? 'There is no internet. Connect the phone and try again.' : 'Google did not make the file. Try again in a minute.'); } };
+    let close = () => {}; const p = (t) => h('p', { text: t }), warn = () => (msg ? h('p', { class: 'link-msg', 'data-tone': 'warn', role: 'status', id: 'sync-msg', text: msg }) : null);
+    D.dialog((box, cl) => {
+      close = cl; const seen = signed().signed; if (step === 'intro' && seen && !o.again) step = 'retry';
+      redraw = () => {
+        const T = { intro: o.again ? 'Sign in to Google again' : 'Your Claude tasks on this phone', busy: 'One moment', code: 'Sign in with Google', busy2: 'One moment', retry: 'Your Claude tasks on this phone', claude: 'Last step: in Claude' }, n = P.sync ? 0 : ownN(); box.textContent = '';
+        const B = step === 'intro' || step === 'retry' ? [warn(), o.again ? p('Google asks for this now and then. Your tasks and your changes stay on this phone meanwhile.') : p('This app then shows the same tasks as your DueDesk in Claude, in its own screens, also without internet. What you tick here is ticked there too.'), o.again ? null : h('div', { class: 'link-q' }, h('b', { text: 'How it works' }), p('The two meet in a Google Sheet in your own Google Drive. The app makes that one file, and Google lets it open nothing else of yours.')), o.again || !n ? null : h('div', { class: 'link-q' }, h('b', { text: plural(n, 'open task') + (n === 1 ? ' is' : ' are') + ' only on this phone' }), p('They are put aside first, not deleted. You can add them to your Claude tasks after this.'))]
+          : step === 'busy' || step === 'busy2' ? [p(step === 'busy' ? 'Asking Google for a code.' : 'Making the file in your Google Drive.')]
+          : step === 'code' ? [h('ol', { class: 'acc-steps' }, h('li', { text: 'Copy this code.' }), h('li', { text: 'Open Google\u2019s page and put it in.' }), h('li', { text: 'Choose the Google account that Claude uses for Google Drive, and press Allow.' }), h('li', { text: 'Come back here. It goes on by itself.' })), h('div', { class: 'sync-code', id: 'sync-code', text: code.user_code }), h('div', { class: 'set-a' }, D.btn('Copy the code', () => { try { H().gCopy(code.user_code); D.toast('Copied.'); } catch (e) { D.toast('Type it by hand.', null, true); } }, { icon: 'copy', id: 'sync-copy' }), D.btn('Open Google\u2019s page', () => { try { H().gCopy(code.user_code); } catch (e) { /* by hand */ } if (!H().gOpen()) D.toast('Open google.com/device in your browser.'); }, { cls: 'pr', icon: 'out', id: 'sync-open' })), h('p', { class: 'set-p3', text: 'The code is only for this phone and works for ' + Math.round((Number(code.expires_in) || 1800) / 60) + ' minutes. Never give it to anybody.' })]
+          : [p('This phone is ready. Now tell your DueDesk in Claude about it. You do this once:'), h('ol', { class: 'acc-steps' }, h('li', { text: 'Open your DueDesk in Claude, on your computer or in the Claude app.' }), h('li', { text: 'There, open Settings, then Install, and press "Connect my phone".' }), h('li', { text: 'Claude asks if it may use Google Sheets and Google Drive. Allow it.' })), h('p', { class: 'link-msg', 'data-tone': st.ready ? 'ok' : '', role: 'status', id: 'sync-wait', text: st.ready ? 'Connected. Your tasks are here: ' + plural(S.tasks.filter((t) => t.status === 'open').length, 'open task') + '.' : 'Waiting for your DueDesk in Claude. You can close this window.' })];
+        const F = step === 'intro' ? [D.btn('Cancel', close), D.btn('Sign in with Google', signIn, { cls: 'pr', icon: 'link', id: 'sync-sign' })] : step === 'retry' ? [D.btn('Cancel', close), D.btn(P.sync ? 'Go on' : 'Use my Claude tasks', ready, { cls: 'pr', id: 'sync-go' })] : step === 'claude' ? [D.btn(st.ready ? 'Done' : 'Close', close, { cls: st.ready ? 'pr' : '', id: 'sync-done' })] : [D.btn('Cancel', close)];
+        box.append(h('div', { class: 'dlg-h' }, h('h2', { text: T[step] }), X(close)), h('div', { class: 'dlg-b', id: 'sync-win' }, B), h('div', { class: 'dlg-f' }, F)); const w = document.getElementById('sync-win'); if (w) { const r0 = st.ready; w.__fill = () => { if (step === 'claude' && st.ready !== r0) redraw(); }; }
+      };
+      redraw();
+    });
+    const end = D.ui.dlgEnd; D.ui.dlgEnd = () => { dead = true; clearTimeout(timer); if (end) end(); if (o.first && !P.sync) setTimeout(D.onboard, 0); };
+  };
+
+  /* ---------- the phone: what is on it, and stopping ---------- */
+  const putOwn = async () => { let r = null; for (const x of (own() || { L: [] }).L) { const data = JSON.parse(JSON.stringify(x.data)); for (const c of ['config', 'meta', 'stats', 'mail', 'news', 'inbox']) delete data[c]; const q = await D.importAll({ app: 'duedesk', kind: 'backup', exported: x.at, data }, 'own'); r = r ? Object.assign(q, { n: r.n + q.n, added: r.added + q.added, updated: r.updated + q.updated, gone: r.gone + q.gone, kept: r.kept + q.kept }) : q; } localStorage.removeItem(OWN); return r; };
+  const addOwn = async () => { try { const r = await putOwn(); if (r) D.toast(D.importSays(r)); say(); D.redrawDlg(); } catch (e) { console.error(e); D.toast('They could not be added. They are still kept on this phone.', null, true); } };
+  const saveOwnFile = async () => { const x = own(); if (!x) return; const data = {}; for (const y of x.L) for (const c of Object.keys(y.data)) data[c] = Object.assign({}, data[c], y.data[c]); await D.saveFile('duedesk-phone-' + x.L[0].at + '.json', JSON.stringify({ app: 'duedesk', kind: 'backup', version: 3, exported: x.L[0].at, data })); };
+  /* what was kept aside goes back in, so the phone ends with everything it ever had */
+  const stop = () => D.ask('Stop following Claude?', 'The tasks that are on this phone now stay on it, as a copy of its own. Nothing in Claude is changed. The Google Sheet between them goes to the bin of your Google Drive.', 'Stop', async () => {
+    const id = P.sync, x = own(); on = false; clearTimeout(tm); D.savePrefs({ sync: '' }); try { localStorage.setItem(LAST, JSON.stringify(st.seen)); localStorage.removeItem(KEY); } catch (e) { /* storage full or off */ } st = fresh('');
+    try { if (x && !docOf('config/workspace')) { const c = x.L[0].data.config || {}; await D.db.take(Object.keys(c).map((k) => ['config/' + k, c[k]])); } if (x) await putOwn(); } catch (e) { console.error(e); }
+    D.toast('Stopped. This phone keeps its own copy.'); D.runRoutines(); D.renderNow(); if (!S.ws.setupDone && !S.tasks.length) setTimeout(D.onboard, 0);
+    await g('put', id, JSON.stringify([{ range: 'info!A1', values: [['~duedesk-sync stopped']] }])); await g('bin', id); await g('out'); /* without internet it can be deleted by hand */ });
+  const words = () => { const s = D.syncSay(), n = NEED[state.k]; return n ? n[1] : state.k === 'offline' ? 'There is no internet. ' + (dirty() ? 'Your changes wait on this phone and go when it is back.' : 'You can go on working.') : !st.ready ? 'Connect this phone in your DueDesk in Claude, then your tasks come by themselves.' : s && s.title === 'Getting your tasks' ? s.title + ': ' + s.sub + '.' : 'Changes go both ways while the app is open. Last checked at ' + (st.at ? D.hmOf(st.at) : '...') + '.'; };
+  const fix = () => (state.k === 'signin' ? D.btn('Sign in', () => D.syncDialogGo({ again: true }), { cls: 'pr', id: 'sync-again' }) : ['lost', 'stopped', 'format', 'other'].includes(state.k) ? D.btn('Set it up again', () => { D.savePrefs({ sync: '' }); on = false; D.syncDialogGo(); }, { cls: 'pr' }) : !st.ready ? D.btn('Show me how', () => D.syncDialogGo({ step: 'claude' }), { cls: 'pr', id: 'sync-how' }) : D.btn('Check now', () => { D.toast('Checking.'); D.syncNow(); }, { icon: 'reset', id: 'sync-check' }));
+  /* the rows about it, in the settings and in the small window */
+  D.syncRows = function () {
+    if (page() || !D.canSync()) return []; if (!D.synced()) return [row('Use your Claude tasks in this app', 'The same tasks as your DueDesk in Claude, in the app\u2019s own screens, also without internet. Ticks go both ways, through a Google Sheet in your own Google Drive.', D.btn('Use my Claude tasks', () => D.syncDialogGo(), { cls: 'pr', icon: 'link', id: 'sync-setup' }))];
+    const x = own(), url = D.linkFind ? D.linkFind(P.link).url : '';
+    return [row('In step with your DueDesk in Claude', words(), fix(), ''), x && x.n ? row('This phone had ' + plural(x.n, 'open task') + ' of its own', 'They are kept aside. Add them to your Claude tasks: what is there already is not doubled. Or save them to a file.', [D.btn('Add them', addOwn, { id: 'sync-own' }), D.btn('Save to a file', saveOwnFile, { cls: 'gh' })]) : null,
+      url ? row('Your DueDesk in Claude', 'Opens in your browser. Settings, routines and Collect now are there.', D.btn('Open it', () => { try { H().openTab(url); } catch (e) { /* no browser */ } }, { icon: 'out' })) : null, row('Stop', 'This phone then keeps a copy of its own.', D.btn('Stop following Claude', stop, { cls: 'gh', id: 'sync-stop' }))].filter(Boolean);
+  };
+  D.syncWin = () => D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'This phone and Claude' }), X(close)), h('div', { class: 'dlg-b set-sec', id: 'sync-win' })); const w = box.querySelector('#sync-win'); w.__fill = () => { w.textContent = ''; D.put(w, D.syncRows()); }; w.__fill(); });
+  D.syncBox = () => (D.canSync() ? h('div', { class: 'note-c hint', id: 'ob-syncbox' }, h('small', { text: 'Already use DueDesk inside Claude?' }), h('p', { text: 'Then there is nothing to set up here. This app can show the same tasks, in its own screens, also without internet.' }), D.btn('Use my Claude tasks', () => D.syncDialogGo({ first: true }), { cls: 'pr', icon: 'link', id: 'ob-sync' })) : null);
+
+  /* ---------- the page inside Claude: "Connect my phone" ---------- */
+  const sheetId = (t) => { const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,80})/.exec(String(t || '')) || /^\s*([A-Za-z0-9_-]{30,80})\s*$/.exec(String(t || '')); return m ? m[1] : ''; };
+  const putApp = async (sync) => { await D.db.update('config/app', { sync }); S.app = Object.assign({}, S.app, { sync: Object.assign({}, S.app && S.app.sync, sync) }); };
+  const connect = async (typed) => {
+    let L = typed ? [typed] : arr((await tool(GD, 'search_files', { query: "title contains 'DueDesk sync' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", orderBy: 'modifiedTime desc', pageSize: 10, excludeContentSnippets: true })).files).map((f) => f && f.id).filter(Boolean), other = 0; const pid = (S.app && S.app.sync && S.app.sync.page) || D.uid('d');
+    for (const id of L) { let v = null; try { v = (await pageLine(id).read(['info!A1:A6']))[0].map((r) => (r && r[0]) || ''); } catch (e) { if (e.why !== 'lost' && e.why !== 'busy') throw e; continue; } if (v[0] !== Y.FORMAT) continue; const has = /^page (\S+)/.exec(cell(v[5])); if (has && has[1] !== pid && !typed) { other++; continue; }
+      await pageLine(id).write([['info!A6', [['~page ' + pid]]]]); await putApp({ id, page: pid, mail: !(S.app && S.app.sync && S.app.sync.mail === false), at: D.nowISO() }); on = false; D.syncStart(); st.ready = false; for (let i = 0; i < 6 && (i === 0 || (!state.k && !st.ready)); i++) await D.syncNow(); return id; }
+    throw err(typed ? 'notsheet' : other ? 'taken' : 'none');
+  };
+  D.phoneDialog = function () {
+    let step = 'start', msg = '', redraw = () => {}, dead = false, tick = 0; const SAY = { none: 'Claude did not find the file of your phone yet. On the phone, open the DueDesk app, press "Use my Claude tasks" and sign in with Google. Then press Connect again.', taken: 'The file Claude found belongs to another DueDesk. On the phone, press "Stop following Claude", set it up again, and come back here.', notsheet: 'That is not the file of the DueDesk app. Its name is "' + Y.TITLE + '".', denied: 'Claude was not allowed to do this. Press Connect again and allow it.', busy: 'Google Sheets did not answer. Try again in a minute.' };
+    const run = async () => { const f = document.getElementById('phone-url'), typed = f && f.value.trim() ? sheetId(f.value) || 'x' : ''; if (typed === 'x') { msg = SAY.notsheet; redraw(); return; } step = 'busy'; msg = ''; redraw(); tick = setInterval(() => { if (!dead) redraw(); }, 1500); try { await connect(typed); step = state.k ? 'start' : 'done'; msg = state.k ? SAY[state.k] || (NEED[state.k] || [])[1] || SAY.busy : ''; } catch (e) { console.warn(e); step = 'start'; msg = SAY[e.why] || (NEED[e.why] || [])[1] || SAY.busy; } clearInterval(tick); if (!dead) redraw(); D.render(); };
+    D.dialog((box, close) => {
+      redraw = () => { const old = (document.getElementById('phone-url') || {}).value || ''; box.textContent = ''; const n = mine().filter((p) => p.indexOf('tasks/') === 0).length;
+        box.append(h('div', { class: 'dlg-h' }, h('h2', { text: step === 'done' ? 'Your phone is connected' : 'Connect my phone' }), X(close)), h('div', { class: 'dlg-b' }, step === 'done' ? [h('p', { text: 'Your tasks are on their way to your phone. From now on a change on one side shows on the other within about a minute, while both are open.' }), h('p', { text: 'A tick on the phone while this page is closed waits in the sheet. It is taken in when you open DueDesk here.' })] : step === 'busy' ? [h('p', { id: 'phone-busy', text: state.left ? 'Sending your tasks: ' + plural(state.left, 'item') + ' to go.' : 'Looking for the file of your phone in your Google Drive. Claude may ask if it may use Google Drive and Google Sheets: allow it.' })] : [msg ? h('p', { class: 'link-msg', 'data-tone': 'warn', role: 'status', id: 'phone-msg', text: msg }) : null, h('p', { text: 'The DueDesk app on your phone then shows these same tasks, in its own screens.' }), h('ol', { class: 'acc-steps' }, h('li', { text: 'On the phone, open the DueDesk app, press "Use my Claude tasks" and sign in with Google. It makes a file named "' + Y.TITLE + '" in your Google Drive.' }), h('li', { text: 'Press Connect here. Claude asks if it may use Google Drive and Google Sheets. Allow it.' })), h('p', { class: 'set-p3', text: plural(n, 'task') + ' and what belongs to them go into that file. It is yours alone. Mail summaries go too, unless you switch them off.' }), h('details', { class: 'link-q' }, h('summary', { text: 'Claude cannot find the file?' }), h('p', { text: 'Open it in Google Drive and paste its address here.' }), h('input', { type: 'text', class: 'in', id: 'phone-url', value: old, placeholder: 'https://docs.google.com/spreadsheets/\u2026', 'aria-label': 'Address of the sheet', autocomplete: 'off' }))]),
+          h('div', { class: 'dlg-f' }, step === 'done' ? D.btn('Done', close, { cls: 'pr', id: 'phone-done' }) : [D.btn('Cancel', close), step === 'busy' ? null : D.btn('Connect', run, { cls: 'pr', icon: 'link', id: 'phone-go' })])); };
+      redraw();
+    });
+    const end = D.ui.dlgEnd; D.ui.dlgEnd = () => { dead = true; clearInterval(tick); if (end) end(); };
+  };
+  const mailTo = async (v) => { try { await putApp({ mail: v }); D.toast(v ? 'Mail summaries go to your phone.' : 'Mail summaries are taken off your phone.'); D.syncNow(); } catch (e) { D.toast('That was not saved. Try again.', null, true); } D.render(); };
+  D.phoneRows = function () {
+    if (!page() || S.own === false) return []; const s = S.app && S.app.sync, has = s && s.id, n = NEED[state.k];
+    if (!has) return [row('Android phone', 'Install the DueDesk app from the zip on your phone. It can show these same tasks in its own screens, also without internet.', D.btn('Connect my phone', () => D.phoneDialog(), { cls: 'pr', icon: 'link', id: 'phone-connect' }))];
+    return [row('Android phone', n ? n[1] : state.k ? 'Google Sheets does not answer now. It tries again by itself.' : state.left ? 'Sending: ' + plural(state.left, 'item') + ' to go.' : 'Connected. ' + (st.at ? 'Last checked at ' + D.hmOf(st.at) + '.' : 'Checking.'), [n ? D.btn('Connect again', () => D.phoneDialog(), { cls: 'pr', id: 'phone-connect' }) : D.btn('Check now', () => D.syncNow().then(() => { D.toast(state.k ? 'Google Sheets did not answer.' : 'Up to date.'); D.render(); }), { icon: 'reset', id: 'phone-check' }), D.btn('Disconnect', () => D.ask('Disconnect the phone?', 'The phone keeps what it has, and gets nothing new. Nothing here is changed.', 'Disconnect', async () => { on = false; clearTimeout(tm); await putApp({ id: '' }); D.render(); }), { cls: 'gh' })]),
+      row('Mail summaries on the phone', 'All mail summaries, work mail too. Switched off, only tasks, events, alerts and routines go.', D.toggle(mailOn(), mailTo, 'Mail summaries on the phone'))];
+  };
+  D.syncTest = { state: () => ({ on, busy, st, state, dirty: dirty(), signed: H() ? signed() : null }), round: () => D.syncNow(), look: () => { clearTimeout(tm); return go(); } };
+})();

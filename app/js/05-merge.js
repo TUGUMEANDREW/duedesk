@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
   const M = {};
-  M.VERSION = '3.7.0';
+  M.VERSION = '3.8.0';
   M.COLLS = ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox', 'config', 'meta', 'stats'];
 
   /* ---------- small helpers ---------- */
@@ -377,7 +377,7 @@
   /* how far an account was read, after one more run: never backwards, and "waiting" (not this run's to read) says nothing new */
   M.source = (was, now) => { if (!isObj(now)) return was; if (!isObj(was)) return now; if (now.state === 'waiting') return was; const d = Object.assign({}, now); if (ms(was.read_to) > ms(d.read_to) || (!d.read_to && was.read_to)) d.read_to = was.read_to; return d; };
   /* config/app fields that belong to one tracker: a file never changes them */
-  M.APP_OWN = ['trigger_id', 'cron', 'schedule', 'work_trigger_id', 'work_cron', 'work_schedule', 'work_now', 'work_missed', 'left_on', 'connectors', 'chat_url', 'link', 'procedure', 'names', 'helper'];
+  M.APP_OWN = ['trigger_id', 'cron', 'schedule', 'work_trigger_id', 'work_cron', 'work_schedule', 'work_now', 'work_missed', 'left_on', 'connectors', 'chat_url', 'link', 'procedure', 'names', 'helper', 'sync'];
 
   /* ---------- after a write: was anything of the owner's lost? Returns plain sentences, empty when all is well. ---------- */
   M.verify = function (before, after) {

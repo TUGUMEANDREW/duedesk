@@ -86,7 +86,7 @@
   D.onData(() => {
     if (first && S.ready) {
       first = false;
-      if (S.mode === 'local') { if (!D.linked()) D.runRoutines(); D.linkBoot(); } /* a linked phone leaves its own copy as it was */
+      if (S.mode === 'local') { if (!D.linked()) D.runRoutines(); if (D.syncStart) D.syncStart(); D.linkBoot(); } /* a linked phone leaves its own copy as it was */
       desktopPolish();
     }
     welcome();

@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -28,12 +29,17 @@ import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * DueDesk for Android (package app.cairn.tracker, kept from 2.1 so updates install over it): one screen that shows the bundled web app.
  * Everything is loaded from the app's own files, and the screens stay offline (setBlockNetworkLoads). Two permissions: internet, used only by
- * Updater to reach GitHub, and install packages, used only to hand a newer DueDesk to Android's own installer, which asks the person.
+ * Updater to reach GitHub and by Google to keep one sheet in the person's own Drive in step, once they signed in; and install packages, used only
+ * to hand a newer DueDesk to Android's own installer, which asks the person.
  * A phone linked to a DueDesk inside Claude opens that page in the phone's browser; this app cannot read it.
  */
 public class MainActivity extends Activity {
@@ -58,6 +64,10 @@ public class MainActivity extends Activity {
     private volatile String pendingLink;
     private volatile String pendingRelease;
     private volatile boolean fresh;
+    /** Calls to Google go one after the other, off the screen's thread. Their answers wait here until the page takes them. */
+    private static final ExecutorService LINE = Executors.newSingleThreadExecutor();
+    private final Map<Integer, String> answers = new ConcurrentHashMap<Integer, String>();
+    private Google google;
     /** The number of the download that counts. Cancel, a new download and the end of the screen each make the one before it stop, without a word. */
     private static volatile int turn;
     /** Why the last chosen file gave nothing: 0 it did, 1 too large, 2 it could not be read. */
@@ -76,6 +86,7 @@ public class MainActivity extends Activity {
         fresh = state == null;
         pendingLink = start == null || state != null ? null : start.getStringExtra(LINK);
         tidy();
+        google = new Google(net(), store(), Keys.ID, Keys.SECRET);
         web = new WebView(this);
         setContentView(web);
 
@@ -319,6 +330,50 @@ public class MainActivity extends Activity {
             i.setPackage(browser);
         }
         return i;
+    }
+
+    private boolean show(String url) {
+        String b = browser();
+        for (final Intent i : new Intent[] {tab(url, b), b == null ? null : tab(url, null)}) {
+            if (i == null) {
+                continue;
+            }
+            try {
+                startActivity(i);
+                return true;
+            } catch (Exception e) {
+                // the next one, if there is one
+            }
+        }
+        return false;
+    }
+
+    /* ---------- the sheet in the person's own Google Drive (Google.java) ---------- */
+
+    Google.Net net() {
+        return new Google.Https();
+    }
+
+    /** The sign-in stays in this app's private settings, and out of backups (res/xml/backup.xml and extraction.xml). */
+    private Google.Store store() {
+        final SharedPreferences p = getSharedPreferences("google", MODE_PRIVATE);
+        return new Google.Store() {
+            @Override
+            public String get(String name) {
+                return p.getString(name, null);
+            }
+
+            @Override
+            public void put(String name, String value) {
+                SharedPreferences.Editor e = p.edit();
+                if (value == null) {
+                    e.remove(name);
+                } else {
+                    e.putString(name, value);
+                }
+                e.commit();
+            }
+        };
     }
 
     /* ---------- a newer DueDesk ---------- */
@@ -572,22 +627,57 @@ public class MainActivity extends Activity {
         /** Opens the DueDesk inside Claude. False when this phone has no browser for it. */
         @JavascriptInterface
         public boolean openTab(String url) {
-            if (!Links.isPage(url)) {
+            return Links.isPage(url) && show(url);
+        }
+
+        /** keys: this app was built with its number at Google. signed: the person signed in on this phone. */
+        @JavascriptInterface
+        public String gState() {
+            return "{\"keys\":" + google.usable() + ",\"signed\":" + google.signed() + "}";
+        }
+
+        /** Starts one of the few things Google.run knows. D.hostG(id) says when the answer is there, and gTake(id) hands it over once. */
+        @JavascriptInterface
+        public void g(final int id, final String op, final String a, final String b) {
+            LINE.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String t;
+                    try {
+                        t = google.run(op, a, b).toString();
+                    } catch (Throwable e) {
+                        t = "0\n";
+                    }
+                    answers.put(id, t);
+                    js("window.D&&D.hostG&&D.hostG(" + id + ")");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String gTake(int id) {
+            String t = answers.remove(id);
+            return t == null ? "" : t;
+        }
+
+        /** Google's own page for the code, in the phone's browser. */
+        @JavascriptInterface
+        public boolean gOpen() {
+            return show(Google.PAGE);
+        }
+
+        /** Puts the code on the clipboard. */
+        @JavascriptInterface
+        public boolean gCopy(String code) {
+            if (code == null || !code.matches("[A-Za-z0-9-]{4,20}")) {
                 return false;
             }
-            String b = browser();
-            for (final Intent i : new Intent[] {tab(url, b), b == null ? null : tab(url, null)}) {
-                if (i == null) {
-                    continue;
-                }
-                try {
-                    startActivity(i);
-                    return true;
-                } catch (Exception e) {
-                    // the next one, if there is one
-                }
+            try {
+                ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("code", code));
+                return true;
+            } catch (Exception e) {
+                return false;
             }
-            return false;
         }
 
         /** False when Android ended this app while its tab was open and has now brought it back. */
