@@ -23,7 +23,7 @@
   const wait = {}; let callN = 0;
   D.hostG = (id) => { const w = wait[id]; if (!w) return; delete wait[id]; clearTimeout(w.t); let s = ''; try { s = String(H().gTake(id) || ''); } catch (e) { s = ''; } const i = s.indexOf('\n'), code = Number(s.slice(0, i)) || 0; let body = null; try { body = JSON.parse(s.slice(i + 1)); } catch (e) { body = null; } w.r({ code, body }); };
   const g = (op, a, b) => new Promise((r) => { const id = ++callN; wait[id] = { r, t: setTimeout(() => { delete wait[id]; r({ code: 0, body: null }); }, 90000) }; try { H().g(id, op, String(a || ''), String(b || '')); } catch (e) { clearTimeout(wait[id].t); delete wait[id]; r({ code: 0, body: null }); } });
-  const must = async (p) => { const r = await p; if (r.code === 200) return r.body || {}; throw err(!r.code ? 'offline' : r.code === 401 ? 'signin' : r.code === 404 || r.code === 403 ? 'lost' : 'busy', r.code); };
+  const must = async (p) => { const r = await p; if (r.code === 200) return r.body || {}; throw Object.assign(err(!r.code ? 'offline' : r.code === 401 ? 'signin' : r.code === 404 || r.code === 403 ? 'lost' : 'busy', r.code), { code: r.code }); };
   const phoneLine = () => ({ read: async (ranges) => arr((await must(g('get', P.sync, JSON.stringify(ranges)))).valueRanges).map((x) => arr(x.values)), write: (L) => must(g('put', P.sync, JSON.stringify(L.map(([range, values]) => ({ range, values }))))), add: (rows) => must(g('add', P.sync, JSON.stringify(rows))) });
 
   /* ---------- the page's side: Claude's own connectors. Claude asks the owner before the first call ---------- */
@@ -37,8 +37,9 @@
   });
 
   /* ---------- what this side remembers ----------
-     seen: path -> the check sum both had when they last agreed ("-" in front: settled, and not here); was: the checklist at that moment; stamp: the cells of "info" */
-  const fresh = (id) => ({ id, stamp: '', seen: {}, was: {}, bin: [], at: '', ready: false, moved: '' });
+     seen: path -> the check sum both had when they last agreed ("-" in front: settled, and not here); was: the checklist at that moment; stamp: the cells of "info".
+     run: the last collection the phone took in; old: rows that were older than it, by their sum; via: mail summaries that came with it and have no row yet */
+  const fresh = (id) => ({ id, stamp: '', seen: {}, was: {}, bin: [], at: '', ready: false, moved: '', run: '', old: {}, via: {} });
   let st = fresh(''), state = { k: '', n: 0, left: 0 }, busy = false, again = false, tm = 0, on = false, fails = 0; const wrote = {}, sums = {};
   const loadSt = (id) => { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (isObj(x) && x.id === id) { st = Object.assign(fresh(id), x); return; } } catch (e) { /* storage off */ } st = fresh(id); };
   const saveSt = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* it is worked out again */ } };
@@ -54,6 +55,20 @@
   const dirty = () => { const G = goneOf(); let n = 0; for (const p of mine()) if (!down(p) && st.seen[p] !== sumOf(p, docOf(p))) n++; for (const p of Object.keys(st.seen)) if (st.seen[p][0] !== '-' && !docOf(p) && (G[p] || page())) n++; return n; };
 
   /* ---------- one round ---------- */
+  /* what a step asks for here, gathered so that it is written in one go */
+  const gather = () => ({ list: [], bury: {}, back: [] }), store = async (E) => { const del = Object.keys(E.bury).map((t) => [E.bury[t], t]); if (E.list.length || del.length || E.back.length) await D.db.take(E.list, del, E.back); };
+  const jot = (E, p, out, L, R, now) => { if (out.drop) { E.list.push([p, null]); st.bin = arr(st.bin).concat([{ p, at: now, d: L }]).slice(-60); } else if (out.set) E.list.push([p, out.set]); if (out.bury) E.bury[out.bury] = (E.bury[out.bury] || []).concat(Y.names(p, L)); if (out.unbury) E.back.push(...Y.names(p, R && R.doc)); };
+  /* The phone only. A collection cannot reach every row of "docs", so it leaves what it found in a tab of its own, named "run", with its time in A5 of "info".
+     The phone takes that in as the word of Claude, and brings the rows of "docs" up to date by the usual round. Has the page written since, then its settings are newer */
+  const fromRun = async (C, head, ix) => {
+    const when = (c) => Date.parse(cell(c).split(' ')[1]) || 0, later = when(head[2]) > when(head[4]), G = goneOf(), E = gather(), now = D.nowISO(), mail = (p) => /^(mail|news)\//.test(p); let V = [];
+    try { V = arr((await C.read(['run!A1:' + Y.LAST]))[0]); } catch (e) { if (e.code !== 400) throw e; /* the tab is gone: nothing to take */ }
+    if (V[0] && V[0][0] === head[4]) for (const r of V.slice(1)) {
+      const p = cell(r[0]), X = p.indexOf('/') > 0 && Y.COLLS.includes(split(p)[0]) && Y.travels(p) ? Y.read(cell(r[1]), arr(r).slice(3)) : null, row = ix.at[p], L = docOf(p); if (!X || !X.doc || (later && (down(p) || !row))) continue;
+      const out = Y.step(p, L, X, { role: 'phone', gone: G[p], was: st.was[p], now }); jot(E, p, out, L, X, now); if (down(p) && row) st.old[p] = row.sum; if (mail(p) && !row) st.via[p] = 1;
+    }
+    await store(E); st.run = head[4]; return E.list.length;
+  };
   const spans = (ns, gap) => { const out = []; for (const n of ns.slice().sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && n - l[1] <= gap && n - l[0] < PART) l[1] = n; else out.push([n, n]); } return out; };
   const order = (p) => ['config', 'meta', 'tasks', 'events', 'series', 'alerts', 'inbox', 'stats', 'mail', 'news'].indexOf(split(p)[0]);
   const round = async (force) => {
@@ -61,10 +76,12 @@
     if (head[0] !== Y.FORMAT) throw err(/stopped/.test(head[0]) ? 'stopped' : 'format', head[0]); if (page() && !new RegExp('^page ' + S.app.sync.page + '( |$)').test(cell(head[5]))) throw err('other');
     const ready = / ready /.test(cell(head[5]) + ' '), stamp = JSON.stringify(head.slice(2)); if (ready) st.ready = true;
     if (!force && st.stamp === stamp && !dirty()) return 0;
-    const who = role() + ' ' + D.nowISO(), ix = Y.index((await C.read(['docs!A1:C']))[0]), G = goneOf(), here = mine(), todo = [], off = []; let n = 0, guess = 0;
+    const who = role() + ' ' + D.nowISO(), ix = Y.index((await C.read(['docs!A1:C']))[0]); let n = 0, guess = 0; if (!page() && ready && head[4] && st.run !== head[4]) { n = await fromRun(C, head, ix); state.n += n; }
+    const G = goneOf(), here = mine(), todo = [], off = [];
     const twice = {}; for (const x of ix.twice) (twice[x.path] = twice[x.path] || []).push(x);
     for (const p of new Set(here.concat(Object.keys(ix.at)))) {
       const r = ix.at[p], L = docOf(p), s = L ? sumOf(p, L) : ''; if (!Y.travels(p, { mail: mailOn() })) { if (page() && r && !r.gone && Y.travels(p)) off.push(p); continue; } /* mail was switched off for the phone */
+      if (r && st.old[p]) { if (st.old[p] === r.sum) continue; delete st.old[p]; } /* the collection knew better than this row */ if (r) delete st.via[p];
       if (twice[p]) { todo.push(p); continue; } if (r && L && r.sum === s) { settle(p, L, s); continue; } if (r && !L && st.seen[p] === '-' + r.sum) continue; if (r && r.gone && !L && page()) { if (Y.DOWN.includes(p) || /^(mail|news)\//.test(p)) { settle(p, null, '-' + r.sum); continue; } } if (!r && (!L || down(p) || st.seen[p] === '!' + s)) continue; todo.push(p);
     }
     todo.sort((a, b) => order(a) - order(b) || (a < b ? -1 : 1)); state.left = todo.length;
@@ -73,20 +90,19 @@
       /* the rows, each with its own sum: it may have been written again since the short columns were read */
       const sp = spans(need, 3), got = {}; if (sp.length) { const V = page() || sp.length < 40 ? await C.read(sp.map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b)) : (await C.read(sp.slice(0, 40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))).concat(await C.read(sp.slice(40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))); sp.forEach(([a], k) => arr(V[k]).forEach((r, j) => { got[a + j] = arr(r); })); }
       /* from here to the end of this block nothing waits: what is on screen now is what is joined */
-      const list = [], bury = {}, back = [], put = [], add = [], now = D.nowISO(), take = (p, x) => { const r = got[x.n] || []; if (cell(r[0]) !== p) return undefined; return Y.read(cell(r[1]), r.slice(3)); }; let drops = 0;
+      const E = gather(), list = E.list, put = [], add = [], now = D.nowISO(), take = (p, x) => { const r = got[x.n] || []; if (cell(r[0]) !== p) return undefined; return Y.read(cell(r[1]), r.slice(3)); };
       const send = (p, x) => { const r = Y.row(p, x, who), L = (wrote[p] = arr(wrote[p]).filter((t) => t > Date.now() - 600000)); if (!r) { if (x.doc) st.seen[p] = '!' + Y.sumOf(p, x); return; } if (L.length >= 12) return; L.push(Date.now()); if (ix.at[p]) put.push([ix.at[p].n, r]); else add.push(r); };
       for (const p of part) {
         const L = docOf(p), r = ix.at[p]; let R = r ? take(p, r) : null; if (R === undefined) { again = true; continue; } const broken = r && !R;
         for (const x of twice[p] || []) { const R2 = take(p, x); if (R2 === undefined) { again = true; continue; } R = Y.both(p, R, R2, now); put.push([x.n, Y.EMPTY]); }
         if (broken && !R) { if (L && !down(p)) send(p, { doc: L }); else { put.push([r.n, ['~' + p, '~?', '~' + who]]); st.seen[p] = '-?'; } continue; } /* changed by hand: a side that has a good copy writes it again, and one that has none says so in the sum */
-        const out = Y.step(p, L, R, { role: role(), gone: G[p], was: st.was[p], now, known: !!r && r.page });
+        const out = Y.step(p, L, R, { role: role(), gone: G[p], was: st.was[p], now, known: !!r && r.page, run: !!st.via[p] });
         if (out.guess && !/^(mail|news)\//.test(p) && ++guess > 10) continue; /* so many at once were hardly taken away on purpose */
-        if (out.drop) { list.push([p, null]); drops++; st.bin = arr(st.bin).concat([{ p, at: now, d: L }]).slice(-60); } else if (out.set) list.push([p, out.set]);
-        if (out.bury) { const E = [p]; if (L && p.indexOf('events/') === 0) for (const x of arr(L.gids)) E.push('gid/' + x); if (L && p.indexOf('series/') === 0 && L.key) E.push('series/' + L.key); bury[out.bury] = (bury[out.bury] || []).concat(E); } if (out.unbury) { back.push(p); if (R && R.doc) for (const x of arr(R.doc.gids)) back.push('gid/' + x); }
+        jot(E, p, out, L, R, now);
         if (out.push) send(p, out.push); else if (twice[p]) send(p, out.set ? { doc: out.set } : R); if (!out.push && !out.set && !out.drop && !L && r) st.seen[p] = '-' + r.sum; if (out.drop && r) st.seen[p] = '-' + r.sum;
       }
       if (i === 0) for (const p of off) send(p, { gone: now });
-      const del = Object.keys(bury).map((t) => [bury[t], t]); if (list.length || del.length || back.length) await D.db.take(list, del, back);
+      await store(E);
       if (put.length || add.length) {
         put.sort((a, b) => a[0] - b[0]); const W = []; for (const [k, r] of put) { const l = W[W.length - 1]; if (l && l.b === k - 1 && l.v.length < PART) { l.v.push(r); l.b = k; } else W.push({ a: k, b: k, v: [r] }); }
         if (W.length) await C.write(W.map((w) => ['docs!A' + w.a + ':' + Y.LAST + w.b, w.v])); for (let k = 0; k < add.length; k += PART) await C.add(add.slice(k, k + PART));

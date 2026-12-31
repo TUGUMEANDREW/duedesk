@@ -4,7 +4,7 @@
 # The package id stays app.cairn.tracker and the key stays the 2.1 one, so every DueDesk installs over Cairn 2.1/2.2 and keeps its data.
 set -e
 cd "$(dirname "$0")"
-V=${V:-3.8.0}
+V=${V:-3.8.1}
 APP=${1:-../app}
 X="--add-exports java.base/sun.security.x509=ALL-UNNAMED --add-exports java.base/sun.security.pkcs=ALL-UNNAMED"
 rm -rf build/classes proj/assets/app proj/build build/*.apk proj/classes.dex

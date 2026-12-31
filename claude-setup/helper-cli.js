@@ -1,5 +1,5 @@
 /* DueDesk helper: the part of a collection that must not go wrong, done by a script instead of by hand.
-   tools/build-helper.mjs puts the merge rules (app/js/05-merge.js) in front of this file and writes duedesk-helper.js.
+   tools/build-helper.mjs puts the merge rules (app/js/05-merge.js, app/js/06-sync-rules.js) in front of this file and writes duedesk-helper.js.
    It reads and writes files only. It never goes online, and it never writes to the tracker: Claude sends the batches it makes. */
 const fs = require('fs'), path = require('path');
 const { isObj, arr, str, norm, ms } = M.util, YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,6 +73,54 @@ function brief(db, k, where) {
 
 /* the day of an event as the owner has it, whatever form its time was stored in */
 function dayOfEvent(e, k) { return YMD.test(str(e.date)) ? str(e.date) : M.dayOf(e.start, k.tz); }
+
+/* ---------- the owner's phone: its app and DueDesk meet in one Google Sheet. "phone" brings the owner's changes from there into the tracker, before any mail is
+   read; "sheet" leaves what this run found for the phone, in a tab of its own. Claude makes the calls, this only says which ---------- */
+const syncOf = (base) => { const s = base.config && base.config.app && base.config.app.sync; return isObj(s) && /^[\w-]{20,}$/.test(str(s.id)) ? s : null; };
+/* the answer of get_values as it was saved: the bare answer, or wrapped by the tool or the app */
+function readSheet(file) {
+  const find = (x, n) => { if (n > 6) return null; if (typeof x === 'string') { const i = x.search(/[[{]/); if (i < 0) return null; for (const e of [x.length, Math.max(x.lastIndexOf('}'), x.lastIndexOf(']')) + 1]) try { return find(JSON.parse(x.slice(i, e)), n + 1); } catch (er) { /* try without the end */ } return null; } if (Array.isArray(x)) { for (const y of x) { const r = find(y, n + 1); if (r) return r; } return null; } if (!isObj(x)) return null; if (Array.isArray(x.values)) return x.values; for (const k of Object.keys(x)) { const r = isObj(x[k]) || Array.isArray(x[k]) || (typeof x[k] === 'string' && /[[{]/.test(x[k])) ? find(x[k], n + 1) : null; if (r) return r; } return null; };
+  if (!fs.existsSync(file)) return null; const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''), V = find(text, 0) || find(text.slice(text.indexOf('{"') < 0 ? 0 : text.indexOf('{"')), 0); return V && V[0] && V[0][0] === '~path' ? V : null;
+}
+const SKIP = 'Leave the phone out of this run and go on: DueDesk takes the changes in by itself when the owner opens it.';
+function phone(db, file, out, k) {
+  const b = db.base, sync = syncOf(b); if (!sync) { console.log('No phone is connected. Go on with the brief.'); return; }
+  if (!file) { console.log('A phone is connected. Call the Google Sheets tool get_values with ' + JSON.stringify({ spreadsheetId: sync.id, range: 'docs!A1:' + Y.LAST }) + '\nThe answer is long, so it is saved to a file. Copy that file to db/sheet.txt and run: phone db db/sheet.txt out-phone\nIf you do not hold that tool, or the answer is shown instead of saved: ' + SKIP); return; }
+  const V = readSheet(file); if (!V) { console.log('That file does not hold the sheet of the phone. ' + SKIP); return; }
+  const ix = Y.index(V), G = (b.meta.deleted && isObj(b.meta.deleted.ids) && b.meta.deleted.ids) || {}, get = (x) => Y.read(x.sum, V[x.n - 1].slice(3)), writes = [], kill = [], said = [], bury = {}, back = []; let bad = 0;
+  for (const p of Object.keys(ix.at)) {
+    if (Y.DOWN.includes(p) || !Y.travels(p)) continue; const i = p.indexOf('/'), c = p.slice(0, i), id = p.slice(i + 1), L = (b[c] && b[c][id]) || null, r = ix.at[p]; if (L && Y.sumOf(p, { doc: L }) === r.sum) continue;
+    let R = get(r); for (const x of ix.twice) if (x.path === p) R = Y.both(p, R, get(x), k.now); if (!R) { bad++; continue; }
+    const o = Y.step(p, L, R, { role: 'page', gone: G[p], known: r.page, now: k.now }), name = '"' + str((L || R.doc || {}).title || (L || R.doc || {}).text || '').slice(0, 80) + '"';
+    if (o.drop) { kill.push({ op: 'delete', path: p, ifVersion: db.ver[p] }); said.push(p.replace('/', ' ') + ' ' + name + ': deleted'); }
+    else if (o.set) { const d = L ? Y.patch(o.set, L) : o.set; if (!Object.keys(d).length) continue; writes.push({ path: p, op: L ? 'merge' : 'set', data: d }); const what = Object.keys(d).filter((f) => !['mine', 'void', 'me_at', 'claude_at', 'cut', 'closed', 'closed_by'].includes(f) && (isObj(d[f]) || Array.isArray(d[f]) || str(d[f]) !== str(L && L[f]))).map((f) => (f === 'log' ? 'note' : f === 'status' ? str(d.status) : f)).join(', '); if (!L || what) said.push(p.replace('/', ' ') + ' ' + name + ': ' + (L ? what : 'typed on the phone')); }
+    if (o.bury) bury[o.bury] = (bury[o.bury] || []).concat(Y.names(p, L)); if (o.unbury) back.push(...Y.names(p, R.doc));
+  }
+  if (kill.length > 40) { console.log('The sheet says that ' + kill.length + ' things were deleted at once. That is not taken over by a run. ' + SKIP); return; }
+  let del = b.meta.deleted || {}; for (const t of Object.keys(bury)) del = M.bury(del, bury[t], t); if (back.length) del = M.unbury(del, back); if (Object.keys(bury).length || back.length) writes.push({ path: 'meta/deleted', op: 'set', data: del });
+  if (bad) console.log(plural(bad, 'row') + ' of the sheet could not be read and ' + (bad === 1 ? 'was' : 'were') + ' left alone.');
+  if (!writes.length && !kill.length) { console.log('Nothing new from the phone. Go on with the brief.'); return; }
+  const files = writeOut(out, writes, db.ver, b); if (kill.length) fs.writeFileSync(path.join(out, 'deletes.json'), JSON.stringify(kill, null, 1));
+  console.log('The owner did this on the phone. It is their own word:\n  ' + (said.slice(0, 60).join('\n  ') || 'small changes') + (said.length > 60 ? '\n  and ' + (said.length - 60) + ' more' : '') + '\n\nTo write, in order: ' + (files.join(', ') || 'nothing') + (kill.length ? ', then the deletes in ' + path.join(out, 'deletes.json') : '') + '\nThen list the tracker again into db (step 2), and go on with the brief.');
+}
+function sheet(after, file, out, k) {
+  const b = after.base, sync = syncOf(b); if (!sync) { console.log('No phone is connected. Nothing to do.'); return; }
+  const V = file ? readSheet(file) : null, ix = V ? Y.index(V) : null, from = ms(k.now) - 4 * 864e5, rows = [], long = [], who = 'run ' + k.now;
+  for (const c of Y.COLLS) for (const id of Object.keys(b[c] || {})) {
+    const p = c + '/' + id, d = b[c][id]; if (!Y.travels(p, { mail: sync.mail !== false })) continue;
+    if (ix) { const r = ix.at[p]; if (r && r.sum === Y.sumOf(p, { doc: d })) continue; } else if (!Y.DOWN.includes(p) && Math.max(ms(d.claude_at), ms(d.read_to), Y.last(d), /^(mail|news)$/.test(c) ? ms(str(d.date)) + 864e5 : 0) < from) continue;
+    const r = Y.row(p, { doc: d }, who); if (r) rows.push(r); else long.push(p);
+  }
+  if (long.length) console.log('Too long for the phone, it stays in DueDesk: ' + long.join(', ')); if (!rows.length) { console.log('The phone has everything already. Nothing to do.'); return; }
+  const q = (x) => '"' + String(x).replace(/"/g, '""') + '"', head = ['~' + who].concat(Array(Y.PIECES + 2).fill('')), csv = [head].concat(rows).map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true }); const f = path.resolve(out, 'run.csv'); fs.writeFileSync(f, csv); const sha = require('crypto').createHash('sha256').update(csv).digest('hex');
+  console.log(plural(rows.length, 'item') + ' for the phone, in ' + f + ' (' + Math.ceil(csv.length / 1024) + ' KB). Now, with the Google connectors:\n' + [
+    'Google Drive create_file ' + JSON.stringify({ title: 'DueDesk run for the phone (can be deleted)', contentMimeType: 'text/csv', base64Content: 'sha256:' + sha.toLowerCase() + ':' + f }) + '. The answer has the id of a new sheet: call it NEW. Never type the content yourself: if the tool does not take a file this way, stop here.',
+    'Google Sheets get_spreadsheet for NEW, then for ' + sync.id + ', each with "fields": ["sheets.properties.sheetId", "sheets.properties.title"]. NEW has one tab: its sheetId is N. In the other one note the sheetId of "info" (I) and, if there is one, of "run" (R).',
+    'Google Sheets copy_sheet_to_another_spreadsheet ' + '{"spreadsheetId": NEW, "sheetId": N, "destinationSpreadsheetId": "' + sync.id + '"}. The answer has the sheetId of the copy: C.',
+    'Google Sheets update_spreadsheet ' + '{"spreadsheetId": "' + sync.id + '", "requests": [{"deleteSheet": {"sheetId": R}}, {"updateSheetProperties": {"properties": {"sheetId": C, "title": "run"}, "fields": "title"}}, {"updateCells": {"start": {"sheetId": I, "rowIndex": 4, "columnIndex": 0}, "rows": [{"values": [{"userEnteredValue": {"stringValue": "' + head[0] + '"}}]}], "fields": "userEnteredValue"}}]}. Leave the first request out when there is no "run". All in this one call, so the phone never sees half of it.',
+    'Google Drive trash_file for NEW.'].map((x, i) => (i + 1) + '. ' + x).join('\n') + '\nIf a call fails or a tool is missing, stop there, put NEW in the bin if it exists, and go on: the phone gets everything when the owner opens DueDesk.');
+}
 
 /* ---------- the update file, checked field by field before it goes anywhere ---------- */
 function tidy(up, base, k, where) {
@@ -172,5 +220,7 @@ if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks',
 else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg), whereOf(rest[0])); }
 else if (cmd === 'check' && rest[1]) { const a = readDb(rest[0]), b = readDb(rest[1]); need(b, ['tasks', 'events', 'alerts', 'series', 'meta']); const lost = M.verify(a.base, b.base); if (lost.length) { console.log('LOOK AT THESE:\n- ' + lost.join('\n- ')); process.exitCode = 1; } else console.log('Checked ' + plural(Object.keys(b.base.tasks).length, 'task') + ', ' + plural(Object.keys(b.base.events).length, 'event') + ' and ' + plural(Object.keys(b.base.mail).length, 'mail day') + '. Nothing of the owner\'s was lost, and no routine task is there twice.'); }
 else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg), link, more);
+else if (cmd === 'phone' && rest[0]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => !['stats', 'news'].includes(c))); phone(db, rest[1], rest[2] || 'out-phone', clock(db.base, nowArg)); }
+else if (cmd === 'sheet' && rest[2]) { const db = readDb(rest[0]); need(db, ['tasks', 'mail', 'events', 'alerts', 'series', 'config', 'meta']); sheet(db, rest[1], rest[2], clock(db.base, nowArg)); }
 else if (cmd === 'version') console.log('DueDesk helper ' + M.VERSION);
-else console.log('DueDesk helper ' + M.VERSION + '\n  brief <db> --where cloud|computer   what to know before reading mail, and which accounts this run reads\n  plan <db> <update.json> <out>   check an update and make the batches to write\n  check <before> <after>          make sure nothing of the owner\'s was lost\n  seed <setup folder> <out> --link <their DueDesk> [--trigger id] [--chat address] [--connectors "Gmail, Slack"] [--backup file]   the first documents of a new tracker');
+else console.log('DueDesk helper ' + M.VERSION + '\n  brief <db> --where cloud|computer   what to know before reading mail, and which accounts this run reads\n  plan <db> <update.json> <out>   check an update and make the batches to write\n  phone <db> [<sheet file> <out>]   what the owner changed on the phone, as batches to write\n  sheet <after> <sheet file> <out>  what this run found, for the phone\n  check <before> <after>          make sure nothing of the owner\'s was lost\n  seed <setup folder> <out> --link <their DueDesk> [--trigger id] [--chat address] [--connectors "Gmail, Slack"] [--backup file]   the first documents of a new tracker');

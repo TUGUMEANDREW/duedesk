@@ -4,7 +4,7 @@
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and android/signing/cairn-release.p12.
 # Neither is in the repo: see README.md.
 set -e -o pipefail
-V=3.8.0
+V=3.8.1
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 # One number in every place. A phone refuses an update whose code is not higher, and a hosted copy keeps its old files while sw.js names the old one
 IFS=. read -r a b c <<< "$V"; CODE=$((a * 10000 + b * 100 + c))

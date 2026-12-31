@@ -190,13 +190,13 @@ const quiet = (a) => a.js(() => { D.endTour && D.endTour(); const t = document.q
   await page.locator('#mtop button').first().click(); await shot('phone-drawer');
   await a.ctx.close();
 }
-// ---------- the Android app, played by a pretend phone: the first screen, and linked to a DueDesk in Claude ----------
+// ---------- the Android app, played by a pretend phone: the first screen, and the code for Google ----------
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Europe/London', locale: 'en-GB' }), page = await ctx.newPage();
   page.on('pageerror', (e) => errs.push('phone app: ' + e.message));
-  await page.addInitScript(() => { window.CairnHost = { save: () => {}, platform: () => 'android', openTab: () => true, takeLink: () => '', clip: () => '', fresh: () => true, appInfo: () => '{"code":1,"sdk":34,"allowed":true,"ready":0}', bars: () => {}, exit: () => {}, updCheck: () => setTimeout(() => D.hostUpd('rel', 200, 0), 10), takeRel: () => JSON.stringify({ tag_name: 'v' + D.VERSION, html_url: 'https://github.com/' + D.REPO + '/releases', assets: [] }) }; });
-  await page.goto(APP); await page.waitForTimeout(900); await page.screenshot({ path: OUT + 'link-first.png' });
-  await page.evaluate(() => { D.savePrefs({ link: 'https://claude.ai/artifact/AbCdEf123456' }); D.closeDlg(); D.linkHome(); }); await page.waitForTimeout(500); await page.screenshot({ path: OUT + 'link-home.png' });
+  await page.addInitScript(() => { window.CairnHost = { save: () => {}, platform: () => 'android', openTab: () => true, takeLink: () => '', clip: () => '', fresh: () => true, appInfo: () => '{"code":1,"sdk":34,"allowed":true,"ready":0}', bars: () => {}, exit: () => {}, updCheck: () => setTimeout(() => D.hostUpd('rel', 200, 0), 10), takeRel: () => JSON.stringify({ tag_name: 'v' + D.VERSION, html_url: 'https://github.com/' + D.REPO + '/releases', assets: [] }), gState: () => '{"keys":true}', gTake: (id) => window.__a[id], g: (id, op) => { (window.__a = window.__a || {})[id] = op === 'start' ? '200\n{"user_code":"ABCD-EFGH","interval":5,"expires_in":1800}' : '200\n{"state":"wait"}'; setTimeout(() => D.hostG(id), 20); } }; });
+  await page.goto(APP); await page.waitForTimeout(900); await page.screenshot({ path: OUT + 'sync-first.png' });
+  await page.click('#ob-sync'); await page.waitForTimeout(300); await page.click('#sync-sign'); await page.waitForSelector('#sync-code'); await page.waitForTimeout(400); await page.screenshot({ path: OUT + 'sync-code.png' });
   await ctx.close();
 }
 fs.writeFileSync(OUT + 'marks.json', JSON.stringify(marks, null, 1));

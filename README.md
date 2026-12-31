@@ -29,7 +29,7 @@ every update installs in place and keeps everyone's data.
 
 ## Set it up
 
-You need `DueDesk-3.8.0.zip`, from the
+You need `DueDesk-3.8.1.zip`, from the
 [latest release](https://github.com/tugumeandrew/duedesk/releases/latest), and a
 paid Claude plan. Set it up inside Claude in three steps:
 
@@ -50,6 +50,30 @@ new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
 Windows, run the installer of the new zip. On Android, press **Update** under
 **Settings**, **About** (before 3.6: open the new app file). Your tasks, notes, settings
 and colours stay as they are.
+
+## What is new in 3.8
+
+- **The Android app shows the tasks of a DueDesk inside Claude in its own screens**,
+  also without internet. Ticks, notes, deletions, Undo and new tasks go both ways. Before,
+  a linked app opened that page in the browser. Claude stays the first home of the tasks.
+- The two meet in one Google Sheet that the app makes in the person's own Google Drive.
+  The app signs in with a code on Google's page and may open only that file
+  (`drive.file`). The page inside Claude reaches it through Claude's own connectors,
+  Google Sheets and Google Drive, after the person allows it.
+- On the phone: **Use my Claude tasks**, then **Sign in with Google**. In Claude:
+  Settings, Install, **Connect my phone**.
+- The morning collection first takes in what was ticked or typed on the phone, and at the
+  end leaves the new tasks for it, so the page does not have to be opened in between.
+- Settings go from Claude to the phone only. Mail summaries can be left out with a switch.
+- What was typed on the phone before is put aside, not deleted. **Stop following Claude**
+  gives it back.
+- `app/js/06-sync-rules.js` says how two copies become equal, field by field.
+- A build needs a Google client in `android/signing/google-client.json`
+  (`{"client_id": …, "client_secret": …}`, type "TVs and limited input devices").
+  Without it the app builds without the button and keeps the link in the browser.
+- While the Google app is in "Testing", only its listed test users can sign in, and for
+  7 days at a time. Publish it before you give the Android app to other people. `docs/`
+  holds the home, privacy and terms pages Google asks for.
 
 ## What is new in 3.7
 
@@ -247,6 +271,9 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `android/jvm-test/run.sh` | The rest of the app's Java on the real Android classes of Android 7, 8, 11, 15 and 16 (Robolectric; needs Maven and Java 21) |
 | `node tests/t38-joining.mjs` | What the review for 3.7 found in joining, event times, routines, alerts and the helper (build the helper first) |
 | `node tests/t39-screens.mjs` | What the review for 3.7 found on the screens and in the connections, with a database that answers late (build the page first) |
+| `node tests/t40-sync-rules.mjs 1000` | The joining rules of the sync: single cases, then that many made-up weeks with three copies that must end up equal |
+| `node tests/t41-sync.mjs` | The phone app against the page inside Claude, through a pretend Google (build the page first) |
+| `node tests/t42-run.mjs` | A collection while the page is closed: the phone's changes go in, new tasks come out (build the page and the helper first) |
 | `node tests/t33-times.mjs` | The owner's days and times: the schedules made from them, starting from the page, changing and pausing, Collect now for every account, and Claude saying no (build the page first) |
 | `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
 | `node mail-tool/test/quotes.mjs` | What is new in a mail that answers another one |
@@ -260,13 +287,13 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 never committed. The `t31` tests take `LIVE=<export file>` for a pass over real
 data; they print counts only.
 
-After a change to `claude-setup/` or `app/js/05-merge.js`, run
+After a change to `claude-setup/`, `app/js/05-merge.js` or `app/js/06-sync-rules.js`, run
 `node tools/build-helper.mjs` (`--check` says whether it is needed).
 
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
-Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.8.0.zip`, then tests the unzipped package.
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.8.1.zip`, then tests the unzipped package.
 
 Two things are not in this repo and must be put back by hand before building the
 Android app:
@@ -279,6 +306,8 @@ Android app:
 ## What has not been tested
 
 - The Windows installer on a real Windows PC.
+- The Android app that follows Claude on a real phone, with a real page inside Claude. Its
+  code and the page were tested against the real Google with made-up tasks.
 - The new parts of the Android app on a real phone. An earlier version was installed
   and opened on one. Its web layer is tested in Chrome and its Java on the Android
   classes, but nobody has yet seen on a phone: a DueDesk inside Claude in

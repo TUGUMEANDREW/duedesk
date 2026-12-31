@@ -270,7 +270,7 @@
     if ((del && del.length) || (back && back.length)) await editDel(gone);
     for (const [path, doc] of list) {
       const [c, id] = local.split(path), was = (raw[c] || {})[id]; if (!doc) { await remote.del(path); continue; } if (!was) { await D.db.create(path, doc); continue; }
-      const p = {}; for (const k of Object.keys(doc)) if (!M.util.same(doc[k], was[k])) p[k] = doc[k]; for (const m of ['mine', 'void']) if (was[m]) { const n = Object.assign({}, doc[m]); for (const k of Object.keys(was[m])) if (n[k] === undefined) n[k] = ''; if (M.util.same(n, was[m])) delete p[m]; else p[m] = n; } /* the database merges maps: a claim that ended has to be emptied */
+      const p = M.sync.patch(doc, was);
       if (Object.keys(p).length) await remote.update(path, p);
     }
   };

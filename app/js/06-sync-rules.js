@@ -76,19 +76,24 @@
 
     /* ---------- one path: what is here, what is in the sheet, what has to happen ----------
        L: the document here, or null. R: null (no row), { gone: time } or { doc }. o.gone: when it was deleted here.
-       o.known: the page wrote that row, so a document that is not here any more was taken away here.
+       o.known: the page wrote that row, so a document that is not here any more was taken away here. o.run: this mail summary came with a collection.
        Returns { set, drop, bury, unbury, push }: set = the new document here, push = the new content of the row ({ doc } or { gone }) */
     Y.step = function (path, L, R, o) {
       const c = coll(path), out = {}, page = o.role === 'page', eq = (a, b) => Y.text(path, a) === Y.text(path, b), rd = R && R.doc;
       if (down(path) || MAIL.includes(c)) { /* Claude decides whether these exist; on a mail row the owner's own changes count from both sides */
         if (page) { if (!L) return rd ? { push: { gone: o.now } } : out; if (!rd) return { push: { doc: L } }; const m = c === 'mail' ? Y.join(path, L, rd, o) : L; if (!eq(m, L)) out.set = m; if (!eq(m, rd)) out.push = { doc: m }; return out; }
-        if (!R) return out; if (R.gone) return L ? { drop: true } : out; if (!L) return { set: rd }; const m = c === 'mail' ? Y.join(path, L, rd, o) : rd; if (!eq(m, L)) out.set = m; if (!eq(m, rd)) out.push = { doc: m }; return out;
+        if (!R) return L && o.run ? { push: { doc: L } } : out; /* it came with a collection, and the page has not been open since */ if (R.gone) return L ? { drop: true } : out; if (!L) return { set: rd }; const m = c === 'mail' ? Y.join(path, L, rd, o) : rd; if (!eq(m, L)) out.set = m; if (!eq(m, rd)) out.push = { doc: m }; return out;
       }
       if (!R) return L ? { push: { doc: L } } : out;
       if (R.gone) { const t = ms(R.gone); if (!L) return o.gone ? out : { bury: R.gone }; if (Y.last(L) > t) return { push: { doc: L }, unbury: !!o.gone }; return { drop: true, bury: R.gone }; }
       if (!L) { if (o.gone && ms(o.gone) >= Y.last(rd)) return { push: { gone: o.gone } }; if (page && o.known && !o.gone) return { push: { gone: o.now }, guess: true }; return { set: rd, unbury: !!o.gone }; }
       const m = Y.join(path, L, rd, o); if (!eq(m, L)) out.set = m; if (!eq(m, rd)) out.push = { doc: m }; if (o.gone) out.unbury = true; return out;
     };
+
+    /* what has to be written so that "was" becomes "doc". The database merges maps, so a claim that ended has to be emptied */
+    Y.patch = function (doc, was) { const p = {}; for (const k of Object.keys(doc)) if (!same(doc[k], was[k])) p[k] = doc[k]; for (const m of ['mine', 'void']) if (was[m]) { const n = Object.assign({}, doc[m]); for (const k of Object.keys(was[m])) if (n[k] === undefined) n[k] = ''; if (same(n, was[m])) delete p[m]; else p[m] = n; } return p; };
+    /* the names under which a deleted, or a brought back, document is remembered */
+    Y.names = function (path, d) { const E = [path]; if (d && path.indexOf('events/') === 0) for (const x of arr(d.gids)) E.push('gid/' + x); if (d && path.indexOf('series/') === 0 && d.key) E.push('series/' + d.key); return E; };
 
     /* ---------- a row of the sheet: ~path, ~sum, ~who and when, then the text in pieces. Every cell starts with ~, so Google Sheets leaves it alone ---------- */
     Y.LAST = 'L'; /* the last column: 3 + PIECES */
