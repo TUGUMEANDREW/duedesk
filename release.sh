@@ -4,7 +4,7 @@
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and android/signing/cairn-release.p12.
 # Neither is in the repo: see README.md.
 set -e -o pipefail
-V=3.4
+V=3.4.1
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 OUT="$ROOT/dist"; P="$OUT/DueDesk-$V"; F="$P/files"
 cd "$ROOT/app" && for f in js/*.js; do node --check "$f"; done
@@ -18,7 +18,7 @@ rm -rf "$P" && mkdir -p "$F/windows" "$F/android-source" "$P/Set up with Claude"
 cp "$ROOT/guide/DueDesk-guide.pdf" "$P/START HERE - DueDesk guide.pdf"
 cp "$ROOT/windows/Install DueDesk on Windows.cmd" "$ROOT/windows/Uninstall DueDesk from Windows.cmd" "$P/"
 cp "$ROOT/mail-tool/build/DueDesk Mail.mcpb" "$P/"
-cp "$ROOT/android/build/DueDesk-$V.0.apk" "$P/DueDesk for Android.apk"
+cp "$ROOT/android/build/DueDesk-$V.apk" "$P/DueDesk for Android.apk"
 C="$P/Set up with Claude"
 cp "$ROOT/claude-setup/CLAUDE.md" "$P/CLAUDE.md"
 cp "$ROOT/claude-setup/START HERE.md" "$ROOT/claude-setup/refresh-procedure.md" "$ROOT/claude-setup/by-hand.md" "$ROOT/claude-setup/example-update.json" "$C/"

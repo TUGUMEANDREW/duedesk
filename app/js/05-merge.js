@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
   const M = {};
-  M.VERSION = '3.4.0';
+  M.VERSION = '3.4.1';
   M.COLLS = ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox', 'config', 'meta', 'stats'];
 
   /* ---------- small helpers ---------- */

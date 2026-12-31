@@ -18,7 +18,7 @@ ROOT = os.path.dirname(HERE.rstrip('/')) + '/'
 FONTS = HERE + 'fonts/'
 SH = HERE + 'shots/'
 TMP = HERE + 'tmp/'
-APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.4.0.apk')
+APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-3.4.1.apk')
 os.makedirs(TMP, exist_ok=True)
 
 for name, f in {
@@ -31,7 +31,7 @@ SLAB, ACC, INK, INK2, INK3, INK4 = HexColor('#183DAA'), HexColor('#1D4ED8'), Hex
 RULE, PAPER, WASH, WASH2, SURF = HexColor('#D5DCEE'), HexColor('#F6F8FD'), HexColor('#EEF2FB'), HexColor('#E1E8F7'), HexColor('#FFFFFF')
 STONE_AMBER = HexColor('#F2B23E')
 MK = json.load(open(SH + 'marks.json')) if os.path.exists(SH + 'marks.json') else {}
-VER = '3.4'
+VER = '3.4.1'
 SAY = 'Set up DueDesk for me from this zip, and make its scheduled task.'
 PG = {k: i + 2 for i, k in enumerate(('contents', 'start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'fix', 'windows', 'android', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
 TEAL, PLUM, RUST, FOREST, AMBER, RED = HexColor('#0F766E'), HexColor('#7A2E8E'), HexColor('#B4441B'), HexColor('#1F7A3D'), HexColor('#B45309'), HexColor('#C2261F')

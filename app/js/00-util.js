@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = (window.D = window.D || {});
-  D.VERSION = '3.4.0';
+  D.VERSION = '3.4.1';
   D.APP = 'DueDesk';
 
   /* ---------- text ---------- */
