@@ -20,7 +20,7 @@ every update installs in place and keeps everyone's data.
 ## Contents
 
 - [Set it up](#set-it-up)
-- [What is new in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [What is new in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -50,6 +50,47 @@ new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
 Windows, run the installer of the new zip. On Android, press **Update** under
 **Settings**, **About** (before 3.6: open the new app file). Your tasks, notes, settings
 and colours stay as they are.
+
+## What is new in 3.7
+
+A review of all of DueDesk, screen by screen and rule by rule. No new screens: the
+same DueDesk with some sixty bugs fixed. The ones that mattered most:
+
+**Collecting**
+- An event keeps its hour and its day. A time without its day ("12:00") was shown as
+  *All day*, and a time in UTC could land on the day before or after.
+- Two routines or newsletters that Claude proposed in one run no longer share one
+  document, so the second no longer replaces the first.
+- A follow-up to work that is closed opens as new work, not inside the closed task.
+- An Undo no longer makes Claude's check stop the whole run.
+- A calendar that suddenly shows nothing cancels nothing. It was most likely not read.
+- A deadline alert is over when its task is closed or its day has passed.
+- **Your own instructions**: `config/additions` holds what you want on top of the
+  standard steps, in your words. Claude reads it on every run, only ever adds to it,
+  and an update of DueDesk leaves it alone.
+- A mail account that is added or switched on later gets its collection time, and a new
+  time zone reaches the scheduled tasks too.
+
+**Screens**
+- A note that was typed is saved when you open another task, close the window, or go
+  to the settings.
+- Two quick ticks or steps in a checklist both stay. A double click on **Task** makes
+  one task.
+- A date that is being typed is saved when it is complete, not after each key.
+- Ordinary words stay in a title: "Buy sun cream" is no longer due on Sunday. **New
+  task** shows what it understood before you save.
+- **Complete** for several tasks leaves alone what was closed already, with its day.
+- On a card, a drop on its own column or box changes nothing.
+
+**Android app**: dark mode, a larger text size or another language no longer start the
+screen again in the middle of a sentence. Cancel and a second try of an update work.
+
+**Windows**: the installer works from a folder with `[ ]` in its name.
+
+**DueDesk Mail 1.0.3**: an answer written below or between the quoted lines is read. A
+draft goes into the mailbox the mail came to.
+
+3.5 and 3.6 were not released by themselves, so this release brings their news too.
 
 ## What is new in 3.6
 
@@ -204,8 +245,11 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node tests/t37-link.mjs` | The phone linked to a DueDesk in Claude, and the app updating itself, with a pretend phone (build the page first) |
 | `android/test/run.sh` | The updater's Java against a pretend GitHub: redirects, limits, damaged files. `LIVE=1` also asks the real one |
 | `android/jvm-test/run.sh` | The rest of the app's Java on the real Android classes of Android 7, 8, 11, 15 and 16 (Robolectric; needs Maven and Java 21) |
+| `node tests/t38-joining.mjs` | What the review for 3.7 found in joining, event times, routines, alerts and the helper (build the helper first) |
+| `node tests/t39-screens.mjs` | What the review for 3.7 found on the screens and in the connections, with a database that answers late (build the page first) |
 | `node tests/t33-times.mjs` | The owner's days and times: the schedules made from them, starting from the page, changing and pausing, Collect now for every account, and Claude saying no (build the page first) |
 | `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
+| `node mail-tool/test/quotes.mjs` | What is new in a mail that answers another one |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
 | `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |

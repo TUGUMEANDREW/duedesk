@@ -333,4 +333,70 @@ public class AppTest {
         MainActivity again = Robolectric.buildActivity(MainActivity.class).setup(new Bundle()).get();
         assertEquals(false, call(again, "fresh"));
     }
+
+    /** Android must not start the screen again for these: a half-typed task would be gone. */
+    @Test
+    public void darkModeAndTextSizeReachThePage() throws Exception {
+        MainActivity a = open(null);
+        android.content.res.Configuration now = new android.content.res.Configuration(a.getResources().getConfiguration());
+        now.uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        now.fontScale = 1.3f;
+        a.onConfigurationChanged(now);
+        assertTrue(said(a), said(a).contains("D.hostDark(true)"));
+        assertEquals(130, web(a).getSettings().getTextZoom());
+        now.uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        a.onConfigurationChanged(now);
+        assertTrue(said(a), said(a).contains("D.hostDark(false)"));
+    }
+
+    private static String imported(byte[] what) throws Exception {
+        MainActivity a = open(null);
+        Uri u = Uri.parse("content://files.example/x" + (what == null ? 0 : what.length));
+        if (what != null) {
+            shadowOf(a.getContentResolver()).registerInputStream(u, new java.io.ByteArrayInputStream(what));
+        } else {
+            shadowOf(a.getContentResolver()).registerInputStreamSupplier(u, () -> {
+                throw new IllegalStateException("gone");
+            });
+        }
+        for (Method m : MainActivity.class.getDeclaredMethods()) {
+            if (m.getName().equals("onActivityResult")) {
+                m.setAccessible(true);
+                java.lang.reflect.Field f = MainActivity.class.getDeclaredField("REQ_OPEN");
+                f.setAccessible(true);
+                m.invoke(a, f.getInt(null), Activity.RESULT_OK, new Intent().setData(u));
+            }
+        }
+        return said(a);
+    }
+
+    @Test
+    public void saysWhyAFileGaveNothing() throws Exception {
+        assertTrue(imported("{}".getBytes("UTF-8")).contains("D.hostImport(0)"));
+        assertTrue(imported(new byte[65 * 1024 * 1024]).contains("D.hostImport(1)"));
+        assertTrue(imported(null).contains("D.hostImport(2)"));
+    }
+
+    private static int turn() throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("turn");
+        f.setAccessible(true);
+        return f.getInt(null);
+    }
+
+    @Test
+    public void onlyItsOwnScreenEndsADownload() throws Exception {
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        int was = turn();
+        Intent icon = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        ActivityController<MainActivity> twin = Robolectric.buildActivity(MainActivity.class, icon);
+        shadowOf(twin.get()).setIsTaskRoot(false);
+        twin.create();
+        assertTrue("a second copy closes at once", twin.get().isFinishing());
+        twin.destroy();
+        assertEquals("and leaves the download alone", was, turn());
+        call(c.get(), "updStop");
+        assertEquals("Cancel ends it", was + 1, turn());
+        c.pause().stop().destroy();
+        assertEquals("so does the end of the screen", was + 2, turn());
+    }
 }
