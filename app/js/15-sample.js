@@ -100,7 +100,7 @@
     for (const [c, L] of [['tasks', S.tasks], ['events', S.events], ['mail', S.mailDocs], ['news', S.news], ['alerts', S.alerts], ['series', S.series]]) for (const x of L) if (D.isDemo(c, x)) kill.push(c + '/' + x.id);
     if (S.review && S.review.demo) kill.push('meta/review');
     if (S.stats && S.stats.demo) kill.push('stats/weeks');
-    if (S.holDoc && !(D.merge.withoutSample({ config: { holidays: S.holDoc } }).config || {}).holidays) kill.push('config/holidays'); /* left by the sample of 3.8.2 */
+    if (S.holDoc && !(D.merge.withoutSample({ config: { holidays: S.holDoc, workspace: { demo: kill.length > 0 || S.ws.demo } } }).config || {}).holidays) kill.push('config/holidays'); /* left by the sample of 3.8.2 */
     for (const p of kill) { try { await D.db.del(p); } catch (e) { /* already gone */ } }
     if (S.rules.some((r) => r.demo)) await D.db.set('config/rules', Object.assign({}, S.rulesDoc, { items: S.rules.filter((r) => !r.demo) }));
     D.ui.sel = null; await D.act.saveWs({ demo: false }, 'Sample data cleared'); D.render();

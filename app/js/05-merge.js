@@ -98,7 +98,7 @@
   M.samplePath = (p) => { const m = /^(\w+)\/(.+)$/.exec(str(p)); if (!m) return false; const r = /^R-(.+)-\d{4}(?:-.+)?$/.exec(m[2]); return m[1] === 'series' ? !!SAMPLE[m[2]] : /^(tasks|events|mail|news|alerts)$/.test(m[1]) && (m[2].indexOf('demo-') === 0 || (!!r && !!SAMPLE[r[1]])); };
   /* the data as if the sample were not there. Up to 3.8.2 its New Year's Day had no mark: while the sample is here, and it is the only holiday, it is the sample's */
   M.withoutSample = function (data) {
-    const out = {}; let here = false; const R = (data && data.series) || {}, ser = (s) => R[s] || Object.keys(R).map((k) => R[k]).find((r) => isObj(r) && r.key === s); for (const c of Object.keys(data || {})) { out[c] = {}; for (const id of Object.keys(data[c] || {})) { const d = data[c][id]; if (c !== 'config' && M.isSample(c, id, d, ser)) { here = true; continue; } out[c][id] = d; } }
+    const out = {}; let here = !!(((data && data.config) || {}).workspace || {}).demo; const R = (data && data.series) || {}, ser = (s) => R[s] || Object.keys(R).map((k) => R[k]).find((r) => isObj(r) && r.key === s); for (const c of Object.keys(data || {})) { out[c] = {}; for (const id of Object.keys(data[c] || {})) { const d = data[c][id]; if (c !== 'config' && M.isSample(c, id, d, ser)) { here = true; continue; } out[c][id] = d; } }
     const C = out.config || {}, h = C.holidays, only = h && arr(h.items).length === 1 ? h.items[0] : null; if (here && only && str(only.name) === 'New Year\'s Day' && !str(h.source) && /-01-01$/.test(str(only.date))) delete C.holidays; for (const k of ['rules', 'holidays']) if (C[k] && arr(C[k].items).some((x) => x && x.demo)) C[k] = Object.assign({}, C[k], { items: C[k].items.filter((x) => !(x && x.demo)) });
     return out;
   };
