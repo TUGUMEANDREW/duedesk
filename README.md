@@ -70,7 +70,8 @@ and colours stay as they are.
 - `app/js/06-sync-rules.js` says how two copies become equal, field by field.
 - A build needs a Google client in `android/signing/google-client.json`
   (`{"client_id": …, "client_secret": …}`, type "TVs and limited input devices").
-  Without it the app builds without the button and keeps the link in the browser.
+  Without it the build stops. `WITHOUT_GOOGLE=1` builds an app without the button, which
+  keeps the link in the browser.
 - While the Google app is in "Testing", only its listed test users can sign in, and for
   7 days at a time. Publish it before you give the Android app to other people. `docs/`
   holds the home, privacy and terms pages Google asks for.
@@ -301,7 +302,8 @@ Android app:
 - `android/tools/`: apktool 2.9.3, android 4.1.1.4 stubs, dalvik-dx 16.0.1 and
   apksig 2.3.0 (from GitHub, Maven Central and Google's Maven repository).
 - `android/signing/cairn-release.p12`: the release key. Keep it private. An app
-  signed with any other key cannot update the installed one.
+  signed with any other key cannot update the installed one. Its password goes in
+  `android/signing/key-password.txt`, or in the variable `DUEDESK_KEY_PASSWORD`.
 
 ## What has not been tested
 

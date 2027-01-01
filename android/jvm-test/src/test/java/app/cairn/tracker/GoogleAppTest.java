@@ -90,6 +90,9 @@ public class GoogleAppTest {
         assertEquals("{\"keys\":true,\"signed\":false}", call(a, "gState"));
         assertEquals("200\n{\"user_code\":\"ABCD-EFGH\",\"interval\":5,\"expires_in\":1800}", ask(a, 1, "start", "", ""));
         assertEquals("an answer is handed over once", "", call(a, "gTake", 1));
+        /* Android ends the app while the person is on Google's page: the next start knows the code that waits */
+        String next = (String) call(Robolectric.buildActivity(Main.class).setup().get(), "gState");
+        assertTrue(next, next.matches("\\{\"keys\":true,\"signed\":false,\"code\":\"ABCD-EFGH\",\"left\":1(799|800)\\}"));
         assertEquals("200\n{\"state\":\"ok\"}", ask(a, 2, "poll", "", ""));
         assertEquals("{\"keys\":true,\"signed\":true}", call(a, "gState"));
         assertTrue(ask(a, 3, "get", SHEET, "[\"info!A1:A6\"]").startsWith("200\n{\"valueRanges\":[{\"values\":[[\"~it's"));

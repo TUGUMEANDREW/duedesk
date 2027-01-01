@@ -15,8 +15,9 @@
     const BOTH = ['tasks', 'events', 'series', 'alerts', 'inbox'], MAIL = ['mail', 'news'];
     Y.DOWN = ['config/workspace', 'config/categories', 'config/rules', 'config/holidays', 'config/logo', 'meta/review', 'meta/weather', 'stats/weeks']; Y.COLLS = BOTH.concat(MAIL, ['config', 'meta', 'stats']);
     const coll = (p) => p.slice(0, p.indexOf('/')), down = (p) => Y.DOWN.includes(p);
-    /* sample data never travels; mail summaries only when the owner wants them there */
-    Y.travels = (path, o) => { const c = coll(path); return path.indexOf('/demo-') < 0 && (BOTH.includes(c) || down(path) || (MAIL.includes(c) && !(o && o.mail === false))); };
+    /* sample data never travels, nor do the tasks that its four routines opened (15-sample.js); mail summaries only when the owner wants them there */
+    Y.sample = (path) => path.indexOf('/demo-') > 0 || /^tasks\/R-demo-(weekly-report|monthly-statement|timesheet|backup-check)-/.test(path);
+    Y.travels = (path, o) => { const c = coll(path); return !Y.sample(path) && (BOTH.includes(c) || down(path) || (MAIL.includes(c) && !(o && o.mail === false))); };
 
     /* ---------- one text for one content ---------- */
     const order = (x) => (Array.isArray(x) ? x.map(order) : isObj(x) ? Object.keys(x).sort().reduce((o, k) => { if (x[k] !== undefined) o[k] = order(x[k]); return o; }, {}) : x);
@@ -76,8 +77,9 @@
 
     /* ---------- one path: what is here, what is in the sheet, what has to happen ----------
        L: the document here, or null. R: null (no row), { gone: time } or { doc }. o.gone: when it was deleted here.
-       o.known: the page wrote that row, so a document that is not here any more was taken away here. o.run: this mail summary came with a collection.
-       Returns { set, drop, bury, unbury, push }: set = the new document here, push = the new content of the row ({ doc } or { gone }) */
+       o.known: a page wrote that row. With no document here it also means: this copy had it, and the database itself says that it is gone, so it was taken away in Claude.
+       o.run: this mail summary came with a collection.
+       Returns { set, drop, bury, unbury, push }: set = the new document here, push = the new content of the row ({ doc } or { gone }), behind = nothing is taken away, see below */
     Y.step = function (path, L, R, o) {
       const c = coll(path), out = {}, page = o.role === 'page', eq = (a, b) => Y.text(path, a) === Y.text(path, b), rd = R && R.doc;
       if (down(path) || MAIL.includes(c)) { /* Claude decides whether these exist; on a mail row the owner's own changes count from both sides */
@@ -85,7 +87,9 @@
         if (!R) return L && o.run ? { push: { doc: L } } : out; /* it came with a collection, and the page has not been open since */ if (R.gone) return L ? { drop: true } : out; if (!L) return { set: rd }; const m = c === 'mail' ? Y.join(path, L, rd, o) : rd; if (!eq(m, L)) out.set = m; if (!eq(m, rd)) out.push = { doc: m }; return out;
       }
       if (!R) return L ? { push: { doc: L } } : out;
-      if (R.gone) { const t = ms(R.gone); if (!L) return o.gone ? out : { bury: R.gone }; if (Y.last(L) > t) return { push: { doc: L }, unbury: !!o.gone }; return { drop: true, bury: R.gone }; }
+      if (R.gone) { const t = ms(R.gone); if (!L) return o.gone ? out : { bury: R.gone }; if (Y.last(L) > t) return { push: { doc: L }, unbury: !!o.gone };
+        /* a page takes a document away in the database first, and only then here. It is still there, so the row came from a copy of the page that was behind */
+        if (page && o.known) return { behind: true }; return { drop: true, bury: R.gone }; }
       if (!L) { if (o.gone && ms(o.gone) >= Y.last(rd)) return { push: { gone: o.gone } }; if (page && o.known && !o.gone) return { push: { gone: o.now }, guess: true }; return { set: rd, unbury: !!o.gone }; }
       const m = Y.join(path, L, rd, o); if (!eq(m, L)) out.set = m; if (!eq(m, rd)) out.push = { doc: m }; if (o.gone) out.unbury = true; return out;
     };
@@ -97,7 +101,9 @@
 
     /* ---------- a row of the sheet: ~path, ~sum, ~who and when, then the text in pieces. Every cell starts with ~, so Google Sheets leaves it alone ---------- */
     Y.LAST = 'L'; /* the last column: 3 + PIECES */
-    Y.row = function (path, x, who) { const t = x.gone ? JSON.stringify({ gone: x.gone }) : Y.text(path, x.doc), out = ['~' + path, '~' + Y.sum(t), '~' + who + (x.gone ? ' gone' : '')]; if (t.length > Y.PIECE * Y.PIECES) return null; for (let i = 0; i < Y.PIECES; i++) { const p = t.slice(i * Y.PIECE, (i + 1) * Y.PIECE); out.push(p ? '~' + p : ''); } return out; };
+    /* a piece never ends in the middle of a sign that takes two places, such as a smiley: half of it is not text, and Google would change it */
+    Y.cut = function (t) { const out = []; for (let i = 0; i < t.length;) { let n = out.length < Y.PIECES - 1 ? i + Y.PIECE : t.length; if (n < t.length && /[\ud800-\udbff]/.test(t.charAt(n - 1))) n--; out.push(t.slice(i, n)); i = n; } return out; };
+    Y.row = function (path, x, who) { const t = x.gone ? JSON.stringify({ gone: x.gone }) : Y.text(path, x.doc), out = ['~' + path, '~' + Y.sum(t), '~' + who + (x.gone ? ' gone' : '')]; if (t.length > Y.PIECE * Y.PIECES) return null; const L = Y.cut(t); for (let i = 0; i < Y.PIECES; i++) out.push(L[i] ? '~' + L[i] : ''); return out; };
     const cell = (v) => { const s = v == null ? '' : String(v); return s.charAt(0) === '~' ? s.slice(1) : ''; };
     Y.cell = cell;
     /* the content of a row, or null when its check sum does not fit (changed by hand, or half written) */

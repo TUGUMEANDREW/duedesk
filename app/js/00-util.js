@@ -27,7 +27,7 @@
   D.zoneOffsetMin = (date) => { const p = partsOf(date, D.tz); return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - date.getTime()) / 60000); };
   D.today = () => { const p = partsOf(new Date(), D.tz); return p.year + '-' + p.month + '-' + p.day; };
   D.nowHM = () => { const p = partsOf(new Date(), D.tz); return p.hour + ':' + p.minute; };
-  D.nowISO = () => D.isoOf(new Date()); D.isoOf = (t) => { const d = new Date(t), off = D.zoneOffsetMin(d), a = Math.abs(off); return new Date(d.getTime() + off * 60000).toISOString().slice(0, 19) + (off >= 0 ? '+' : '-') + D.pad2(Math.floor(a / 60)) + ':' + D.pad2(a % 60); };
+  D.skew = 0; /* how far this phone's clock is off, when Google says so (61-sync.js) */ D.now = () => Date.now() + D.skew; D.nowISO = () => D.isoOf(D.now()); D.isoOf = (t) => { const d = new Date(t), off = D.zoneOffsetMin(d), a = Math.abs(off); return new Date(d.getTime() + off * 60000).toISOString().slice(0, 19) + (off >= 0 ? '+' : '-') + D.pad2(Math.floor(a / 60)) + ':' + D.pad2(a % 60); };
   /* a text without a zone is read as it is written, whatever zone this device is in: only one with an offset or a Z is turned into the workspace's time */
   const ZONE = /(Z|[+-]\d{2}:?\d{2})$/i;
   D.dayOf = (iso) => { if (!iso) return ''; const m = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(String(iso)); if (m && (m[0].length === 10 || !ZONE.test(String(iso)))) return m[1]; try { const p = partsOf(new Date(iso), D.tz); return p.year + '-' + p.month + '-' + p.day; } catch (e) { return ''; } };

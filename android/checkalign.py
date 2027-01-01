@@ -6,4 +6,4 @@ with open(sys.argv[1], 'rb') as f:
         f.seek(i.header_offset); h = f.read(30)
         nl, el = struct.unpack('<HH', h[26:30]); off = i.header_offset + 30 + nl + el; n += 1
         if off % 4: bad += 1; print('MISALIGNED', i.filename, off)
-print('stored entries', n, 'misaligned', bad)
+print('stored entries', n, 'misaligned', bad); sys.exit(1 if bad else 0)

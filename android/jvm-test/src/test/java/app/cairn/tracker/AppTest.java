@@ -334,6 +334,78 @@ public class AppTest {
         assertEquals(false, call(again, "fresh"));
     }
 
+    private static void result(MainActivity a, String req, Uri u) throws Exception {
+        Method m = MainActivity.class.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+        m.setAccessible(true);
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField(req);
+        f.setAccessible(true);
+        m.invoke(a, f.getInt(null), u == null ? Activity.RESULT_CANCELED : Activity.RESULT_OK, u == null ? null : new Intent().setData(u));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** "Back up now", Android's file window opens, Android ends DueDesk behind it (little memory), the person presses Save there. */
+    @Test
+    public void aBackupReachesItsFileWhenAndroidEndedTheAppMeanwhile() throws Exception {
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        String all = "{\"all\":\"my tasks \u00e9 \ud83d\ude42\"}";
+        call(c.get(), "save", "duedesk-backup.json", all);
+        File kept = new File(app.getCacheDir(), "save.txt");
+        assertTrue(kept.isFile());
+        c.pause().stop().destroy();
+        MainActivity again = Robolectric.buildActivity(MainActivity.class).setup(new Bundle()).get();
+        Uri u = Uri.parse("content://files.example/backup");
+        java.io.ByteArrayOutputStream file = new java.io.ByteArrayOutputStream();
+        shadowOf(again.getContentResolver()).registerOutputStream(u, file);
+        result(again, "REQ_SAVE", u);
+        assertEquals(all, new String(file.toByteArray(), "UTF-8"));
+        assertFalse("nothing stays behind", kept.exists());
+        /* the page that asked is gone, the new one is still loading: it takes the answer when it is ready, once */
+        assertEquals("file:///android_asset/app/index.html", said(again));
+        assertEquals("{\"saved\":1}", call(again, "late"));
+        assertEquals("", call(again, "late"));
+        /* from then on the page hears it at once, as always */
+        call(again, "save", "b.json", "{}");
+        result(again, "REQ_SAVE", null);
+        assertTrue(said(again), said(again).contains("D.hostSaved(false)"));
+        assertFalse(kept.exists());
+    }
+
+    @Test
+    public void aFileChosenMeanwhileWaitsForTheNewPage() throws Exception {
+        MainActivity again = Robolectric.buildActivity(MainActivity.class).setup(new Bundle()).get();
+        Uri u = Uri.parse("content://files.example/old");
+        shadowOf(again.getContentResolver()).registerInputStream(u, new java.io.ByteArrayInputStream("{\"a\":1}".getBytes("UTF-8")));
+        result(again, "REQ_OPEN", u);
+        assertEquals("{\"import\":0}", call(again, "late"));
+        assertEquals("{\"a\":1}", call(again, "takeImport"));
+    }
+
+    /** A start by the person is a new beginning: a file that was never given a place is not kept. */
+    @Test
+    public void aFreshStartKeepsNoOldFile() throws Exception {
+        MainActivity a = open(null);
+        call(a, "save", "b.json", "{}");
+        open(null);
+        assertFalse(new File(app.getCacheDir(), "save.txt").exists());
+    }
+
+    /** The old page would go on behind the new one, with its own clock. */
+    @Test
+    public void thePageEndsWithItsScreen() {
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        WebView old = web(c.get());
+        c.pause().stop().destroy();
+        assertTrue(shadowOf(old).wasDestroyCalled());
+    }
+
+    /** Before Android 8 the buttons at the bottom are always white. */
+    @Test
+    public void theButtonsAtTheBottomCanBeSeen() throws Exception {
+        MainActivity a = open(null);
+        call(a, "bars", "#183DAA", "#F6F8FE", true, false);
+        assertEquals(Build.VERSION.SDK_INT < 26 ? 0xFF000000 : 0xFFF6F8FE, a.getWindow().getNavigationBarColor());
+    }
+
     /** Android must not start the screen again for these: a half-typed task would be gone. */
     @Test
     public void darkModeAndTextSizeReachThePage() throws Exception {

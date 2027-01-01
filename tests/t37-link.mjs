@@ -96,4 +96,10 @@ for (const [n, re] of [[1, /could not be reached/], [2, /shows no release of Due
   await p.locator('#link-upd').getByText('Not now').click(); await p.reload(); await wait(p, 500); ok('linked: after Not now it opens as always', (await log(p, 'open')).length === 1 && !(await has(p, '#link-upd'))); ok('linked: the row on it still has Update', await shown(p, '#upd-btn')); await p.click('#upd-btn'); await wait(p); ok('linked: the update window works from there', await shown(p, '#upd-get')); await done(p, 'linked update'); }
 { const p = await phone({ docs: SET, prefs: { updWas: '3.1.0', updAuto: false } }); await wait(p, 700); ok('after an update the app says so, once', /DueDesk was updated to/.test(await p.locator('#toasts').innerText()) && !(await pref(p, 'updWas'))); await done(p, 'updated'); }
 
+/* ---- 3.9: Android ended the app while its file window was open. The answer waits for the page that starts next */
+{ const p = await phone({ docs: SET, host: { fresh: false } }); await p.evaluate(() => { sessionStorage.setItem('late', '{"saved":1}'); }); await p.addInitScript(() => { window.CairnHost.late = () => { const t = sessionStorage.getItem('late') || ''; sessionStorage.removeItem('late'); return t; }; window.CairnHost.takeImport = () => '{"not":"ours"}'; }); await p.reload(); await wait(p, 400);
+  ok('a file saved meanwhile is told', /Saved\./.test(await p.locator('#toasts').innerText())); await p.reload(); await wait(p, 400); ok('once', !/Saved\./.test(await p.locator('#toasts').innerText()));
+  await p.evaluate(() => { sessionStorage.setItem('late', '{"saved":0}'); }); await p.reload(); await wait(p, 400); ok('or that it was not saved', /The file was not saved/.test(await p.locator('#toasts').innerText()));
+  await p.evaluate(() => { sessionStorage.setItem('late', '{"import":2}'); }); await p.reload(); await wait(p, 400); ok('a file chosen meanwhile is read', /backup/i.test(await p.locator('#toasts, .dlg').allInnerTexts().then((x) => x.join(' ')))); await done(p, 'late answers'); }
+
 await b.close(); console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
