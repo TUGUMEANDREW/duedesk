@@ -631,12 +631,15 @@
      A drawing that only brings new data (renderData) also waits while a list, a date box or a menu is open and while a word is being typed.
      Nothing waits longer than a few seconds, and all that waited becomes one drawing. */
   const press = { on: false, at: 0, up: 0, gap: 0 }, LISTS = 'select, input[type=date], input[type=time], input[type=color]'; let listEl = null, listAt = 0, typedAt = 0, queued = false, mine = false, dlgToo = false, since = 0, again = 0;
-  const waits = () => { const n = Date.now(); if (press.on && press.up && n - press.up > press.gap) press.on = false; if (press.on && n - press.at < 3000) return true;
+  const pressed = () => { const n = Date.now(); if (press.on && press.up && n - press.up > press.gap) press.on = false; return press.on && n - press.at < 3000; };
+  const waits = () => { const n = Date.now(); if (pressed()) return true;
     return !mine && ((!!listEl && listEl.isConnected && n - listAt < 8000) || (n - since < 3000 && (!!ui.pop || n - typedAt < 400))); };
   const look = () => { if (queued) requestAnimationFrame(draw); }, draw = () => { if (!queued) return; clearTimeout(again); if (waits()) { again = setTimeout(look, 50); return; } const d = dlgToo; queued = mine = dlgToo = false; D.renderNow(); if (d) redrawDlg(); };
   const ask = () => { if (!queued) { queued = true; since = Date.now(); } look(); };
   D.render = function () { if (queued && mine) return; mine = true; ask(); };
   D.renderData = function () { dlgToo = true; if (!queued) ask(); };
+  /* the same for a window that draws itself again: at once, or right after the press that is going on */
+  D.afterPress = (f) => { if (pressed()) setTimeout(() => D.afterPress(f), 30); else f(); };
   D.redrawDlg = function () { dlgToo = true; D.render(); };
   {
     const on = (t, f) => window.addEventListener(t, f, { capture: true, passive: true }), list = (ev) => { const e = ev.target, l = e && e.closest ? e.closest(LISTS) : null; if (l && !ui.drawing) { listEl = l; listAt = Date.now(); } return l; }, down = (gap) => { press.on = true; press.at = Date.now(); press.up = 0; press.gap = gap; }, free = () => { press.on = false; look(); }, up = () => { if (press.on && !press.up) press.up = Date.now(); };
