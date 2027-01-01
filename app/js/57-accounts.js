@@ -45,7 +45,9 @@
 
   const newId = (kind) => { const used = new Set(D.accounts().map((a) => a.id)), base = kind === 'other' ? 'mail' : kind; if (!used.has(base)) return base; let n = 2; while (used.has(base + n)) n++; return base + n; };
   const newLabel = (kind) => { const name = kindOf(kind)[1], used = new Set(D.accounts().map((a) => a.label)); if (!used.has(name)) return name; let n = 2; while (used.has(name + ' ' + n)) n++; return name + ' ' + n; };
-  const saveOwn = (list, msg) => D.act.saveWs({ accounts: list }, msg).then((ok) => { if (ok) D.retime(); return ok; });
+  /* A scheduled task with no mailbox left to read is switched off by D.retime. One that was made by hand is out of the page's reach, so the owner is told */
+  const saveOwn = (list, msg) => { const had = D.pcAccounts().length; return D.act.saveWs({ accounts: list }, msg).then((ok) => { if (ok) { D.retime(); if (had && !D.pcAccounts().length && D.workHand() && !D.ownProcedure()) D.toast('The scheduled task on your computer has nothing left to read. It was made by hand, so switch it off there: in the Claude app, under Scheduled.'); } return ok; }); };
+  const leftOut = () => (S.mode !== 'claude' && !D.synced() ? 'The next file you save for Claude leaves it out.' : D.ownProcedure() ? 'Claude stops reading it once told.' : 'The next collection leaves it out.');
   const ownList = () => arr(S.ws.accounts).filter((a) => a && a.id);
 
   /* an account the person added without a known provider: nobody can say yet how it connects */
@@ -154,12 +156,12 @@
   D.pcAccounts = () => D.accounts().filter((a) => a.via === 'computer' && a.on !== false);
   const TONE = { ok: 'ok', late: 'warn', bad: 'warn', new: 'idle', off: '' };
   const card = (a) => { const k = kindOf(a.kind), st = D.accountState(a), own = !a.proc;
-    const toggle = own ? D.toggle(a.on !== false, (on) => saveOwn(ownList().map((x) => (x.id === a.id ? Object.assign({}, x, { on }) : x)), on ? a.label + ' is on' : a.label + ' is off. Claude stops reading it once told.'), (a.on === false ? 'Turn on ' : 'Turn off ') + a.label) : null;
+    const toggle = own ? D.toggle(a.on !== false, (on) => saveOwn(ownList().map((x) => (x.id === a.id ? Object.assign({}, x, { on }) : x)), on ? a.label + ' is on' : a.label + ' is off. ' + leftOut()), (a.on === false ? 'Turn on ' : 'Turn off ') + a.label) : null;
     return h('div', { class: 'acct' + (a.on === false ? ' off' : ''), 'data-acc': a.id }, h('span', { class: 'acc-i' }, ic(k[2])),
       h('div', { class: 'acc-b' }, h('b', { text: a.label }), h('span', { class: 'd', text: [a.address, unknown(a) ? 'Provider not chosen yet' : a.prov ? provName(a.prov) : '', unknown(a) || a.via === 'cloud' ? '' : viaName(a.via), a.area].filter(Boolean).join(' · ') }), st.note ? h('span', { class: 'd acc-w', text: st.note }) : null, a.proc ? h('span', { class: 'd', text: 'Set by your refresh procedure. Ask Claude to change it.' }) : null),
       h('span', { class: 'acc-s ' + TONE[st.k], text: st.text }),
       h('div', { class: 'acc-a' }, D.btn('How to connect', () => D.accountHow(a), { cls: 'sm', icon: 'link', aria: 'How to connect ' + a.label }), own ? D.btn('Change', () => D.accountDialog(a), { cls: 'sm gh', icon: 'note', aria: 'Change ' + a.label }) : null,
-        own ? h('button', { type: 'button', class: 'btn sm gh ico', title: 'Remove', 'aria-label': 'Remove ' + a.label, on: { click: () => D.ask('Remove ' + a.label + '?', 'It leaves this list. Mail already filed under it stays. Tell Claude to stop reading it, too.', 'Remove', () => saveOwn(ownList().filter((x) => x.id !== a.id), a.label + ' removed')) } }, ic('trash', 'sm')) : null, toggle)); };
+        own ? h('button', { type: 'button', class: 'btn sm gh ico', title: 'Remove', 'aria-label': 'Remove ' + a.label, on: { click: () => D.ask('Remove ' + a.label + '?', 'It leaves this list. Mail already filed under it stays. ' + leftOut(), 'Remove', () => saveOwn(ownList().filter((x) => x.id !== a.id), a.label + ' removed')) } }, ic('trash', 'sm')) : null, toggle)); };
 
   /* ---------- how tasks get in ----------
      Collecting is Claude's job. It can write into DueDesk only where both live in the same place, so the page inside Claude is the main way;
@@ -199,11 +201,12 @@
   };
   /* the ways by hand, for when Claude did not take the request: only the owner's own computer reaches that mail server. Both are in the Claude app there */
   D.workNow = function (rest, why) {
+    const gone = !D.workOn(); /* its scheduled task was deleted in Claude: a new one has to be made first */
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Collect work mail now' }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
       h('div', { class: 'dlg-b' }, why ? h('p', { id: 'work-why', text: D.names(D.pcAccounts()) + ' could not be started from here. ' + why }) : null, h('p', { text: (rest ? 'Your other accounts are being read. ' : '') + 'Only your own computer reaches your company\'s mail server, so this part starts there, in the Claude app. Do one of these:' }),
         way('Quickest', 'Ask Claude', 'On that computer, open a new chat with this sentence in it, and send it.', say(D.workLine(), 'say-work', true)),
         D.workHand() ? way('', 'So that Collect now can start it next time', 'Its scheduled task was made by hand, so it is saved only on that computer. Link it once, and this page can start it.', D.btn('Link it', () => { close(); D.linkHand(); }, { icon: 'link', cls: 'sm', id: 'work-link' })) : null,
-        way('', 'Or run its scheduled task', 'In the Claude app on that computer, press Scheduled on the left, then ' + D.WORKTASK + ', then Run now.', h('div', null, h('a', { class: 'btn sm', href: D.SCHED, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), h('span', { text: 'Open Scheduled' })))), h('p', { class: 'set-p3', text: 'New tasks show up here by themselves when it is done. It takes a few minutes.' })),
+        gone ? way('', 'So that it is collected by itself again', 'Its scheduled task is not there any more. Connect it once more, and Claude makes a new one.', D.btn('Connect it', () => { close(); D.accountHow(D.pcAccounts()[0]); }, { icon: 'link', cls: 'sm', id: 'work-connect' })) : way('', 'Or run its scheduled task', 'In the Claude app on that computer, press Scheduled on the left, then ' + D.WORKTASK + ', then Run now.', h('div', null, h('a', { class: 'btn sm', href: D.SCHED, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), h('span', { text: 'Open Scheduled' })))), h('p', { class: 'set-p3', text: 'New tasks show up here by themselves when it is done. It takes a few minutes.' })),
       h('div', { class: 'dlg-f' }, D.btn('Close', close, { cls: 'pr' }))); }, 'dlg lg');
   };
   /* a task made by hand becomes one this page can start: one sentence, sent on that computer */

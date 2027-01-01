@@ -143,7 +143,7 @@
   const ranSince = (t0) => { const c = D.runOf && D.runOf('computer'); return !!c && (c.status === 'running' || c.status === 'done' || c.status === 'failed') && Math.max(ms(c.started_at), ms(c.finished_at)) > t0 - 6e4 ? c.status : ''; };
   /* how long a moved start is waited for: after that the computer is off, and the usual time goes back */
   const WAIT = 20 * 6e4, LATE = 3 * 6e4;
-  let busy = false; const soon = () => { const w = S.app && S.app.work_now; return w && Date.parse(w.at) > Date.now() - WAIT && !ranSince(Date.parse(w.at)) ? w : null; };
+  D.fired = D.prefs.fired || ''; let busy = false; const soon = () => { const w = S.app && S.app.work_now; return w && Date.parse(w.at) > Date.now() - WAIT && !ranSince(Date.parse(w.at)) ? w : null; };
   D.workSoon = soon; D.workMissed = () => { const t = ms(S.app && S.app.work_missed); return t && !soon() && !ranSince(t) ? t : 0; };
   /* Only a run that starts by its schedule reaches the computer. So "now" means: move its task to two minutes from now, and put the usual time
      back once it has run (the run does that itself; settle() does it when the run could not) */
@@ -190,7 +190,7 @@
     const doc = { status: 'requested', requested_at: at, started_at: '', finished_at: '', note: note || '', scope: 'cloud', progress: '' }; if (!own) Object.assign(doc, { first: !!first, runs: { cloud: Object.assign({}, blank, { status: 'requested', requested_at: at }) } });
     D.lastErr = null; D.fired = ''; try { await put(doc); } catch (e) { return 'failed'; }
     const r = await D.fireTask(app('trigger_id'), 'On-demand refresh requested from the tracker at ' + D.hmOf(at) + ' (' + D.tz + '). ' + text + (note ? ' Note from ' + (S.ws.owner || 'the owner') + ': ' + note : ''));
-    if (r === 'ok') { D.fired = at; return r; }
+    if (r === 'ok') { D.fired = at; D.savePrefs({ fired: at }); return r; } /* kept, so that a reload does not forget that Claude said yes */
     /* it may be on its way after all: the request stays, and says so by itself when nothing comes */
     if (r === 'unsure') return r;
     let now = S.refresh; try { now = await D.db.get('meta/refresh'); } catch (e) { /* what the page knows */ } now = now || {}; if (now.status && now.status !== 'requested') return r; if (none && !(now.runs && now.runs.computer)) { try { await D.db.del('meta/refresh'); } catch (e) { /* leave it */ } return r; }
