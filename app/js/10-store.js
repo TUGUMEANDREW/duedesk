@@ -133,7 +133,7 @@
   const emit = () => { if (emitQ) return; emitQ = true; Promise.resolve().then(() => { emitQ = false; derive(); for (const f of subs) { try { f(); } catch (e) { console.error(e); } } }); };
 
   /* a date is a day. One that came with a time, for example from an update file, is that day in the owner's time zone (exactly midnight UTC is how some programs write a plain day); anything else counts as no date */
-  const dayIn = (v) => { const s = clean(v == null ? '' : v); if (!s || D.isYMD(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(s); return !m ? '' : /(Z|[+-]\d{2}:?\d{2})$/.test(s) && !/T00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/.test(s) && isFinite(Date.parse(s)) ? D.dayOf(s) : m[1]; };
+  const dayIn = (v) => { const s = clean(v == null ? '' : v); if (!s || D.isYMD(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(s); return !m || !D.isYMD(m[1]) ? '' : /(Z|[+-]\d{2}:?\d{2})$/.test(s) && !/T00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/.test(s) && isFinite(Date.parse(s)) ? D.dayOf(s) : m[1]; };
   const DAYS = ['opens', 'due', 'deadline', 'opened', 'closed', 'snooze', 'due0'], days = (d) => { const o = {}; for (const k of DAYS) if (d[k] !== undefined) o[k] = dayIn(d[k]); return o; }, lines = (x) => arr(x).filter((l) => l && typeof l === 'object');
   const normTask = (id, d) => Object.assign({ title: '', source: 'mine', area: '', kind: 'action', status: 'open', priority: 'Normal', opens: '', due: '', deadline: '', period: '', series: '', key: '', who: '', next: '', opened: '', closed: '', closed_by: '', snooze: '', hint: '', cat: '', quad: '', bin: '', event: '', via: '', link: '', due0: '', pin: false, me_at: '', claude_at: '' },
     d, days(d), { id, log: lines(d.log), mail: arr(d.mail), subs: arr(d.subs).filter((x) => x && typeof x === 'object' && clean(x.t)), priority: D.PR[d.priority] != null ? d.priority : 'Normal', status: d.status === 'done' || d.status === 'dropped' ? d.status : 'open' });
@@ -171,8 +171,6 @@
   }
   /* a working day: one of the workspace's working days, and not a holiday. Routines, the score and the calendar all ask here. */
   D.workday = (y) => S.ws.workdays.includes(D.dow(y)) && !S.holMap[y];
-  D.workBack = (y) => { let d = y; for (let i = 0; i < 31 && !D.workday(d); i++) d = D.addDays(d, -1); return d; };
-  D.workNext = (y) => { let d = y; for (let i = 0; i < 31 && !D.workday(d); i++) d = D.addDays(d, 1); return d; };
   D.workBetween = (a, b) => { let n = 0; for (let d = a; d <= b; d = D.addDays(d, 1)) if (D.workday(d)) n++; return n; };
   D.catColor = (c) => (S.catColor && S.catColor[c]) || '#8A93A6';
   D.spaceColor = (a) => (S.spaceColor && S.spaceColor[a]) || '#8A93A6';
@@ -221,16 +219,16 @@
   }
 
   /* ---------- claude home ---------- */
-  let cdb = null; const raw = {}; /* the documents as they are stored, for the copy on the phone (61-sync.js) */
+  let cdb = null; const ears = []; /* what this page listens to */ const raw = {}; /* the documents as they are stored, for the copy on the phone (61-sync.js) */
   const remote = {
     set: (path, doc) => cdb.doc(path).set(doc), update: (path, patch) => cdb.doc(path).update(patch), del: (path) => cdb.doc(path).delete(),
     async many(list) { for (const [path, patch] of list) await cdb.doc(path).update(patch); },
     async all() { const out = {}; for (const c of COLLS) { const s = await cdb.collection(c).get(); out[c] = {}; for (const d of s.docs) out[c][d.id] = d.data(); } return out; },
   };
   function listen() {
-    const fail = (what) => (e) => { if (e && e.code === 'revoked') { S.mode = 'none'; S.err = 'Access to the tracker database was removed.'; emit(); } else D.toast && D.toast('Could not load ' + what + '. Reopen the page to retry.', null, true); };
-    const coll = (name, fn) => cdb.collection(name).onSnapshot((s) => { const L = s.docs.map((d) => ({ id: d.id, data: d.data() || {} })); raw[name] = {}; for (const x of L) raw[name][x.id] = x.data; fn(L); S.loaded[name] = true; if (S.loaded.tasks) S.ready = true; emit(); }, fail(name));
-    const one = (path, fn) => cdb.doc(path).onSnapshot((s) => { const d = s.exists ? s.data() : null, [c, id] = local.split(path); raw[c] = Object.assign({}, raw[c]); if (d) raw[c][id] = d; else delete raw[c][id]; fn(d); S.loaded[path] = true; emit(); }, fail(path));
+    const fail = (what) => (e) => { if (e && e.code === 'revoked') { S.mode = 'none'; S.err = 'Access to the tracker database was removed.'; emit(); } else if (what === 'tasks' && !S.ready) away(true); else D.toast && D.toast('Could not load ' + what + '. Reopen the page to retry.', null, true); };
+    const coll = (name, fn) => ears.push(cdb.collection(name).onSnapshot((s) => { const L = s.docs.map((d) => ({ id: d.id, data: d.data() || {} })); raw[name] = {}; for (const x of L) raw[name][x.id] = x.data; fn(L); S.loaded[name] = true; if (S.loaded.tasks) { S.ready = true; S.away = false; } emit(); }, fail(name)));
+    const one = (path, fn) => ears.push(cdb.doc(path).onSnapshot((s) => { const d = s.exists ? s.data() : null, [c, id] = local.split(path); raw[c] = Object.assign({}, raw[c]); if (d) raw[c][id] = d; else delete raw[c][id]; fn(d); S.loaded[path] = true; emit(); }, fail(path)));
     coll('tasks', readT); coll('events', readE);
     coll('series', (a) => { S.series = a.map((x) => Object.assign({ active: false, suggested: false }, x.data, { id: x.id })); });
     coll('mail', (a) => { S.mailDocs = a.map((x) => Object.assign({}, x.data, { id: x.id })); });
@@ -246,7 +244,7 @@
     one('meta/deleted', (d) => { S.deleted = d; });
     one('stats/weeks', (d) => { S.stats = d; });
     /* a run writes here every few minutes: only its bar is drawn again (30-ui), so a half-typed note stays where it is */
-    cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh'));
+    ears.push(cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh')));
     one('meta/weather', (d) => { S.weather = d; });
     one('meta/release', (d) => { S.release = d; });
     one('meta/review', (d) => { const prev = S.review; S.review = d; if (prev && d && d.at && d.at !== prev.at && D.toast) D.toast((D.ownProcedure && D.ownProcedure() ? 'Claude finished a refresh at ' : 'Claude finished collecting at ') + D.hmOf(d.at) + '.'); });
@@ -276,23 +274,24 @@
   };
   D.synced = () => S.mode === 'local' && !!prefs.sync; D.syncOn = () => D.synced() || !!(S.mode === 'claude' && S.app && S.app.sync && S.app.sync.id);
 
+  /* Inside Claude the tracker is the database there and nothing else. When it does not answer, the page says so and goes on asking: a copy on this device or
+     the first questions would make a second, empty DueDesk beside the real one. S.away: shown in the place of the lists (30-ui) */
+  const inClaude = () => !!(window.claude && typeof window.claude.use === 'function'), ask = (name) => { try { return Promise.resolve(window.claude.use(name)); } catch (e) { return Promise.reject(e); } }, inTime = (p, ms) => Promise.race([Promise.resolve(p), new Promise((r) => setTimeout(() => r(undefined), ms))]);
+  const away = (on) => { if (!S.ready && S.away !== on) { S.away = on; emit(); } }, WAIT = 10000, AGAIN = 15000; let round = 0;
+  D.reach = function () {
+    const n = ++round, next = () => { if (S.ready || n !== round) return; away(true); setTimeout(() => { if (!S.ready && n === round) D.reach(); }, AGAIN); };
+    if (cdb) { for (const off of ears.splice(0)) if (typeof off === 'function') try { off(); } catch (e) { /* it was closed already */ } listen(); setTimeout(next, WAIT); return; }
+    let said = false; const no = () => { if (!said && !cdb) { said = true; next(); } }; setTimeout(no, WAIT);
+    ask('db').then((db) => { if (cdb) return; if (!db) { no(); return; } cdb = db; S.mode = 'claude'; abilities(); D.reach(); }, no); /* an answer that comes late counts too */
+  };
+  /* what else this page may do in Claude: each is asked for by itself, so that one which never answers holds up nothing */
+  const abilities = function () {
+    const set = (k) => (x) => { S[k] = x || null; emit(); }; for (const k of ['mcp', 'downloads', 'desktop']) ask(k).then(set(k), () => set(k)(null));
+    ask('user').then(async (u) => { if (!u) return; const try2 = (f) => { try { return inTime(f(), WAIT).catch(() => undefined); } catch (e) { return undefined; } }, [can, own] = await Promise.all([try2(() => u.can('data.write')), try2(() => u.isOwner())]); if (own !== undefined) S.own = !!own; S.canWrite = own || can !== false; emit(); }).catch(() => { /* keep what is there */ });
+  };
+
   D.boot = async function () {
-    derive();
-    const inClaude = !!(window.claude && typeof window.claude.use === 'function');
-    if (inClaude) {
-      let db = null;
-      try { db = await Promise.race([window.claude.use('db'), new Promise((r) => setTimeout(() => r(undefined), 20000))]); } catch (e) { db = null; }
-      if (db) {
-        cdb = db; S.mode = 'claude'; listen();
-        setTimeout(() => { if (!S.ready) { S.ready = true; emit(); } }, 10000);
-        try { const user = await window.claude.use('user'); if (user) { const c = await user.can('data.write'); let own = false; try { own = !!(await user.isOwner()); S.own = own; } catch (e2) { /* older runtime */ } S.canWrite = own || c === true ? true : c === false ? false : true; } } catch (e) { /* keep default */ }
-        try { S.mcp = await window.claude.use('mcp'); } catch (e) { S.mcp = null; }
-        try { S.downloads = await window.claude.use('downloads'); } catch (e) { S.downloads = null; }
-        try { S.desktop = await window.claude.use('desktop'); } catch (e) { S.desktop = null; }
-        emit(); return;
-      }
-      S.err = db === undefined ? 'The tracker database did not answer.' : 'This view is not signed in to the tracker database.';
-    }
+    derive(); if (inClaude()) { D.reach(); return; }
     local.load(); S.mode = 'local'; S.ready = true; pull();
     /* mail summaries are kept 30 days and newsletters 7, the same as in Claude; mail that an open task points at stays */
     if (!prefs.sync) try { const old = D.merge.stale(local.data, D.TODAY); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); } catch (e) { /* it is tried again at the next start */ }
@@ -300,7 +299,7 @@
 
   /* ---------- writes, each with undo ---------- */
   const M = D.merge;
-  const guard = () => { if (!S.canWrite) { D.toast('You can view this tracker but not change it.', null, true); return false; } return true; };
+  const guard = () => { if (inClaude() && S.mode !== 'claude') { D.toast(S.err || 'Your DueDesk does not answer yet, so nothing was changed.', null, true); return false; } if (!S.canWrite) { D.toast('You can view this tracker but not change it.', null, true); return false; } return true; };
   const failed = (e) => { console.error(e); D.toast(e && e.code === 'full' ? 'That change was not saved: the storage of this device is full or turned off. Settings, Data and backup shows how to free some space.' : 'That change was not saved. Check the connection and try again.', null, true); return false; };
   /* a document that did not load must not be written: what is on screen are only the defaults, and they would take the place of the owner's own */
   const loaded = (...paths) => {
@@ -333,8 +332,13 @@
   const own = (doc) => { const at = D.nowISO(), f = Object.keys(doc).filter((k) => { const v = doc[k]; return v !== '' && v != null && v !== false && !(Array.isArray(v) && !v.length); }); return { me_at: at, mine: M.mark({}, f, at) }; };
   /* What the owner deletes or renames is remembered in meta/deleted, so neither a refresh nor an old file brings it back. */
   const readDel = async () => { if (S.mode === 'claude') { try { const s = await cdb.doc('meta/deleted').get(); return s.exists ? s.data() : {}; } catch (e) { if (!S.loaded['meta/deleted']) throw e; return S.deleted || {}; } } return (local.data.meta || {}).deleted || {}; };
-  const editDel = async (fn) => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); };
-  const bury = (paths) => { const L = paths.filter((p) => p.indexOf('/demo-') < 0); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
+  /* The list is read, changed and written back whole, so a second change waits for the one before it: two deletions close together would else leave one mark. It does not wait for ever */
+  let delQ = Promise.resolve(); const editDel = (fn) => (delQ = Promise.race([delQ.catch(() => {}), new Promise((r) => setTimeout(r, 1e4))]).then(async () => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); }));
+  /* is this item of the store sample data? And is there anything here that is not? */
+  const serOf = (s) => S.series.find((r) => r.id === s || r.key === s), COLL_OF = { tasks: 'tasks', events: 'events', series: 'series', mail: 'mailDocs', news: 'news', alerts: 'alerts' };
+  D.isDemo = (c, x) => !!x && M.isSample(c, x.id, x, serOf);
+  D.hasOwn = () => Object.keys(COLL_OF).some((c) => S[COLL_OF[c]].some((x) => !D.isDemo(c, x))) || !!(S.review && !S.review.demo);
+  const bury = (paths) => { const L = paths.filter((p) => { const i = p.indexOf('/'), c = p.slice(0, i), id = p.slice(i + 1); return !M.isSample(c, id, (S[COLL_OF[c]] || []).find((x) => x.id === id), serOf); }); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
   const unbury = (paths) => editDel((d) => M.unbury(d, paths));
   /* brought back after a deletion: while two copies are in step it needs a time after that deletion, else the other copy deletes it again */
   const again = (doc) => (D.syncOn() ? Object.assign({}, doc, { me_at: D.isoOf(Math.max(D.now() + 1000, M.sync.last(doc) + 2000)) }) : doc), drop = async (path) => { if (D.syncOn()) await bury([path]); await D.db.del(path); };
@@ -400,7 +404,7 @@
   };
   A.unpatchMailRow = (row, was, wrote, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId), live = doc && arr(doc.rows).find((r) => r.id === row.id), p = live && back(was, Array.isArray(wrote) ? Object.fromEntries(wrote.map((k) => [k, live[k]])) : wrote, live); if (!doc) return Promise.resolve(false); if (!p) { D.toast(LATER); return Promise.resolve(false); } delete p.me_at; for (const k of Object.keys(p.mine)) if (!p.mine[k]) delete p.mine[k]; return save(() => D.db.update('mail/' + doc.id, { rows: arr(doc.rows).map((r) => (r.id === row.id ? Object.assign({}, r, p) : r)) }), msg); };
   A.patchSeries = (r, patch, msg) => save(() => D.db.update('series/' + r.id, stamp(r, patch)), msg);
-  A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(f))), 'Routine added'); };
+  A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').replace(/^demo-/, 'my-demo-').slice(0, 40) || uid('s'); /* an id that begins with demo- is sample data to 3.8.2 */ const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(Object.assign({ active: true }, f)))), 'Routine added'); };
   A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, again(was)); await unbury(all); }, 'Routine restored')); };
   const goneNow = (was, now) => ({ out: was.filter((x) => x && !now.includes(x)), back: now.filter((x) => x && !was.includes(x)) });
   /* a list in the settings: the screen follows at once, so the next change starts from this one, and goes back when it could not be stored */
@@ -459,31 +463,38 @@
   /* ---------- backup, import, a file for Claude ---------- */
   const isDocs = (x) => !!x && typeof x === 'object' && !Array.isArray(x), NOT_DATA = /^(procedure|helper)/;
   const dataOf = (obj) => (isDocs(obj) && isDocs(obj.data) ? obj.data : isDocs(obj) ? obj : null);
-  /* o.noDemo leaves the sample data out: a phone's own tasks on their way to the DueDesk inside Claude */
-  D.exportAll = async function (o) { const data = JSON.parse(JSON.stringify(await D.db.all())); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k];
+  /* A file of DueDesk holds at least one document in a place that DueDesk has. "config" is in the files of many programs, so there the name of the document counts too */
+  D.isFile = (obj) => { const d = dataOf(obj), docs = (c) => (d && isDocs(d[c]) ? Object.keys(d[c]).filter((k) => isDocs(d[c][k])) : []); return !!d && ((obj.app === 'duedesk' && COLLS.some((c) => isDocs(d[c]))) || ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox'].some((c) => docs(c).length) || docs('config').some((k) => ['workspace', 'categories', 'rules', 'holidays', 'additions'].includes(k))); };
+  /* What of a file can come in. An id is part of a path, so it holds no slash, and a few words belong to the language of this page itself. A day that does not exist is left out and its item comes in without it; an event is nothing without its day. left says what stayed out */
+  const usable = function (obj) {
+    const src = dataOf(obj) || {}, data = {}, left = [], note = (d, id, v) => left.push((v ? v + ' in ' : '') + '"' + (clean(d && d.title) || id).slice(0, 60) + '"');
+    for (const c of COLLS) { if (!isDocs(src[c])) continue; data[c] = {}; for (const id of Object.keys(src[c])) { const d = src[c][id]; if (!isDocs(d)) continue; if (id.includes('/') || id in {}) { note(d, id); continue; }
+      const x = (data[c][id] = JSON.parse(JSON.stringify(d))); for (const k of c === 'tasks' ? DAYS : c === 'events' || c === 'alerts' ? ['date', 'due'] : []) { const v = clean(x[k]); if (!v || dayIn(v)) continue; note(d, id, v.slice(0, 30)); delete x[k]; if (c === 'events' && !dayIn(x.start)) { delete data[c][id]; break; } } } }
+    return { data, left };
+  };
+  D.exportAll = async function (o) { let data = JSON.parse(JSON.stringify(await D.db.all())); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k];
     if (o && o.noDemo) {
-      for (const c of Object.keys(data)) for (const id of Object.keys(data[c] || {})) if (id.indexOf('demo-') === 0 || (c === 'tasks' && String(data[c][id].series).indexOf('demo-') === 0) || (c !== 'config' && data[c][id] && data[c][id].demo)) delete data[c][id];
-      const cfg = data.config || {}; for (const k of ['rules', 'holidays']) if (cfg[k] && Array.isArray(cfg[k].items)) cfg[k].items = cfg[k].items.filter((x) => !x || !x.demo); if (cfg.workspace) cfg.workspace.demo = false;
+      data = M.withoutSample(data); if (data.config && data.config.workspace) data.config.workspace.demo = false;
     }
     return { app: 'duedesk', kind: 'backup', version: 3, exported: D.nowISO(), data }; };
   /* A backup holds a whole DueDesk; an update from Claude holds only what a review found. Files from before 3.1 do not say which, but only a backup has the workspace in it. */
   D.fileKind = (obj) => { const d = dataOf(obj); if (!d) return ''; if (obj.kind === 'backup' || obj.kind === 'update') return obj.kind; if (obj.kind) return 'update'; return isDocs(d.config) && isDocs(d.config.workspace) ? 'backup' : 'update'; };
   /* what an import would do, without doing it */
   D.planImport = async function (obj) {
-    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file');
+    if (!D.isFile(obj)) throw new Error('Not a DueDesk file'); const { data, left } = usable(obj);
     const base = await D.db.all(), P = M.plan(base, data, { kind: D.fileKind(obj), now: D.nowISO(), exported: String((obj && obj.exported) || ''), tz: D.tz }), sum = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
     let writes = P.writes; if (S.mode === 'local') { const old = new Set(M.stale(P.data, D.TODAY)); writes = writes.filter((w) => !old.has(w.path)); }
     const isNew = (w) => w.op === 'set' && !(base[w.path.split('/')[0]] || {})[w.path.slice(w.path.indexOf('/') + 1)], added = writes.filter(isNew);
-    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
+    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), left, all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
   };
-  D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '');
+  D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '') + (r.maybe && r.maybe.length ? ' ' + plural(r.maybe.length, 'new task') + (r.maybe.length === 1 ? ' looks' : ' look') + ' like one you had, so both are here.' : '');
   /* mode "replace" puts a backup in the place of everything here (this device only); any other mode merges, and a merge never removes anything */
   D.importAll = async function (obj, mode) {
-    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file'); if (D.synced() && mode !== 'own') { D.toast('This phone follows your DueDesk in Claude. Import the file there.', null, true); throw new Error('This phone follows DueDesk in Claude'); }
+    if (!D.isFile(obj)) throw new Error('Not a DueDesk file'); if (D.synced() && mode !== 'own') { D.toast('This phone follows your DueDesk in Claude. Import the file there.', null, true); throw new Error('This phone follows DueDesk in Claude'); }
     const was = S.mode === 'local' ? Object.assign({}, local.data) : null, undo = was ? async () => { local.write(COLLS, (d) => { for (const c of COLLS) d[c] = was[c] || {}; }); } : null;
     if (mode === 'replace' && S.mode === 'local') {
       if (D.fileKind(obj) !== 'backup') throw new Error('Only a backup can replace what is here');
-      let n = 0; const next = {}; for (const c of COLLS) { next[c] = {}; if (isDocs(data[c])) for (const id of Object.keys(data[c])) if (isDocs(data[c][id]) && !(c === 'config' && NOT_DATA.test(id))) { next[c][id] = JSON.parse(JSON.stringify(data[c][id])); n++; } }
+      let n = 0; const next = {}, { data } = usable(obj); for (const c of COLLS) { next[c] = {}; for (const id of Object.keys(data[c] || {})) if (!(c === 'config' && NOT_DATA.test(id))) { next[c][id] = data[c][id]; n++; } }
       local.write(COLLS, (d) => { for (const c of COLLS) d[c] = next[c]; });
       return { n, added: n, updated: 0, gone: 0, kept: 0, replaced: true, undo };
     }
@@ -494,15 +505,15 @@
   /* The installed copy cannot be reached by Claude, so it hands over one file: what is open, what was closed lately, 30 days of mail,
      the owner's rules and messages, and the instructions Claude follows (14-procedure). The answer comes back as an update file. */
   D.fileForClaude = async function () {
-    const all = await D.db.all(), T = D.TODAY, day = (x) => String(x || '').slice(0, 10), pick = (c, f) => { const o = {}; for (const id of Object.keys(all[c] || {})) if (f(all[c][id], id)) o[id] = all[c][id]; return o; }, ws = Object.assign({}, (all.config || {}).workspace);
+    const all = M.withoutSample(await D.db.all()), T = D.TODAY, day = (x) => String(x || '').slice(0, 10), pick = (c, f) => { const o = {}; for (const id of Object.keys(all[c] || {})) if (f(all[c][id], id)) o[id] = all[c][id]; return o; }, ws = Object.assign({}, (all.config || {}).workspace);
     const cfg = {}; for (const k of ['rules', 'categories', 'holidays', 'additions']) if ((all.config || {})[k]) cfg[k] = all.config[k];
     cfg.workspace = { name: ws.name, owner: ws.owner, tz: D.tz, spaces: S.ws.spaces, accounts: S.ws.accounts, workdays: S.ws.workdays };
     if (!cfg.categories) cfg.categories = { items: S.catNames.map((n) => ({ name: n, about: S.catAbout[n] || '' })) };
-    const data = { tasks: pick('tasks', (t, id) => id.indexOf('demo-') !== 0 && (!t.status || t.status === 'open' || day(t.closed) >= D.addDays(T, -60))), events: pick('events', (e) => day(e.date || e.start) >= D.addDays(T, -7)), series: all.series || {}, mail: pick('mail', (m) => day(m.date) >= D.addDays(T, -30)), alerts: pick('alerts', (a) => a.status !== 'resolved' || day(a.date) >= D.addDays(T, -30)), inbox: all.inbox || {}, config: cfg, meta: { review: (all.meta || {}).review || {}, deleted: (all.meta || {}).deleted || {} } };
+    const data = { tasks: pick('tasks', (t) => (!t.status || t.status === 'open' || day(t.closed) >= D.addDays(T, -60))), events: pick('events', (e) => day(e.date || e.start) >= D.addDays(T, -7)), series: all.series || {}, mail: pick('mail', (m) => day(m.date) >= D.addDays(T, -30)), alerts: pick('alerts', (a) => a.status !== 'resolved' || day(a.date) >= D.addDays(T, -30)), inbox: all.inbox || {}, config: cfg, meta: { review: (all.meta || {}).review || {}, deleted: (all.meta || {}).deleted || {} } };
     return { app: 'duedesk', kind: 'for-claude', version: 3, exported: D.nowISO(), read_me_first: D.BY_HAND || '', data };
   };
   /* the way out when the device is full: mail summaries older than a week, except those an open task needs */
-  D.freeSpace = function () { const old = M.stale(local.data, D.addDays(D.TODAY, 23)); try { if (old.length && D.synced()) D.syncLet(old); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
+  D.freeSpace = function () { const old = M.stale(local.data, D.TODAY, 7); try { if (old.length && D.synced()) D.syncLet(old); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
   D.wipeLocal = function () { for (const c of COLLS) { local.data[c] = {}; try { localStorage.removeItem(LS + c); } catch (e) { /* ignore */ } } pull(); };
   D.WS_D = WS_D; D.CATS_D = CATS_D;
   derive();

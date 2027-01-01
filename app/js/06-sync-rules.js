@@ -15,8 +15,8 @@
     const BOTH = ['tasks', 'events', 'series', 'alerts', 'inbox'], MAIL = ['mail', 'news'];
     Y.DOWN = ['config/workspace', 'config/categories', 'config/rules', 'config/holidays', 'config/logo', 'meta/review', 'meta/weather', 'stats/weeks']; Y.COLLS = BOTH.concat(MAIL, ['config', 'meta', 'stats']);
     const coll = (p) => p.slice(0, p.indexOf('/')), down = (p) => Y.DOWN.includes(p);
-    /* sample data never travels, nor do the tasks that its four routines opened (15-sample.js); mail summaries only when the owner wants them there */
-    Y.sample = (path) => path.indexOf('/demo-') > 0 || /^tasks\/R-demo-(weekly-report|monthly-statement|timesheet|backup-check)-/.test(path);
+    /* sample data never travels, nor do the tasks that its routines opened (15-sample.js); mail summaries only when the owner wants them there */
+    Y.sample = M.samplePath;
     Y.travels = (path, o) => { const c = coll(path); return !Y.sample(path) && (BOTH.includes(c) || down(path) || (MAIL.includes(c) && !(o && o.mail === false))); };
 
     /* ---------- one text for one content ---------- */

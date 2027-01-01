@@ -46,5 +46,5 @@ window.D.BY_HAND = [
  "- `opened` of a new task is the day of the first message about it. Leave it out for something that began today.",
  "- Write an event's `start` and `end` with the day and the offset, as above. A whole day has `\"all_day\": true` and only `date`. An event that is no longer in a calendar you read in full gets `\"status\": \"cancelled\"`; a calendar that shows nothing at all cancels nothing, and events with `source: \"mine\"` are the owner's.",
  "- Dates are `YYYY-MM-DD`. Leave a date out when you did not read one. To clear a field on purpose, set it to `null`.",
- "- Give every task a short `key` that will still fit next month. It is how the next update finds the task again."
+ "- Give every task a short `key`. It is how the next update finds the task again, so it stays the same for as long as that work is open. For work that comes back, put the month, the week or the number in it: `rent-2027-01`, `invoice-118`. Two pieces of work never share a key."
 ].join('\n');

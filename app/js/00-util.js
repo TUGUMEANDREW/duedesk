@@ -32,8 +32,9 @@
   const ZONE = /(Z|[+-]\d{2}:?\d{2})$/i;
   D.dayOf = (iso) => { if (!iso) return ''; const m = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(String(iso)); if (m && (m[0].length === 10 || !ZONE.test(String(iso)))) return m[1]; try { const p = partsOf(new Date(iso), D.tz); return p.year + '-' + p.month + '-' + p.day; } catch (e) { return ''; } };
   D.hmOf = (iso) => { const s = String(iso || ''); if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const m = /(?:^|[T ])(\d{1,2}):(\d{2})/.exec(s); if (m && !ZONE.test(s)) return m[1].padStart(2, '0') + ':' + m[2]; try { const p = partsOf(new Date(iso), D.tz); return p.hour + ':' + p.minute; } catch (e) { return ''; } };
-  D.isYMD = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
   const utc = (y) => new Date(y + 'T12:00:00Z');
+  /* a day that exists: 2027-02-31 and 2027-13-45 are none */
+  D.isYMD = (s) => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && (Number(s.slice(8)) < 29 || utc(s).getUTCDate() === Number(s.slice(8)));
   D.addDays = (y, n) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   D.addMonths = (y, n) => { const d = utc(y.slice(0, 7) + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
   D.diff = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
@@ -224,7 +225,7 @@
       else if (WD[l] != null && dayOk(i, l)) date = nextDow(D.TODAY, WD[l], false);
       else if (/^\d{1,2}$/.test(l) && MN[D.lc(words[i + 1] || '').replace(/[,.]$/, '')] != null && monOk(i, D.lc(words[i + 1]).replace(/[,.]$/, ''), 2)) { const y = /^\d{4}$/.test(words[i + 2] || '') ? Number(words[i + 2]) : 0; date = mkDate(Number(l), MN[D.lc(words[i + 1]).replace(/[,.]$/, '')], y); n = y ? 3 : 2; }
       else if (MN[l] != null && /^\d{1,2}$/.test((words[i + 1] || '').replace(/[,.]$/, '')) && monOk(i, l, 2)) { date = mkDate(Number(words[i + 1].replace(/[,.]$/, '')), MN[l], 0); n = 2; }
-      else if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(l))) date = l;
+      else if (D.isYMD(l)) date = l;
       if (date) {
         const prev = D.lc(words[i - 1] || '');
         if (prev === 'open' || prev === 'opens' || prev === 'from') { out.opens = date; take(i - 1, n + 1); i -= 2; }

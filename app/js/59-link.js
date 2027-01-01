@@ -35,7 +35,7 @@
   D.linked = () => (P.link && !P.sync && D.canLink() ? D.linkFind(P.link).url : '');
   D.linkOpen = function () { const u = D.linked(); if (!u) return false; let ok = false; try { ok = !!H().openTab(u); } catch (e) { ok = false; } if (!ok) D.toast('No browser on this phone could open the link.', null, true); return ok; };
   /* tasks that live only in this phone, sample data left out */
-  const own = () => S.tasks.filter((t) => t.id.indexOf('demo-') !== 0 && String(t.series || '').indexOf('demo-') !== 0).length;
+  const own = () => S.tasks.filter((t) => !D.isDemo('tasks', t)).length;
 
   /* ---------- the window where the link goes in ---------- */
   const SAY = { none: 'That is not a link to Claude. The link of your DueDesk starts with https://claude.ai/', claude: 'That is a Claude link, but not the link of a DueDesk page. Open your DueDesk in Claude and copy its link: it has the word "artifact" in it.' };
