@@ -116,7 +116,7 @@ For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stay
 | What you see | What to do |
 |---|---|
 | Publishing or the database write is refused | Read the reason, try once more. If it is refused again, tell them what was refused in one sentence and stop. Do not build another page in its place |
-| No Node in this session | Send the files in `database/` one by one as `config/app`, `config/procedure_duedesk` and `config/helper_duedesk`. For a collection, use the "If you cannot run scripts" part of the procedure |
+| No Node in this session | **A new DueDesk:** send the files in `database/` one by one as `config/app`, `config/procedure_duedesk` and `config/helper_duedesk`. **An update:** send only `config/procedure_duedesk` and `config/helper_duedesk`, and in `config/app` change only `version`, as step 4 of the update says. Never write `database/app.json` over a `config/app` that exists: it is an empty start, and would take away their scheduled tasks, their times and the connection to their phone. For a collection, use the "If you cannot run scripts" part of the procedure |
 | The page says "This view is not signed in to the tracker database" | They opened it signed out. Ask them to open the link while signed in to Claude |
 | `mail_check` says the certificate is not in order, or no server was found | Pass on its `what_to_do`. The IT person of their company knows the answer |
 | Their computer is off a lot, and they still want work mail each morning | If their workplace allows it, they can let that mailbox forward a copy to one that Claude connects to by itself (Gmail, Outlook). Then set that account to off, since its mail arrives in the other one |
