@@ -59,7 +59,7 @@ def setup(c):
     y = min(y, top - fh) - 17
     # 3
     top = y; y = big(c, 3, 'Answer the questions, then press Start collecting', y)
-    y = P(c, '<b>a.</b> Open the link. DueDesk asks for its name, your areas of life, your accounts, <b>when your tasks should be ready</b>, and what you track. Press <b>Continue</b> after each.<br/>'
+    y = P(c, '<b>a.</b> Open the link. DueDesk asks for its name, your areas of life, your accounts, <b>when Claude should collect your tasks</b>, and what you track. Press <b>Continue</b> after each.<br/>'
              '<b>b.</b> The last step shows your accounts. Press the button beside one that is not connected yet, such as <b>Connect Gmail</b> (%s). A company\'s own mailbox has none there: do %s later.<br/>'
              '<b>c.</b> Press <b>Start collecting</b>. If Claude asks whether DueDesk may use "Claude Code Remote", approve it.' % (pg('mail'), pg('pcmail')), tx, y - 2, tw, style(size=9.8, lead=15))
     y = P(c, 'Claude now reads your mail, and from then on at your time. You do not go back to the chat. If it did not start, the page says why, with <b>Try again</b> (%s).' % pg('fix') + '', tx, y - 6, tw, 'cell')

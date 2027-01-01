@@ -47,6 +47,8 @@
     const now = D.startsNow(); if (!now) return D.timesWords(); const say = (x) => x.at + (x.tz !== D.tz ? ' (' + x.tz.replace(/_/g, ' ') + ' time)' : ''), days = (x) => D.dayWords(x.days), [a, b] = now.L;
     return !b || (say(a) === say(b) && days(a) === days(b)) ? days(a) + ' at ' + say(a) : days(a) + ' at ' + say(a) + ', and ' + D.names(D.pcAccounts()) + (days(a) === days(b) ? '' : ' ' + D.lcFirst(days(b))) + ' at ' + say(b);
   };
+  /* the same for the task on the computer alone, also before it is made */
+  D.workStarts = () => { const x = readCron(had(true)); return D.times().auto && x ? D.dayWords(x.days) + ' at ' + x.at : D.timesWords(); };
   /* Collections that should have happened since that day. One counts an hour and a half after its start, because a collection can take more than an hour,
      and the last one does not count while Claude is still reading */
   D.missed = (day) => {

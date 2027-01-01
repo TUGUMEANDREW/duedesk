@@ -360,7 +360,7 @@ def other_ways(c):
 
 def first_run(c):
     page(c, PG['first'], 'First steps', SLAB)
-    y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Inside Claude, step 4 asks <b>when your tasks should be ready</b>, and step 6 is <b>Start collecting</b> (%s).' % pg('claude'))
+    y = h1(c, 'First run: six steps and a tour', H - 62, 'The first time DueDesk opens it asks a few short questions. Every answer can be changed later in Settings. Inside Claude, step 4 asks <b>when Claude should collect your tasks</b>, and step 6 is <b>Start collecting</b> (%s).' % pg('claude'))
     y -= 16
     gap = 16
     w = (CW - 2 * gap) / 3

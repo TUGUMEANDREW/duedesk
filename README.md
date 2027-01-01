@@ -38,8 +38,8 @@ paid Claude plan. Set it up inside Claude in three steps:
    choose the zip, then press **Create project**. Do not unzip it first.
 2. In the message box of that project, send: *Set up DueDesk for me from this zip, and make its scheduled task.*
 3. Open the link Claude gives you, answer the questions and press **Start
-   collecting**. One of the questions is on which days, and at what time, your
-   tasks should be ready.
+   collecting**. One of the questions is on which days, and at what time, Claude
+   should collect your tasks.
 
 The guide in the zip (**START HERE - DueDesk guide.pdf**) has a table of contents,
 shows each step with a picture, and explains how to install DueDesk on Windows,
