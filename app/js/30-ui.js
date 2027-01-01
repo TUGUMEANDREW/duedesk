@@ -126,8 +126,21 @@
   };
 
   /* ---------- popovers and dialogs ---------- */
-  const layer = () => D.$('#layer');
-  D.closePop = () => { if (ui.pop) { ui.pop.remove(); ui.pop = null; document.removeEventListener('pointerdown', popOut, true); } };
+  const layer = () => D.$('#layer'); let byKey = false; /* the last thing used: a key, or the mouse or a finger */
+  /* A control that is drawn again is a new one. It is found by its id, else by its row and its place there, else by its words, so the keyboard can go on from where it was.
+     When its row has left the list, the row that took its place is next. */
+  const CTL = 'button, a[href], input, select, textarea, summary, [tabindex="0"]', rowMain = (r) => (r.matches('[tabindex="0"]') ? r : r.querySelector('.row-b, [tabindex="0"]') || r.querySelector('button'));
+  const spot = (a) => {
+    if (!a || a === document.body || !a.closest) return null; if (a.id) return () => document.getElementById(a.id);
+    const root = a.closest('#layer .scrim, #side, #mtop, #bnav, #pane, #spanel, #peek, #bulk'); if (!root) return () => a;
+    const say = (e) => e.tagName + (e.getAttribute('aria-label') || e.textContent || '').replace(/\d+/g, ''), all = (r) => Array.from(r.querySelectorAll(CTL)), rows = () => Array.from(root.querySelectorAll('[data-id][data-type]')), row = a.closest('[data-id][data-type]'), key = root.dataset.key, name = say(a);
+    if (row && root.contains(row)) { const at = rows().indexOf(row), i = row === a ? -1 : all(row).indexOf(a), same = (r) => r.dataset.id === row.dataset.id && r.dataset.type === row.dataset.type, n = rows().filter(same).indexOf(row);
+      return () => { const now = rows(), r = now.filter(same)[n] || now.find(same); if (r) return i < 0 ? rowMain(r) : all(r)[i] || rowMain(r); return key === root.dataset.key && now.length ? rowMain(now[Math.min(at, now.length - 1)]) : null; }; }
+    const i = all(root).indexOf(a); return () => { const now = all(root), L = now.filter((e) => say(e) === name); return L.length ? L.reduce((p, q) => (Math.abs(now.indexOf(q) - i) < Math.abs(now.indexOf(p) - i) ? q : p)) : key === root.dataset.key && now[i] && now[i].tagName === a.tagName ? now[i] : null; };
+  };
+  /* back to where it was, but only when nobody else has it, and never into a text box on a phone: that would open its keyboard */
+  const lost = () => !document.activeElement || document.activeElement === document.body, goBack = (f) => { const e = f && lost() ? f() : null; if (e && e.isConnected && !(e.matches('input, textarea') && window.matchMedia('(pointer: coarse)').matches)) e.focus({ preventScroll: true }); };
+  D.closePop = () => { if (ui.pop) { const f = ui.pop.contains(document.activeElement) && ui.popBack; ui.pop.remove(); ui.pop = null; document.removeEventListener('pointerdown', popOut, true); if (f) goBack(f); } };
   function popOut(ev) { if (ui.pop && !ui.pop.contains(ev.target) && !(ui.popAnchor && ui.popAnchor.contains(ev.target))) { const f = ui.pop.querySelector('input[type=date]'); if (f && f.__leave) f.__leave(); D.closePop(); } }
   /* A date box in a small window. The calendar of the browser gives a whole date at once. Typing gives one after every key, and a click in a date that is
      half typed completes it, so once a key was used the date waits for Enter, or for a click elsewhere. Escape leaves things as they were. */
@@ -140,22 +153,22 @@
   D.pop = function (anchor, build, opts) {
     const same = ui.pop && ui.popAnchor === anchor; D.closePop(); if (same) return;
     const el = h('div', { class: 'pop', role: 'menu' }); build(el, D.closePop);
-    layer().append(el); ui.pop = el; ui.popAnchor = anchor;
+    layer().append(el); ui.pop = el; ui.popAnchor = anchor; ui.popBack = spot(anchor);
     const a = anchor.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
     let x = opts && opts.right ? a.right - w : a.left, y = a.bottom + 6;
     if (x + w > vw - 8) x = vw - w - 8; if (x < 8) x = 8;
     if (y + hh > vh - 8) y = Math.max(8, a.top - hh - 6);
     el.style.left = x + 'px'; el.style.top = y + 'px';
     setTimeout(() => document.addEventListener('pointerdown', popOut, true), 0);
-    const f = el.querySelector('input, button'); if (f && !(opts && opts.noFocus)) f.focus();
+    const f = el.querySelector('input, button'); if (f && (byKey || !(opts && opts.noFocus))) f.focus(); /* opened with a key, it goes on with the keys */
   };
   D.mi = (label, onClick, o) => h('button', { type: 'button', class: 'mi' + (o && o.danger ? ' dg' : ''), role: o && o.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': o && o.checked != null ? String(!!o.checked) : null, on: { click: () => { if (!(o && o.keep)) D.closePop(); onClick(); } } },
     o && o.icon ? ic(o.icon, 'sm') : o && o.dot ? h('i', { class: 'dot', style: '--c:' + o.dot }) : null, h('span', { text: label }), o && o.right != null ? h('span', { class: 'r', text: o.right }) : o && o.checked ? ic('check', 'sm') : null);
-  D.closeDlg = () => { if (ui.dlg) { ui.dlg.remove(); ui.dlg = null; ui.dlgBuild = null; const f = ui.dlgEnd; ui.dlgEnd = null; if (f) f(); } };
+  D.closeDlg = () => { if (ui.dlg) { ui.dlg.remove(); ui.dlg = null; ui.dlgBuild = null; goBack(ui.dlgBack); const f = ui.dlgEnd; ui.dlgEnd = null; if (f) f(); } };
   /* the first questions stay until they are answered: a slip of the mouse or a key must not lose the answers */
   D.firstAsk = () => !!ui.dlg && !S.ws.setupDone && !S.tasks.length && !!ui.dlg.querySelector('.ob');
   D.dialog = function (build, cls) {
-    D.closeDlg(); D.closePop();
+    D.closePop(); D.closeDlg(); ui.dlgBack = spot(document.activeElement);
     const box = h('div', { class: cls || 'dlg', role: 'dialog', 'aria-modal': 'true' });
     const sc = h('div', { class: 'scrim', on: { pointerdown: (ev) => { if (ev.target === sc && !D.firstAsk()) D.closeDlg(); } } }, box);
     ui.dlg = sc; ui.dlgBuild = () => { box.textContent = ''; build(box, D.closeDlg); };
@@ -164,7 +177,7 @@
     return box;
   };
   /* only a window that shows how the collection stands; a form that is being filled in stays as it is */
-  const redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, id = a && a.id; ui.dlgBuild(); if (id) { const e = document.getElementById(id); if (e) e.focus(); } } };
+  const redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, f = ui.dlg.contains(a) ? spot(a) : null; ui.dlgBuild(); const e = f && f(); if (e) e.focus({ preventScroll: true }); } };
   D.ask = function (title, body, okLabel, onOk, danger) {
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: title })), h('div', { class: 'dlg-b' }, h('p', { text: body, style: 'color:var(--ink-2)' })), h('div', { class: 'dlg-f' }, h('button', { type: 'button', class: 'btn', text: 'Cancel', on: { click: close } }), h('button', { type: 'button', class: 'btn ' + (danger ? 'dg' : 'pr'), 'data-focus': '1', text: okLabel, on: { click: () => { close(); onOk(); } } }))); });
   };
@@ -645,16 +658,16 @@
   D.redrawDlg = function () { dlgToo = true; D.render(); };
   {
     const on = (t, f) => window.addEventListener(t, f, { capture: true, passive: true }), list = (ev) => { const e = ev.target, l = e && e.closest ? e.closest(LISTS) : null; if (l && !ui.drawing) { listEl = l; listAt = Date.now(); } return l; }, down = (gap) => { press.on = true; press.at = Date.now(); press.up = 0; press.gap = gap; }, free = () => { press.on = false; look(); }, up = () => { if (press.on && !press.up) press.up = Date.now(); };
-    on('pointerdown', (ev) => { down(ev.pointerType === 'mouse' ? 100 : 400); typedAt = 0; if (!list(ev)) listEl = null; }); on('pointerup', up); on('pointercancel', free); on('click', () => { if (!press.on) listEl = null; free(); }); /* a click without a press: a list that closed */ on('blur', (ev) => { if (ev.target === window) free(); });
+    on('pointerdown', (ev) => { byKey = false; down(ev.pointerType === 'mouse' ? 100 : 400); typedAt = 0; if (!list(ev)) listEl = null; }); on('pointerup', up); on('pointercancel', free); on('click', () => { if (!press.on) listEl = null; free(); }); /* a click without a press: a list that closed */ on('blur', (ev) => { if (ev.target === window) free(); });
     on('pointermove', (ev) => { if (!ev.buttons) up(); }); /* released outside the window */
-    on('keydown', (ev) => { if (ev.key === ' ' && !ev.repeat && ev.target.closest && ev.target.closest('button, summary, input[type=checkbox]')) down(100); list(ev); if (['Enter', 'Escape', 'Tab'].includes(ev.key)) { typedAt = 0; listEl = null; } }); on('keyup', up);
+    on('keydown', (ev) => { byKey = true; if (ev.repeat && ev.key === 'Enter' && ev.target.matches && ev.target.matches('div[role=button], tr')) { ev.stopPropagation(); return; } /* a key that is still held from the row before */ if (ev.key === ' ' && !ev.repeat && ev.target.closest && ev.target.closest('button, summary, input[type=checkbox]')) down(100); list(ev); if (['Enter', 'Escape', 'Tab'].includes(ev.key)) { typedAt = 0; listEl = null; } }); on('keyup', up);
     on('input', (ev) => { if (ev.target.matches && !ev.target.matches(LISTS)) typedAt = Date.now(); }); on('change', () => { listEl = null; typedAt = 0; }); on('focusout', (ev) => { if (ev.target === listEl) listEl = null; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { listEl = null; typedAt = 0; free(); } });
   }
   D.renderNow = function () { ui.drawing = true; try { drawAll(); } finally { ui.drawing = false; } };
   const drawAll = function () {
     const app = D.$('#app'), pane = D.$('#pane'); if (!app) return;
-    const a = document.activeElement, keepId = a && a.id && !(ui.dlg && ui.dlg.contains(a)) && !(ui.pop && ui.pop.contains(a)) ? a.id : '', ss = keepId && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+    const a = document.activeElement, out = a && a !== document.body && !(ui.dlg && ui.dlg.contains(a)) && !(ui.pop && ui.pop.contains(a)), keepId = out && a.id ? a.id : '', back = out ? spot(a) : null, pk = D.$('#peek'), was = pk && !pk.hidden ? pk.dataset.id : '', ss = keepId && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
     const key = ui.tab + '|' + (P.sub[ui.tab] || '') + '|' + ui.view, top = pane.dataset.key === key ? pane.scrollTop : 0;
     app.className = 'app' + (D.railOn() ? ' rail' : '') + (ui.drawer ? ' drawer' : '') + (ui.panel ? ' panel' : ''); if (D.hideTip) D.hideTip(); D.applyBrand();
     const places = keepPlaces(pane.dataset.key && pane.dataset.key.split('|')[0] === ui.tab ? pane : null); buildSide(); buildMobile();
@@ -675,6 +688,9 @@
     if (D.buildPanel) D.buildPanel(); if (typed2 && sp.isConnected) typed2(); if (!D.buildPeek() && pane.scrollTop !== top) pane.scrollTop = top; /* an item open under its row makes the list longer */ places(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
     D.$('#fab').hidden = !!ui.sel || !!ui.panel || !!ui.multi || ui.tab === 'setup' || ui.tab === 'insights' || ui.tab === 'guide';
     if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) { e.focus({ preventScroll: true }); if (ss && e.setSelectionRange) { try { e.setSelectionRange(ss[0], ss[1]); } catch (er) { /* not a text field */ } } } }
+    else if (back && lost()) { const e = back(); if (e) e.focus({ preventScroll: true }); }
+    /* an item that closes gives the keyboard back to its row, or to what opened it */
+    if (!was && !pk.hidden) ui.peekBack = back; else if (was && pk.hidden && (lost() || a === pk || pk.contains(a))) { const r = D.$$('#pane [data-id][data-type]').find((e) => e.dataset.type + e.dataset.id === was); goBack(() => (r ? rowMain(r) : ui.peekBack && ui.peekBack())); }
     if (ui.kb >= 0) { const rows = D.$$('#pane .row'); if (rows[ui.kb]) rows[ui.kb].classList.add('kb'); }
   };
   /* How wide the page may be, and how many columns it gets, follow the room there really is: the sidebar, the settings panel and a

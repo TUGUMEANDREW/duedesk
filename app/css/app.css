@@ -245,7 +245,7 @@ kbd { font: 500 11px/1 var(--f-ui); padding: 3px 6px; border: 1px solid var(--ru
 /* quick actions float over the end of the row on hover, so nothing in the row shifts */
 .row .acts { display: none; gap: 1px; position: absolute; right: calc(100% - 2px); top: 50%; transform: translateY(-50%); padding: 2px; background: var(--raise); border: 1px solid var(--rule-2); border-radius: var(--r-2); box-shadow: var(--shadow-1); z-index: 2; }
 .row-r:empty { display: none; }
-@media (hover: hover) { .row:hover .acts, .row:focus-within .acts { display: flex; } }
+@media (hover: hover) { .row:hover .acts, .row:has(:focus-visible) .acts { display: flex; } }
 .act { width: 30px; height: 30px; border-radius: var(--r-1); display: grid; place-items: center; color: var(--ink-3); flex: none; }
 .act:hover { background: var(--wash); color: var(--accent); }
 .act.on, .btn.gh.ico.on { color: var(--accent); }
