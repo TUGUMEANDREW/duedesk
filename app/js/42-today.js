@@ -20,10 +20,10 @@
   /* ---------- one block ---------- */
   const blk = function (id, label, list, draw, o) {
     o = o || {}; if (!list.length) return null;
-    const key = 't-' + id, shut = !!P.collapsed[key], n = Number(P.todayN) || (P.todayL.main.includes(id) && D.paneClass() === 'w3' ? 10 : 5), rest = list.length - n;
+    const key = 't-' + id, shut = !!P.collapsed[key], n = Number(P.todayN) || (P.todayL.main.includes(id) && D.paneClass() === 'w3' ? 10 : 5), rest = ui.lim[key] ? 0 : list.length - n;
     return h('section', { class: 'grp blk' + (o.late ? ' late' : ''), id: 'sec-' + key, 'data-blk': id },
       h('div', { class: 'bh' }, h('button', { type: 'button', class: 'grp-h', 'aria-expanded': String(!shut), on: { click: () => { P.collapsed[key] = !shut; D.savePrefs(); D.render(); } } }, ic('down', 'sm'), h('span', { text: label }), h('span', { class: 'n', text: list.length }), o.plus ? h('span', { class: 'plus', text: o.plus }) : null), o.act || null),
-      shut ? null : [list.slice(0, rest === 1 ? n + 1 : n).map(draw), rest > 1 ? h('button', { type: 'button', class: 'more', id: 'more-' + key, on: { click: o.go } }, rest + ' more in ' + o.where, ic('right', 'sm')) : null]);
+      shut ? null : [list.slice(0, ui.lim[key] ? list.length : rest === 1 ? n + 1 : n).map(draw), rest > 1 ? h('button', { type: 'button', class: 'more', id: 'more-' + key, on: { click: o.go || (() => { ui.lim[key] = 1; D.render(); }) } }, o.go ? rest + ' more in ' + o.where : 'Show ' + rest + ' more', ic(o.go ? 'right' : 'down', 'sm')) : null]);
   };
   const toTasks = (sub, f) => { ui.filt = Object.assign(D.blankFilt(), { cat: ui.tcat.slice() }, f); P.sub.tasks = sub; if (P.layout === 'matrix' || P.layout === 'board') D.savePrefs({ layout: 'list' }); D.go('tasks', { keepView: true }); ui.view = ''; };
 
@@ -84,7 +84,7 @@
 
     const task = (t) => D.taskRow(t), make = {
       start: () => { const c = D.startCard && D.startCard(); if (c) c.setAttribute('data-blk', 'start'); return c; },
-      focus: () => blk('focus', 'Focus', focus, task, { where: 'Tasks', go: () => toTasks('open', { pin: true }) }),
+      focus: () => blk('focus', 'Focus', focus, task), /* pinned tasks can be on any of the lists, so the rest shows here */
       over: () => blk('over', 'Overdue', over, task, { late: true, plus: inFocus(B.overdue), where: 'Tasks', go: () => toTasks('open', { due: 'overdue' }), act: over.length > 1 && !(S.ws.score.on && !P.todayL.off.includes('score')) ? h('button', { type: 'button', class: 'lk', id: 'go-backlog', title: 'One at a time, with one key each (B)', on: { click: () => D.backlog(over) } }, 'Clear them one by one') : null }),
       today: () => blk('today', 'Due today', today, task, { plus: inFocus(B.today), where: 'Tasks', go: () => toTasks('open', { due: 'today' }) }), ev: () => blk('ev', 'Events today', evs, (e) => D.eventRow(e), { where: 'Events', go: () => D.go('events') }),
       mail: () => blk('mail', 'Mail to answer', mail, (r) => D.mailRow(r, { date: true }), { where: 'Mail', go: () => { P.sub.mail = 'action'; D.go('mail'); } }), wait: () => blk('wait', 'Waiting, past due', wait, task, { plus: inFocus(wait0), where: 'Waiting', go: () => toTasks('waiting', { due: 'overdue' }) }), alerts: () => blk('alerts', 'Open alerts', alerts, (a) => D.alertRow(a), { where: 'Alerts', go: () => D.go('alerts') }),
@@ -101,8 +101,9 @@
     const main = col('main'), second = col('second'), side = col('side'); side.setAttribute('role', 'complementary'); side.setAttribute('aria-label', 'At a glance');
     if (!main.querySelector('.grp') && !second.querySelector('.grp')) {
       const nx = B.week.concat(B.nextweek, B.later.filter((t) => t.due)).filter(okT).slice(0, 5), el = D.elsewhere((sp) => S.tasks.filter((t) => t.area === sp && (D.overdue(t) || (D.live(t) && D.mine(t) && t.due === T))).length);
-      main.append(F.length ? D.empty('Nothing in ' + F.map((c) => c || 'No category').join(' or ') + ' today', 'Clear the category to see the rest.', D.btn('Show all', () => { ui.tcat = []; D.render(); })) : el ? D.empty('Nothing needs you in ' + ui.space + ' today', D.cap(el.text) + '.', el.btn) : (D.syncEmpty && D.syncEmpty()) || D.empty('A clean page', S.tasks.length ? 'Nothing open is due. Add something, or enjoy the quiet.' : D.collecting() === 'wait' ? 'Your tasks arrive here once Claude has collected them. You can also add one yourself.' : D.collecting() === 'on' ? 'Your tasks arrive here with the next collection. You can also add one yourself.' : 'Let Claude collect your tasks, or add one yourself.', D.btn('New task', () => D.newTask(), { cls: 'pr', icon: 'plus' })),
-        nx.length ? D.group('t-coming', 'Coming up next', nx, (t) => D.taskRow(t)) : '');
+      if (side.querySelector('.grp')) main.append(D.empty('Nothing else here today', 'What needs you is in the other column.')); /* a block can stand in the side column too */
+      else main.append(F.length ? D.empty('Nothing in ' + F.map((c) => c || 'No category').join(' or ') + ' today', 'Clear the category to see the rest.', D.btn('Show all', () => { ui.tcat = []; D.render(); })) : el ? D.empty('Nothing needs you in ' + ui.space + ' today', D.cap(el.text) + '.', el.btn) : (D.syncEmpty && D.syncEmpty()) || D.empty('A clean page', S.tasks.length ? 'Nothing open is due. Add something, or enjoy the quiet.' : D.collecting() === 'wait' ? 'Your tasks arrive here once Claude has collected them. You can also add one yourself.' : D.collecting() === 'on' ? 'Your tasks arrive here with the next collection. You can also add one yourself.' : 'Let Claude collect your tasks, or add one yourself.', D.btn('New task', () => D.newTask(), { cls: 'pr', icon: 'plus' })));
+      if (nx.length) main.append(D.group('t-coming', 'Coming up next', nx, (t) => D.taskRow(t)));
     }
     w.append(h('div', { class: 'tg' + (second.children.length ? '' : ' no2') + (side.children.length ? '' : ' no3') }, main, second, side));
   };

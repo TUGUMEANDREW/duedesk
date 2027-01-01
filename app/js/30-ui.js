@@ -362,14 +362,16 @@
 
   function subsSec(t) {
     /* the list as it is at the moment of the click: inside Claude a change comes back a moment later than it was made, and a second click must not undo the first */
-    const subs = t.subs, set = (fn) => { const now = D.act.listNow(t, 'subs').map((y) => ({ t: y.t, d: !!y.d })), next = fn(now); if (next) D.act.patchTask(t, { subs: next }, '', true); }, at = (now, x, i) => (now[i] && now[i].t === x.t ? i : now.findIndex((y) => y.t === x.t)), dn = subs.filter((x) => x.d).length;
+    const subs = t.subs, set = (fn) => { const now = D.act.listNow(t, 'subs').map((y) => ({ t: y.t, d: !!y.d })), next = fn(now); return next ? D.act.patchTask(t, { subs: next }, '', true) : Promise.resolve(false); }, at = (now, x, i) => (now[i] && now[i].t === x.t ? i : now.findIndex((y) => y.t === x.t)), dn = subs.filter((x) => x.d).length;
+    /* Undo puts that one step back where it was, and leaves alone what was ticked since */
+    const drop = (x, i) => { let k = -1, was = null; return set((now) => { k = at(now, x, i); was = now[k]; return k < 0 ? null : now.filter((y, j) => j !== k); }).then((ok) => { if (ok) D.toast('Step removed', () => set((now) => now.slice(0, k).concat([was], now.slice(k)))); }); };
     const add = h('input', { type: 'text', class: 'in', id: 'pk-sub', placeholder: 'Add a step, then press Enter', 'aria-label': 'Add a step to the checklist', maxlength: '140', autocomplete: 'off', on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = clean(e.target.value); if (v) { e.target.value = ''; D.guideDone && D.guideDone('subs'); set((now) => now.concat([{ t: v, d: false }])); } } } } });
     return h('div', { class: 'pk-sec' }, h('h4', null, 'Checklist', subs.length ? h('span', { class: 'num', text: dn + ' of ' + subs.length + ' done' }) : null),
       subs.length ? h('div', { class: 'prog sm', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(subs.length), 'aria-valuenow': String(dn), 'aria-label': 'Checklist progress' }, h('i', { style: 'width:' + Math.round((dn / subs.length) * 100) + '%' })) : null,
       h('div', { class: 'subs' }, subs.map((x, i) => h('div', { class: 'stp' + (x.d ? ' done' : '') },
         h('button', { type: 'button', class: 'sbx', role: 'checkbox', 'aria-checked': String(!!x.d), 'aria-label': (x.d ? 'Untick: ' : 'Tick: ') + x.t, on: { click: () => set((now) => { const k = at(now, x, i); return k < 0 ? null : now.map((y, j) => (j === k ? { t: y.t, d: !y.d } : y)); }) } }, ic('check')),
-        h('input', { type: 'text', class: 'in bare', id: 'pk-sub-' + i, value: x.t, 'aria-label': 'Step ' + (i + 1), maxlength: '140', on: { change: (e) => { const v = clean(e.target.value); if (v !== x.t) set((now) => { const k = at(now, x, i); return k < 0 ? null : v ? now.map((y, j) => (j === k ? { t: v, d: y.d } : y)) : now.filter((y, j) => j !== k); }); }, keydown: (e) => { if (e.key === 'Enter') e.target.blur(); } } }),
-        h('button', { type: 'button', class: 'act', title: 'Remove this step', 'aria-label': 'Remove step ' + (i + 1), on: { click: () => set((now) => { const k = at(now, x, i); return k < 0 ? null : now.filter((y, j) => j !== k); }) } }, ic('x', 'sm'))))), add);
+        h('input', { type: 'text', class: 'in bare', id: 'pk-sub-' + i, value: x.t, 'aria-label': 'Step ' + (i + 1), maxlength: '140', on: { change: (e) => { const v = clean(e.target.value); if (!v) drop(x, i); else if (v !== x.t) set((now) => { const k = at(now, x, i); return k < 0 ? null : now.map((y, j) => (j === k ? { t: v, d: y.d } : y)); }); }, keydown: (e) => { if (e.key === 'Enter') e.target.blur(); } } }),
+        h('button', { type: 'button', class: 'act', title: 'Remove this step', 'aria-label': 'Remove step ' + (i + 1), on: { click: () => drop(x, i) } }, ic('x', 'sm'))))), add);
   }
   function peekTask(t) {
     const set = (patch, msg) => D.act.patchTask(t, patch, msg);
@@ -526,9 +528,11 @@
     return out;
   };
   const busyRun = (r) => r.k === 'asked' || r.k === 'run';
+  /* Claude said that it started the run, but nothing was heard yet. For half an hour a second start would most likely run beside it */
+  const onWay = (r) => r.k === 'lost' && r.sure && Date.now() - r.t0 < 30 * 6e4;
   /* a tracker with a procedure of its own writes the fields on top and nothing else */
   D.running = () => { if (!D.ownProcedure()) return D.runs().some(busyRun); const rf = S.refresh, t = rf && Date.parse(rf.started_at || rf.requested_at || ''); return !!rf && (rf.status === 'running' || rf.status === 'requested') && !(isFinite(t) && Date.now() - t > 3 * 36e5); };
-  D.cloudBusy = () => (D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && busyRun(r)));
+  D.cloudBusy = () => (D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && (busyRun(r) || onWay(r))));
   D.leftWords = (r) => { if (r.left == null) return 'time left not known yet'; if (r.left < -2) return 'taking longer than usual'; const m = Math.ceil(r.left); return m <= 1 ? 'about a minute left' : 'about ' + m + ' minutes left'; };
   D.runLine = () => { const r = D.runs().find((x) => x.k === 'run'); return r ? r.pct + '%, ' + D.leftWords(r) : 'Waiting for Claude to start'; };
   const runName = (scope) => (scope === 'computer' ? D.names(D.pcAccounts()) || 'Mail on your computer' : D.names(D.accounts().filter((a) => a.via !== 'computer' && a.on !== false)) || 'Your accounts'), hm = (t) => D.hmOf(new Date(t).toISOString()), dayHm = (t) => { const d = D.dayOf(new Date(t).toISOString()); return (d === D.TODAY ? '' : 'on ' + D.shortD(d) + ' ') + 'at ' + hm(t); };
@@ -541,14 +545,14 @@
       const bad = r.k === 'lost' || r.k === 'quiet' || r.k === 'failed' || r.k === 'missed'; if (bad && (hid[r.scope] === r.t0 || (no && r.scope === 'cloud'))) continue; if (r.k === 'soon' && inside) continue;
       const late = r.k === 'soon' && Date.now() - r.at > 3 * 6e4, name = runName(r.scope), hide = bad ? () => { D.savePrefs({ progHide: Object.assign({}, P.progHide, { [r.scope]: r.t0 }) }); } : null;
       const text = r.k === 'run' ? r.text.replace(/[.\s]*$/, '.') + ' Started at ' + hm(r.t0) + '.' : r.k === 'asked' ? (r.sure ? 'Claude has started it. Waiting for the first sign.' : no && no.r === 'unsure' ? no.text : 'Asking Claude to start. If Claude asks for permission, allow it.')
-        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'missed' ? 'Did not start at ' + hm(r.t0) + '. Your computer was probably off, or the Claude app was closed there. The usual time is set again.' : r.k === 'lost' ? 'This never started. You asked for it at ' + hm(r.t0) + '.' : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
-      L.push({ key: r.scope + r.k + (r.t0 || r.at), scope: r.scope, name: r.k === 'failed' ? name + ': stopped' : r.k === 'missed' ? name + ': not started' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
+        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'missed' ? 'Did not start at ' + hm(r.t0) + '. Your computer was probably off, or the Claude app was closed there. The usual time is set again.' : r.k === 'lost' ? (onWay(r) ? 'Claude said at ' + hm(r.t0) + ' that it started this, but it has not written anything yet. Give it more time before you start it again.' : 'This never started. You asked for it at ' + hm(r.t0) + '.') : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
+      L.push({ key: r.scope + r.k + (onWay(r) ? 'sure' : '') + (r.t0 || r.at), scope: r.scope, once: onWay(r), name: r.k === 'failed' ? name + ': stopped' : r.k === 'missed' ? name + ': not started' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
     }
     return L;
   };
   const progRow = (l) => { const lk = (text, fn) => h('button', { type: 'button', class: 'lk', text, on: { click: fn } }), done = !D.ownProcedure() && S.canWrite !== false;
     return h('div', { class: 'cprog-r' + (l.bad ? ' bad' : ''), 'data-run': l.scope, 'data-key': l.key },
-      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done ? [lk('Try again', () => (l.again ? l.again() : l.scope === 'computer' ? D.collectNow('', false, 'computer') : D.collectNow())), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
+      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done && !l.once ? [lk('Try again', () => (l.again ? l.again() : l.scope === 'computer' ? D.collectNow('', false, 'computer') : D.collectNow())), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
       l.bad ? null : h('div', { class: 'cprog-b' + (l.pct == null ? ' wait' : ''), role: 'progressbar', 'aria-label': 'Collecting ' + l.name, 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')), h('div', { class: 'cprog-s' })); };
   const fillProg = (box) => {
     const L = progLines(box.classList.contains('in')), say = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };

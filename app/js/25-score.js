@@ -35,7 +35,7 @@
     for (const t of ts) {
       if (doneAt(t, y)) {
         all++; if (t.closed >= a7) closed++;
-        const d = firstDue(t); if (d && t.closed >= a30) { const ok = t.closed <= d; if (ok) { sum += 1; n++; onTime++; } else if (D.mine(t)) { sum += 0.5; n++; lateN++; } }
+        const d = firstDue(t); if (d && t.closed >= a30) { const ok = t.closed <= d; if (ok) { sum += 1; n++; onTime++; } else if (D.mine(t) && startOf(t) <= t.closed) { /* before its start it was not counted, so closing it then is not late either */ sum += 0.5; n++; lateN++; } }
       } else if (openAt(t, y) && D.mine(t)) {
         open++; const d = firstDue(t);
         if (t.due && t.due < y) { od++; n++; } else if (d && d < y) { sum += 0.5; n++; lateN++; } /* moved to a later date: already counted as late, so closing it changes nothing here */

@@ -79,13 +79,13 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
   /* ---------- desktop app polish (only inside the installed Claude desktop app window) ---------- */
-  let badge = null;
+  let badge = null; const quiet = (f) => Promise.resolve().then(f).catch(() => {}); /* what Claude's app answers, or whether it answers, must not stop the page */
   function desktopPolish() {
     const dk = S.desktop; if (!dk || !dk.app) return;
-    const img = new Image(); img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); dk.app.dock.setIcon(c.toDataURL('image/png')).catch(() => {}); } catch (e) { /* keep the stock icon */ } }; img.src = 'icons/icon-512.png';
-    if (dk.window) dk.window.setOptions({ width: 1320, height: 880, minWidth: 380, minHeight: 560 }).catch(() => {});
+    const img = new Image(); img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); const u = c.toDataURL('image/png'); quiet(() => dk.app.dock.setIcon(u)); } catch (e) { /* keep the stock icon */ } }; img.src = 'icons/icon-512.png';
+    if (dk.window) quiet(() => dk.window.setOptions({ width: 1320, height: 880, minWidth: 380, minHeight: 560 }));
   }
-  function desktopBadge() { const dk = S.desktop; if (!dk || !dk.app) return; const n = D.counts().needs, txt = n ? String(n) : ''; if (txt !== badge) { badge = txt; dk.app.dock.setBadge(txt).catch(() => {}); } }
+  function desktopBadge() { const dk = S.desktop; if (!dk || !dk.app) return; const n = D.counts().needs, txt = n ? String(n) : ''; if (txt !== badge) { badge = txt; quiet(() => dk.app.dock.setBadge(txt)); } }
 
   /* ---------- go ---------- */
   let first = true, welcomed = false, opened = false;
