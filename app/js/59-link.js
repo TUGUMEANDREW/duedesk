@@ -110,7 +110,7 @@
     if ('saved' in t) D.hostSaved(!!t.saved); else if ('image' in t) D.hostImage(); else if ('import' in t) { D.hostImport(t.import); return true; } return false; };
   D.linkBoot = function () {
     const url = D.linked(); if (url) D.linkHome(); if (D.updBoot) D.updBoot();
-    if (late() || outside()) return;
+    if (late() || outside() || (D.syncResume && D.syncResume())) return;
     if (!url) { if (!P.sync && !S.ws.setupDone && !S.tasks.length) setTimeout(D.onboard, 0); return; }
     /* Android sometimes ends this app while its tab is open, and starts it again when the tab is closed: then the tab must not open again by itself */
     let fresh = true; try { fresh = typeof H().fresh !== 'function' || !!H().fresh(); } catch (e) { fresh = true; }

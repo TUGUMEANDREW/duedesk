@@ -137,6 +137,10 @@ final class Google {
             if ("poll".equals(op)) {
                 return poll();
             }
+            if ("drop".equals(op)) {
+                forget();
+                return new Answer(200, "{}");
+            }
             if ("out".equals(op)) {
                 return out();
             }
@@ -190,13 +194,37 @@ final class Google {
             return r;
         }
         /* kept, because Android may end the app while the person is on Google's page */
+        long left = number(r.body, "expires_in", 1800);
         store.put("device", text(r.body, "device_code"));
-        return new Answer(200, "{\"user_code\":" + quote(text(r.body, "user_code")) + ",\"interval\":" + number(r.body, "interval", 5) + ",\"expires_in\":" + number(r.body, "expires_in", 1800) + "}");
+        store.put("code", text(r.body, "user_code"));
+        store.put("till", String.valueOf(System.currentTimeMillis() + left * 1000));
+        return new Answer(200, "{\"user_code\":" + quote(text(r.body, "user_code")) + ",\"interval\":" + number(r.body, "interval", 5) + ",\"expires_in\":" + left + "}");
+    }
+
+    /** The code that still waits for the person's yes at Google, for a page that started again meanwhile: ,"code":"ABCD-EFGH","left":1500. Else nothing. */
+    String waiting() {
+        String code = store.get("code");
+        long left = left();
+        return code == null || left <= 0 || signed() ? "" : ",\"code\":" + quote(code) + ",\"left\":" + left;
+    }
+
+    /** How many seconds the code still works. */
+    private long left() {
+        String till = store.get("till");
+        long left = store.get("device") == null || till == null ? 0 : (Long.parseLong(till) - System.currentTimeMillis()) / 1000;
+        return left > 7200 ? 0 : left;
+    }
+
+    private void forget() {
+        store.put("device", null);
+        store.put("code", null);
+        store.put("till", null);
     }
 
     private Answer poll() throws IOException {
         String device = store.get("device");
-        if (device == null) {
+        if (left() <= 0) {
+            forget();
             return new Answer(200, "{\"state\":\"expired\"}");
         }
         Answer r = net.call("POST", AUTH + "token", FORM, null, "client_id=" + enc(id) + "&client_secret=" + enc(secret) + "&device_code=" + enc(device)
@@ -216,7 +244,7 @@ final class Google {
             state = e.equals("slow_down") ? "slow" : e.equals("access_denied") ? "denied" : e.equals("expired_token") || e.equals("invalid_grant") ? "expired" : "wait";
         }
         if (!state.equals("wait") && !state.equals("slow")) {
-            store.put("device", null);
+            forget();
         }
         return new Answer(200, "{\"state\":\"" + state + "\"}");
     }
@@ -224,7 +252,7 @@ final class Google {
     private Answer out() {
         String refresh = store.get("refresh");
         store.put("refresh", null);
-        store.put("device", null);
+        forget();
         key = null;
         if (refresh != null) {
             try {

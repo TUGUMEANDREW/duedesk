@@ -121,6 +121,20 @@ public class GoogleTest {
         s.say(200, "{\"device_code\":\"d\",\"user_code\":\"X\"}").say(403, "{\"error\":\"access_denied\"}");
         g.run("start", "", "");
         ok("Cancel at Google", g.run("poll", "", "").body.contains("denied") && m.get("device") == null && g.run("poll", "", "").body.contains("expired"));
+        /* a code that waits is known to the next start of the app, until it is used, called off or too old */
+        ok("no code waits", g.waiting().equals(""));
+        s.say(200, "{\"device_code\":\"d\",\"user_code\":\"AB-CD\",\"expires_in\":900}");
+        g.run("start", "", "");
+        Google later = new Google(s, m, "my.id", "my-secret");
+        ok("a code waits for the next start", later.waiting().matches(",\"code\":\"AB-CD\",\"left\":(899|900)"));
+        int asked = s.asked.size();
+        ok("called off: it is gone, and Google is not asked", later.run("drop", "", "").code == 200 && later.waiting().equals("") && m.get("device") == null && later.run("poll", "", "").body.contains("expired") && s.asked.size() == asked);
+        s.say(200, "{\"device_code\":\"d\",\"user_code\":\"AB-CD\"}");
+        g.run("start", "", "");
+        m.put("till", String.valueOf(System.currentTimeMillis() - 1000));
+        ok("too old: no longer offered, and cleared", g.waiting().equals("") && g.run("poll", "", "").body.contains("expired") && m.get("device") == null && m.get("code") == null && m.get("till") == null);
+        m.put("device", "left by 3.8");
+        ok("a code of 3.8, which kept no time, is too old", g.waiting().equals("") && g.run("poll", "", "").body.contains("expired") && m.get("device") == null);
         m.put("refresh", "1//z+z");
         s.say(200, "{}");
         g.run("out", "", "");
