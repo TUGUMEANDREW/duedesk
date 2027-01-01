@@ -221,16 +221,16 @@
   }
 
   /* ---------- claude home ---------- */
-  let cdb = null; const raw = {}; /* the documents as they are stored, for the copy on the phone (61-sync.js) */
+  let cdb = null; const ears = []; /* what this page listens to */ const raw = {}; /* the documents as they are stored, for the copy on the phone (61-sync.js) */
   const remote = {
     set: (path, doc) => cdb.doc(path).set(doc), update: (path, patch) => cdb.doc(path).update(patch), del: (path) => cdb.doc(path).delete(),
     async many(list) { for (const [path, patch] of list) await cdb.doc(path).update(patch); },
     async all() { const out = {}; for (const c of COLLS) { const s = await cdb.collection(c).get(); out[c] = {}; for (const d of s.docs) out[c][d.id] = d.data(); } return out; },
   };
   function listen() {
-    const fail = (what) => (e) => { if (e && e.code === 'revoked') { S.mode = 'none'; S.err = 'Access to the tracker database was removed.'; emit(); } else D.toast && D.toast('Could not load ' + what + '. Reopen the page to retry.', null, true); };
-    const coll = (name, fn) => cdb.collection(name).onSnapshot((s) => { const L = s.docs.map((d) => ({ id: d.id, data: d.data() || {} })); raw[name] = {}; for (const x of L) raw[name][x.id] = x.data; fn(L); S.loaded[name] = true; if (S.loaded.tasks) S.ready = true; emit(); }, fail(name));
-    const one = (path, fn) => cdb.doc(path).onSnapshot((s) => { const d = s.exists ? s.data() : null, [c, id] = local.split(path); raw[c] = Object.assign({}, raw[c]); if (d) raw[c][id] = d; else delete raw[c][id]; fn(d); S.loaded[path] = true; emit(); }, fail(path));
+    const fail = (what) => (e) => { if (e && e.code === 'revoked') { S.mode = 'none'; S.err = 'Access to the tracker database was removed.'; emit(); } else if (what === 'tasks' && !S.ready) away(true); else D.toast && D.toast('Could not load ' + what + '. Reopen the page to retry.', null, true); };
+    const coll = (name, fn) => ears.push(cdb.collection(name).onSnapshot((s) => { const L = s.docs.map((d) => ({ id: d.id, data: d.data() || {} })); raw[name] = {}; for (const x of L) raw[name][x.id] = x.data; fn(L); S.loaded[name] = true; if (S.loaded.tasks) { S.ready = true; S.away = false; } emit(); }, fail(name)));
+    const one = (path, fn) => ears.push(cdb.doc(path).onSnapshot((s) => { const d = s.exists ? s.data() : null, [c, id] = local.split(path); raw[c] = Object.assign({}, raw[c]); if (d) raw[c][id] = d; else delete raw[c][id]; fn(d); S.loaded[path] = true; emit(); }, fail(path)));
     coll('tasks', readT); coll('events', readE);
     coll('series', (a) => { S.series = a.map((x) => Object.assign({ active: false, suggested: false }, x.data, { id: x.id })); });
     coll('mail', (a) => { S.mailDocs = a.map((x) => Object.assign({}, x.data, { id: x.id })); });
@@ -246,7 +246,7 @@
     one('meta/deleted', (d) => { S.deleted = d; });
     one('stats/weeks', (d) => { S.stats = d; });
     /* a run writes here every few minutes: only its bar is drawn again (30-ui), so a half-typed note stays where it is */
-    cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh'));
+    ears.push(cdb.doc('meta/refresh').onSnapshot((s) => { const was = S.loaded['meta/refresh'] && S.loaded['config/app']; S.refresh = s.exists ? s.data() : null; S.loaded['meta/refresh'] = true; if (was && D.onRun && !D.ownProcedure()) D.onRun(); else emit(); }, fail('meta/refresh')));
     one('meta/weather', (d) => { S.weather = d; });
     one('meta/release', (d) => { S.release = d; });
     one('meta/review', (d) => { const prev = S.review; S.review = d; if (prev && d && d.at && d.at !== prev.at && D.toast) D.toast((D.ownProcedure && D.ownProcedure() ? 'Claude finished a refresh at ' : 'Claude finished collecting at ') + D.hmOf(d.at) + '.'); });
@@ -276,23 +276,24 @@
   };
   D.synced = () => S.mode === 'local' && !!prefs.sync; D.syncOn = () => D.synced() || !!(S.mode === 'claude' && S.app && S.app.sync && S.app.sync.id);
 
+  /* Inside Claude the tracker is the database there and nothing else. When it does not answer, the page says so and goes on asking: a copy on this device or
+     the first questions would make a second, empty DueDesk beside the real one. S.away: shown in the place of the lists (30-ui) */
+  const inClaude = () => !!(window.claude && typeof window.claude.use === 'function'), ask = (name) => { try { return Promise.resolve(window.claude.use(name)); } catch (e) { return Promise.reject(e); } }, inTime = (p, ms) => Promise.race([Promise.resolve(p), new Promise((r) => setTimeout(() => r(undefined), ms))]);
+  const away = (on) => { if (!S.ready && S.away !== on) { S.away = on; emit(); } }, WAIT = 10000, AGAIN = 15000; let round = 0;
+  D.reach = function () {
+    const n = ++round, next = () => { if (S.ready || n !== round) return; away(true); setTimeout(() => { if (!S.ready && n === round) D.reach(); }, AGAIN); };
+    if (cdb) { for (const off of ears.splice(0)) if (typeof off === 'function') try { off(); } catch (e) { /* it was closed already */ } listen(); setTimeout(next, WAIT); return; }
+    let said = false; const no = () => { if (!said && !cdb) { said = true; next(); } }; setTimeout(no, WAIT);
+    ask('db').then((db) => { if (cdb) return; if (!db) { no(); return; } cdb = db; S.mode = 'claude'; abilities(); D.reach(); }, no); /* an answer that comes late counts too */
+  };
+  /* what else this page may do in Claude: each is asked for by itself, so that one which never answers holds up nothing */
+  const abilities = function () {
+    const set = (k) => (x) => { S[k] = x || null; emit(); }; for (const k of ['mcp', 'downloads', 'desktop']) ask(k).then(set(k), () => set(k)(null));
+    ask('user').then(async (u) => { if (!u) return; const try2 = (f) => { try { return inTime(f(), WAIT).catch(() => undefined); } catch (e) { return undefined; } }, [can, own] = await Promise.all([try2(() => u.can('data.write')), try2(() => u.isOwner())]); if (own !== undefined) S.own = !!own; S.canWrite = own || can !== false; emit(); }).catch(() => { /* keep what is there */ });
+  };
+
   D.boot = async function () {
-    derive();
-    const inClaude = !!(window.claude && typeof window.claude.use === 'function');
-    if (inClaude) {
-      let db = null;
-      try { db = await Promise.race([window.claude.use('db'), new Promise((r) => setTimeout(() => r(undefined), 20000))]); } catch (e) { db = null; }
-      if (db) {
-        cdb = db; S.mode = 'claude'; listen();
-        setTimeout(() => { if (!S.ready) { S.ready = true; emit(); } }, 10000);
-        try { const user = await window.claude.use('user'); if (user) { const c = await user.can('data.write'); let own = false; try { own = !!(await user.isOwner()); S.own = own; } catch (e2) { /* older runtime */ } S.canWrite = own || c === true ? true : c === false ? false : true; } } catch (e) { /* keep default */ }
-        try { S.mcp = await window.claude.use('mcp'); } catch (e) { S.mcp = null; }
-        try { S.downloads = await window.claude.use('downloads'); } catch (e) { S.downloads = null; }
-        try { S.desktop = await window.claude.use('desktop'); } catch (e) { S.desktop = null; }
-        emit(); return;
-      }
-      S.err = db === undefined ? 'The tracker database did not answer.' : 'This view is not signed in to the tracker database.';
-    }
+    derive(); if (inClaude()) { D.reach(); return; }
     local.load(); S.mode = 'local'; S.ready = true; pull();
     /* mail summaries are kept 30 days and newsletters 7, the same as in Claude; mail that an open task points at stays */
     if (!prefs.sync) try { const old = D.merge.stale(local.data, D.TODAY); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); } catch (e) { /* it is tried again at the next start */ }
@@ -300,7 +301,7 @@
 
   /* ---------- writes, each with undo ---------- */
   const M = D.merge;
-  const guard = () => { if (!S.canWrite) { D.toast('You can view this tracker but not change it.', null, true); return false; } return true; };
+  const guard = () => { if (inClaude() && S.mode !== 'claude') { D.toast(S.err || 'Your DueDesk does not answer yet, so nothing was changed.', null, true); return false; } if (!S.canWrite) { D.toast('You can view this tracker but not change it.', null, true); return false; } return true; };
   const failed = (e) => { console.error(e); D.toast(e && e.code === 'full' ? 'That change was not saved: the storage of this device is full or turned off. Settings, Data and backup shows how to free some space.' : 'That change was not saved. Check the connection and try again.', null, true); return false; };
   /* a document that did not load must not be written: what is on screen are only the defaults, and they would take the place of the owner's own */
   const loaded = (...paths) => {

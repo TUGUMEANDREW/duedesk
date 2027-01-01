@@ -553,7 +553,8 @@
   D.syncState = function () {
     const both = D.syncSay && D.syncSay(); if (both) return both;
     const rf = S.refresh, rv = S.review;
-    if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
+    if (S.mode !== 'local' && !S.ready) return { cls: S.away ? 'warn' : '', title: S.away ? 'Not connected' : 'Opening', sub: S.away ? 'Your DueDesk does not answer' : 'Waiting for your DueDesk' };
+    if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: 'How tasks get in' };
     if (D.running()) return { cls: 'run', title: D.ownProcedure() ? 'Refresh running' : 'Collecting now', sub: D.ownProcedure() ? rf.progress || 'Claude is reading your sources' : D.runLine() };
     const src = (rv && rv.sources) || {}, own = D.ownProcedure(), bad = own ? Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok') : D.accounts().map((a) => [a, D.accountState(a)]).filter(([a, x]) => x.k === 'bad' || x.k === 'late' || D.pcUnlinked(a));
     const why = ([a, x]) => a.label + (x.k === 'bad' ? ' could not be read' : x.k === 'late' ? (a.via === 'computer' ? ' waits for your computer' : ' was not read yet') : D.pcUnlinked(a) ? (D.workHand() ? ' cannot be started from here' : ' has no scheduled task yet') : a.via === 'computer' ? ' waits for your computer' : ' was not read yet');
@@ -631,12 +632,12 @@
     pane.textContent = ''; pane.dataset.key = key;
     const view = D.views[ui.tab] || D.views.today;
     const wrap = h('div', { class: 'wrap' + (ui.tab !== 'today' ? ' sec' : '') });
-    if (S.mode === 'local' && S.err && !ui.hideErr) pane.append(h('div', { class: 'banner' }, h('span', { text: S.err + ' Showing what is saved on this device.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hideErr = true; D.render(); } } })));
     { const sb = D.syncBanner && D.syncBanner(); if (sb) pane.append(sb); }
     if (S.ws.preview && !ui.hidePrev) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'Preview copy. It holds your tracker data as it stood on ' + (S.ws.previewAt || 'the day it was built') + '. Changes made here stay here and never touch the live tracker.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hidePrev = true; D.render(); } } })));
     if (S.mode === 'claude' && !D.preview() && !D.ownProcedure()) pane.append(D.progBox('top'));
     if (S.ws.demo) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'You are looking at sample data.' }), h('button', { type: 'button', text: 'Clear it and start fresh', on: { click: () => D.ask('Clear the sample data?', 'All sample tasks, mail and events are removed. Your settings stay.', 'Clear', () => D.clearDemo(), true) } })));
-    if (!S.ready) wrap.append(h('div', { class: 'empty', style: 'margin-top:80px;border:0' }, h('b', { text: 'Opening your tracker' }), 'Loading tasks and mail.'));
+    if (!S.ready && S.away) wrap.append(h('div', { class: 'empty', id: 'away', style: 'margin-top:80px;border:0' }, h('b', { text: 'Your DueDesk does not answer' }), 'Claude did not open its database. Your tasks are safe there. This page keeps asking by itself. If it goes on, reload the page, or sign in to Claude again.', h('div', { style: 'margin-top:14px' }, D.btn('Try again', () => { S.away = false; D.render(); D.reach(); }, { cls: 'pr', icon: 'reset' }))));
+    else if (!S.ready) wrap.append(h('div', { class: 'empty', style: 'margin-top:80px;border:0' }, h('b', { text: 'Opening your tracker' }), 'Loading tasks and mail.'));
     else view(wrap);
     pane.append(wrap); if (typed) typed(); fitWrap(); pane.scrollTop = top;
     { const bar = wrap.querySelector('.bar'); wrap.style.setProperty('--bar-h', (bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0) + 'px'); wrap.classList.toggle('has-jb', !!wrap.querySelector('.jb')); }
