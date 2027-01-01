@@ -330,7 +330,8 @@
   const own = (doc) => { const at = D.nowISO(), f = Object.keys(doc).filter((k) => { const v = doc[k]; return v !== '' && v != null && v !== false && !(Array.isArray(v) && !v.length); }); return { me_at: at, mine: M.mark({}, f, at) }; };
   /* What the owner deletes or renames is remembered in meta/deleted, so neither a refresh nor an old file brings it back. */
   const readDel = async () => { if (S.mode === 'claude') { try { const s = await cdb.doc('meta/deleted').get(); return s.exists ? s.data() : {}; } catch (e) { if (!S.loaded['meta/deleted']) throw e; return S.deleted || {}; } } return (local.data.meta || {}).deleted || {}; };
-  const editDel = async (fn) => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); };
+  /* The list is read, changed and written back whole, so a second change waits for the one before it: two deletions close together would else leave one mark. It does not wait for ever */
+  let delQ = Promise.resolve(); const editDel = (fn) => (delQ = Promise.race([delQ.catch(() => {}), new Promise((r) => setTimeout(r, 1e4))]).then(async () => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); }));
   /* is this item of the store sample data? And is there anything here that is not? */
   const serOf = (s) => S.series.find((r) => r.id === s || r.key === s), COLL_OF = { tasks: 'tasks', events: 'events', series: 'series', mail: 'mailDocs', news: 'news', alerts: 'alerts' };
   D.isDemo = (c, x) => !!x && M.isSample(c, x.id, x, serOf);
