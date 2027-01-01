@@ -196,7 +196,7 @@ def company_help(c):
         ['Claude says it does not find DueDesk Mail', 'It is still switched off. In the same place, open DueDesk Mail and set the switch to <b>Enabled</b>. Then start a <b>new chat</b>.'],
         ['The password is not accepted, or you changed it at work', 'Open DueDesk Mail in the same place, type the password again and press <b>Save</b>. Then quit the Claude app (right-click its icon near the clock, <b>Quit</b>) and open it again.'],
         ['Claude says it is a Google or Microsoft mailbox', 'Connect it the easy way instead, with your normal password (%s, way A). Then empty its boxes in DueDesk Mail.' % pg('mail')],
-        ['Claude cannot find your mail server', 'Ask your IT person: "What is our incoming mail (IMAP) server?" Type the answer in the last box of the form and press Save.'],
+        ['Claude cannot find your mail server', 'Ask your IT person: "What is our incoming mail (IMAP) server?" In the last box of the form, type your address, a space and the answer, such as <b>alex@company.example mail.company.example</b>. Press Save.'],
         ['Settings says "Collect now cannot start it"', 'Its scheduled task was made by hand, so it lives only on your computer. In DueDesk press <b>Link it</b> beside that line, and send the sentence in the Claude app. Once.'],
         ['A second work mailbox, or a new computer', 'Use the boxes for the second mailbox and press Save. On a new computer, do the three steps on %s again.' % pg('pcmail')],
     ], color=TEAL)

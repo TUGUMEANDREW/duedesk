@@ -109,7 +109,7 @@
     "servers": {
       "type": "string",
       "title": "Mail server (leave this empty)",
-      "description": "Only if Claude says it could not find your mail server: type the name your IT person gives you, for example mail.company.com",
+      "description": "Only if Claude says it could not find your mail server. Type the email address, a space, and the name your IT person gives you: jane@company.com mail.company.com",
       "required": false
     }
   },

@@ -3,7 +3,7 @@
 import tls from 'node:tls';
 import { ImapFlow } from 'imapflow';
 import MailComposer from 'nodemailer/lib/mail-composer';
-import { APP, findServer, peek, print } from './boxes.js';
+import { APP, PLACE, fieldText, findServer, peek, print } from './boxes.js';
 import { Names } from './names.js';
 import { htmlToText, tidy } from './text.js';
 
@@ -25,7 +25,11 @@ export const parseId = (id) => { const m = /^([^|]+)\|(\d+)\.(\d+)\|(.+)$/.exec(
 /* a connection to a server whose certificate the person chose to trust: that one certificate and no other, checked before anything is sent */
 const trusting = (pin) => ({ connect(o, ready) { const k = tls.connect({ host: o.host, port: o.port, servername: o.servername || o.host, minVersion: 'TLSv1.2', rejectUnauthorized: false }, () => { if (print(k.getPeerCertificate()) === pin) ready(); else k.destroy(Object.assign(new Error('it is not the certificate you chose to trust'), { code: 'CERT_CHANGED' })); }); return k; } });
 const atPort = (h, port) => h + (port && port !== 993 ? ':' + port : '');
-const badCert = (host, port, names, pin) => (names.length ? 'Ask the IT person if ' + names.map((n) => '"' + n + '"').join(' or ') + ' is your mail server. If yes, type that name in DueDesk Mail under "Mail server".' : pin ? 'Ask the IT person if "' + host + '" is your mail server and has its own certificate. If yes, copy this into DueDesk Mail under "Mail server", exactly as it is: ' + atPort(host, port) + '#' + pin : 'Ask the IT person for the name of the incoming mail (IMAP) server, and type it in DueDesk Mail under "Mail server".');
+const HERE = 'type exactly this in DueDesk Mail under "Mail server": ', quoted = (box, server) => '"' + fieldText(box, server) + '"';
+const badCert = (box, host, port, names, pin) => (names.length ? 'Ask the IT person if ' + names.map((n) => '"' + n + '"').join(' or ') + ' is your mail server. If yes, ' + (names.length > 1 ? 'with the right one of these names, ' : '') + HERE + quoted(box, names[0]) + '.' : pin ? 'Ask the IT person if "' + host + '" is your mail server and has its own certificate. If yes, copy this into DueDesk Mail under "Mail server", exactly as it is: ' + quoted(box, atPort(host, port) + '#' + pin) : askIT(box));
+const askIT = (box) => 'Ask the IT person: "What is our incoming mail (IMAP) server?" Then, with their answer in place of mail.company.com, ' + HERE + quoted(box) + '.';
+/* a server that was typed without an address and not used for this mailbox, because it is not certain that it was meant */
+const spareLine = (box, L) => (L.length ? ' "Mail server" holds ' + L.join(' and ') + ' without an address, so it was not used. If the server of ' + box.address + ' is ' + L[0] + ', ' + HERE + quoted(box, L[0]) + '.' : ''), left = (box) => { const f = box.form; return !f ? [] : f.own.length ? f.own : f.free; };
 /* the readable parts and the files of a message, from its outline alone */
 function outline(root) {
   const texts = [], files = [];
@@ -84,15 +88,16 @@ export class Mailbox {
 
   async open() {
     if (this.c && this.c.usable) return this.c; if (this.refused) throw this.refused; const a = this.box.address;
-    if (!this.server) { const s = await findServer(this.box, this.opt.find); if (!s.none && !s.closed) this.server = s; else throw s.closed ? new Trouble('provider', a + ' is a ' + s.name + ' mailbox, and ' + s.name + ' does not let a mail program sign in with a password.', s.provider === 'microsoft' ? 'Connect it in Claude itself, with your normal password: Settings > Connectors > Microsoft 365 > Connect. Then empty this address in DueDesk Mail.' : 'Forward its mail to a mailbox that Claude can read.')
-      : s.certificate ? new Trouble('server', 'A mail server answers at ' + s.certificate.host + ', but its security certificate ' + (s.certificate.names.length ? 'is not for that name, it is for ' + s.certificate.names.join(', ') : 'is not one that computers trust by themselves') + '. The password was not sent.', badCert(s.certificate.host, s.certificate.port, s.certificate.names, s.certificate.pin)) : new Trouble('server', 'No mail server was found for ' + a + ' (tried ' + s.tried.join(', ') + ').', 'Check the address and the internet connection. Else ask the IT person: "What is our incoming mail (IMAP) server?", and type the answer in DueDesk Mail under "Mail server".'); }
+    if (!this.server) { const s = await findServer(this.box, this.opt.find); if (!s.none && !s.closed) this.server = s; else throw s.closed ? new Trouble('provider', a + ' is a ' + s.name + ' mailbox, and ' + s.name + ' does not let a mail program sign in with a password.', (s.provider === 'microsoft' ? 'Connect it in Claude itself, with your normal password: Settings > Connectors > Microsoft 365 > Connect. Then empty this address in DueDesk Mail.' : 'Forward its mail to a mailbox that Claude can read.') + spareLine(this.box, this.box.form ? this.box.form.own : []))
+      : s.certificate ? new Trouble('server', 'A mail server answers at ' + s.certificate.host + ', but its security certificate ' + (s.certificate.names.length ? 'is not for that name, it is for ' + s.certificate.names.join(', ') : 'is not one that computers trust by themselves') + '. The password was not sent.', badCert(this.box, s.certificate.host, s.certificate.port, s.certificate.names, s.certificate.pin))
+      : new Trouble('server', 'No mail server was found for ' + a + ' (tried ' + s.tried.join(', ') + ').', 'Check the address and the internet connection.' + spareLine(this.box, left(this.box)) + ' If that does not help: ' + askIT(this.box)); }
     const app = APP[this.server.provider], pass = app && app.plain ? this.box.password.replace(/\s+/g, '') : this.box.password;
     if (app && app.looks && !app.looks.test(pass)) throw (this.refused = new Trouble('password', a + ' is a' + (/^[AEI]/i.test(this.server.name) ? 'n ' : ' ') + this.server.name + ' mailbox, and what was typed looks like its normal password. ' + this.server.name + ' does not take that one from a mail program: it wants an app password. Nothing was sent.', app.fix));
     const S = this.server, make = (user) => new ImapFlow({ host: S.host, port: S.port, secure: S.port !== 143, ...(S.port === 143 ? { doSTARTTLS: true } : {}), auth: { user, pass }, logger: false, disableAutoIdle: true, clientInfo: { name: 'DueDesk Mail' }, connectionTimeout: 20000, greetingTimeout: 15000, socketTimeout: 60000, tls: { minVersion: 'TLSv1.2' }, ...(S.pin && S.port !== 143 ? { transport: trusting(S.pin) } : {}) });
     let c = make(a); c.on('error', () => {});
     try { await c.connect(); }
     catch (e) {
-      let err = e; if (e && e.authenticationFailed && !S.provider) { c = make(a.split('@')[0]); c.on('error', () => {}); try { await c.connect(); err = null; } catch (x) { err = x && x.authenticationFailed ? e : x; } } /* some servers want the name without the company */
+      let err = e; if (e && e.authenticationFailed && (!S.provider || S.provider === 'yandex')) { c = make(a.split('@')[0]); c.on('error', () => {}); try { await c.connect(); err = null; } catch (x) { err = x && x.authenticationFailed ? e : x; } } /* some servers want the name without the company */
       if (err) throw await this.why(err, S);
     }
     this.c = c; return c;
@@ -100,8 +105,8 @@ export class Mailbox {
   async why(e, S) {
     const a = this.box.address, m = String((e && (e.responseText || e.message)) || e).slice(0, 160);
     /* a wrong password is not tried again until the person changes it: repeated tries can lock a mailbox */
-    if (e && e.authenticationFailed) return (this.refused = APP[S.provider] ? new Trouble('password', S.name + ' did not accept the password for ' + a + '. It wants an app password, not the normal one.', APP[S.provider].fix) : new Trouble('password', 'The mail server ' + S.host + ' did not accept the password for ' + a + '.', 'Open Claude > Settings > Extensions > DueDesk Mail, and type the password again. It is the normal password of this mailbox: the one you type when you open your work mail. No app password is needed here, unless the IT person gave you one.'));
-    if (/CERT|ALTNAME|SELF_SIGNED|UNABLE_TO_VERIFY|EXPIRED/i.test(String(e && e.code) + ' ' + m)) { const names = e && e.cert && /ALTNAME/i.test(String(e.code)) ? String(e.cert.subjectaltname || '').replace(/DNS:/g, '').split(/,\s*/).filter((x) => x && x[0] !== '*').slice(0, 3) : []; return new Trouble('server', S.pin ? 'The mail server ' + S.host + ' now shows another security certificate than the one you chose to trust. The password was not sent.' : 'The security certificate of ' + S.host + ' is not in order (' + m + '). The password was not sent.', badCert(S.host, S.port, names, await peek(S.host, S.port))); }
+    if (e && e.authenticationFailed) { const app = APP[S.provider]; return (this.refused = app ? new Trouble('password', S.name + ' did not accept the password for ' + a + '.' + (app.maybe ? '' : ' It wants an app password, not the normal one.'), app.fix) : new Trouble('password', 'The mail server ' + S.host + ' did not accept the password for ' + a + '.', 'Open Claude > ' + PLACE + ', and type the password again. It is the normal password of this mailbox: the one you type when you open your work mail. Only if you need a second step to open that mail, such as a code on your phone, may it want an "app password" instead: the IT person knows.' + (S.typed ? '' : spareLine(this.box, left(this.box))))); }
+    if (/CERT|ALTNAME|SELF_SIGNED|UNABLE_TO_VERIFY|EXPIRED/i.test(String(e && e.code) + ' ' + m)) { const names = e && e.cert && /ALTNAME/i.test(String(e.code)) ? String(e.cert.subjectaltname || '').replace(/DNS:/g, '').split(/,\s*/).filter((x) => x && x[0] !== '*').slice(0, 3) : []; return new Trouble('server', S.pin ? 'The mail server ' + S.host + ' now shows another security certificate than the one you chose to trust. The password was not sent.' : 'The security certificate of ' + S.host + ' is not in order (' + m + '). The password was not sent.', badCert(this.box, S.host, S.port, names, await peek(S.host, S.port))); }
     this.server = this.box.server ? S : null; return new Trouble('network', 'The mail server ' + S.host + ' could not be reached (' + m + ').', 'Check the internet connection, or the company VPN if mail needs it, and try again.');
   }
 
