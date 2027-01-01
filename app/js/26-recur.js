@@ -10,63 +10,10 @@
   D.nth = nth; D.ORD = ORD;
   const uniq = (a) => Array.from(new Set(a)).sort((x, y) => x - y);
 
-  /* ---------- which days does a rule name? ---------- */
-  const len = (y) => Number(D.monthEnd(y).slice(8)), monIx = (y) => Number(y.slice(0, 4)) * 12 + Number(y.slice(5, 7)) - 1;
-  const inMonth = function (r, y) {
-    const d = Number(y.slice(8)), L = len(y);
-    if (r.by === 'weekday') { if (D.dow(y) !== r.wd) return false; return r.nth === -1 ? d + 7 > L : Math.ceil(d / 7) === r.nth; }
-    if (r.by === 'workday') { if (!D.workday(y)) return false; const ym = y.slice(0, 8); let n = 0; if (r.nwd === -1) { for (let i = d + 1; i <= L; i++) if (D.workday(ym + D.pad2(i))) return false; return true; } for (let i = 1; i <= d; i++) if (D.workday(ym + D.pad2(i))) n++; return n === r.nwd; }
-    return r.dates.some((x) => (x === -1 ? L : Math.min(x, L)) === d); /* the 31st in a short month is its last day */
-  };
-  D.occursOn = function (r, y) {
-    if (r.unit === 'day') return r.work ? D.workday(y) : D.diff(r.from, y) >= 0 && D.diff(r.from, y) % r.every === 0;
-    if (r.unit === 'week') { if (!r.days.includes(D.dow(y))) return false; if (r.every === 1) return true; const ws = (x) => D.addDays(x, -((D.dow(x) - r.wkst + 7) % 7)); const w = Math.round(D.diff(ws(r.from), ws(y)) / 7); return w >= 0 && w % r.every === 0; }
-    if (r.unit === 'month') { const m = monIx(y) - monIx(r.from || y); if (r.every > 1 && (m < 0 || m % r.every)) return false; return inMonth(r, y); }
-    const yr = Number(y.slice(0, 4)) - Number((r.from || y).slice(0, 4)); if (r.every > 1 && (yr < 0 || yr % r.every)) return false; return r.months.includes(Number(y.slice(5, 7))) && inMonth(r, y);
-  };
-  /* a rule from storage, made safe */
-  D.cleanRule = function (x) {
-    x = x && typeof x === 'object' ? x : {}; const ints = (a, lo, hi, or) => { const v = uniq(arr(a).map(Number).filter((n) => Number.isInteger(n) && ((n >= lo && n <= hi) || (or && n === -1)))); return v; };
-    const r = { unit: ['day', 'week', 'month', 'year'].includes(x.unit) ? x.unit : 'month', every: Math.max(1, Math.min(52, Math.round(num(x.every, 1)))), from: D.isYMD(x.from) ? x.from : D.TODAY };
-    if (r.unit === 'day') { r.work = !!x.work; return r; }
-    if (r.unit === 'week') { r.days = ints(x.days, 0, 6); if (!r.days.length) r.days = [D.dow(r.from)]; r.wkst = [0, 1, 6].includes(x.wkst) ? x.wkst : D.weekStartsOn; return r; }
-    r.by = ['date', 'weekday', 'workday'].includes(x.by) ? x.by : 'date';
-    if (r.by === 'date') { r.dates = ints(x.dates, 1, 31, true); if (!r.dates.length) r.dates = [Number(r.from.slice(8))]; } else if (r.by === 'weekday') { r.nth = [1, 2, 3, 4, 5, -1].includes(Number(x.nth)) ? Number(x.nth) : 1; r.wd = [0, 1, 2, 3, 4, 5, 6].includes(Number(x.wd)) ? Number(x.wd) : 1; } else r.nwd = Number(x.nwd) === -1 ? -1 : Math.max(1, Math.min(23, Math.round(num(x.nwd, 1))));
-    if (r.unit === 'year') { r.months = ints(x.months, 1, 12); if (!r.months.length) r.months = [Number(r.from.slice(5, 7))]; }
-    return r;
-  };
-  const onWeekend = (r) => (r.unit === 'week' ? r.days.some((d) => !S.ws.workdays.includes(d)) : r.by === 'weekday' && !S.ws.workdays.includes(r.wd));
-  D.shiftFor = (r) => (onWeekend(r) || (r.unit === 'day' && !r.work) ? 'keep' : 'prior');
-
-  /* ---------- the dates that follow from a routine ---------- */
-  const moved = (y, s) => (s === 'prior' ? D.workBack(y) : s === 'next' ? D.workNext(y) : y);
-  const back = (y, n, work) => { if (!work) return D.addDays(y, -n); let d = y; for (let i = 0; i < n; i++) d = D.workBack(D.addDays(d, -1)); return d; };
-  const label = function (r, y, covers) {
-    if (r.unit === 'month' || r.unit === 'year') { const ym = covers === 'closed' ? D.addMonths(y, r.unit === 'month' ? -r.every : -1) : y; if (r.unit === 'year' && r.months.length === 1 && covers !== 'closed') return y.slice(0, 4); return D.MONL[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4); }
-    if (r.unit === 'week' && r.days.length === 1) { const ws = D.weekStart(y); return 'Week of ' + D.shortD(covers === 'closed' ? D.addDays(ws, -7) : ws); }
-    return D.pretty(y);
-  };
-  /* key = the date the rule names, before any move, so a holiday added later can never open the same task twice */
-  const occKey = (r, y) => (r.by === 'workday' && r.unit !== 'week' && r.unit !== 'day' ? y.slice(0, 7) + '-w' + (r.nwd === -1 ? 'last' : r.nwd) : y);
-  D.occurrences = function (s, a, b) {
-    const r = D.cleanRule(s.rule), sh = ['prior', 'next', 'keep'].includes(s.shift) ? s.shift : D.shiftFor(r), n = Math.max(0, Math.min(90, num(s.lead, 0))), out = [];
-    for (let y = a, i = 0; y <= b && i < 2400; y = D.addDays(y, 1), i++) { if (s.until && y > s.until) break; if (!D.occursOn(r, y)) continue; const due = moved(y, sh); out.push({ key: occKey(r, y), on: y, due, opens: back(due, n, s.leadWorking), label: label(r, y, s.covers) }); }
-    return out;
-  };
-  /* the old schedules, day by day: the period(s) open on day T */
-  D.periodsFor = function (r, T) {
-    const out = [], fix = (due) => (r.weekend === 'keep' ? due : D.workBack(due)), mk = (key, lab, opens, due) => { due = fix(due); out.push({ key, label: lab, opens: opens > due ? due : opens, due }); };
-    if (r.cadence === 'daily') { if (D.workday(T)) mk(T, D.pretty(T), T, T); }
-    else if (r.cadence === 'weekly') { const ws = D.addDays(T, -((D.dow(T) + 6) % 7)), od = (num(r.open_dow, 1) + 6) % 7, dd = (num(r.due_dow, 5) + 6) % 7; let opens = D.addDays(ws, od); if (opens > T) opens = D.addDays(opens, -7); const base = D.addDays(opens, -od); let due = D.addDays(base, dd); if (due < opens) due = D.addDays(due, 7); const cov = r.covers === 'closed' ? D.addDays(base, -7) : base; mk(D.weekKey(cov), 'Week of ' + D.shortD(cov), opens, due); }
-    else if (r.cadence === 'monthly') { const dayIn = (ym, n) => ym + '-' + D.pad2(Math.min(num(n, 1), len(ym + '-01'))); let ym = T.slice(0, 7), opens = dayIn(ym, r.open_day); if (opens > T) { ym = D.addMonths(ym + '-01', -1).slice(0, 7); opens = dayIn(ym, r.open_day); } let due = dayIn(ym, r.due_day); if (due < opens) due = dayIn(D.addMonths(ym + '-01', 1).slice(0, 7), r.due_day); const cov = r.covers === 'closed' ? D.addMonths(ym + '-01', -1).slice(0, 7) : ym; mk(cov, D.MONL[Number(cov.slice(5)) - 1] + ' ' + cov.slice(0, 4), opens, due); }
-    return out;
-  };
-  /* the next n due dates of any routine, from day T on */
-  D.nextDue = function (s, n, T) {
-    T = T || D.TODAY; const out = [];
-    if (s.cadence === 'custom') { const far = D.cleanRule(s.rule).unit === 'year' ? 2300 : 800; for (const o of D.occurrences(s, D.addDays(T, -5), D.addDays(T, far))) { if (o.due >= T) out.push(o); if (out.length >= n) break; } return out; }
-    const seen = new Set(); for (let y = T, i = 0; out.length < n && i < (s.cadence === 'monthly' ? 62 + n * 31 : 14 + n * 7); y = D.addDays(y, 1), i++) for (const p of D.periodsFor(s, y)) if (!seen.has(p.key) && p.due >= T) { seen.add(p.key); out.push(p); } return out;
-  };
+  /* ---------- the dates ----------
+     Which days a rule names and what follows from them stands in 05-merge.js, because the helper Claude runs counts the same dates. */
+  const E = D.merge.dates({ today: () => D.TODAY, workdays: () => S.ws.workdays, workday: (y) => D.workday(y), weekStart: () => D.weekStartsOn, short: (y) => D.shortD(y) }), len = (y) => Number(D.monthEnd(y).slice(8));
+  for (const k of ['workBack', 'workNext', 'occursOn', 'cleanRule', 'shiftFor', 'occurrences', 'periodsFor', 'nextDue']) D[k] = E[k];
 
   /* ---------- in words ---------- */
   const inMonthText = (r) => (r.by === 'weekday' ? 'the ' + ORD[r.nth] + ' ' + D.DOWL[r.wd] : r.by === 'workday' ? 'the ' + (r.nwd === -1 ? 'last' : nth(r.nwd)) + ' working day' : 'the ' + list(r.dates.filter((x) => x !== -1).map(nth).concat(r.dates.includes(-1) ? ['last day'] : [])));
@@ -114,20 +61,18 @@
   };
 
   /* ---------- tasks from routines ----------
-     The page opens them. In Claude the daily collection opens the same ones from "next" when the page is not open. Where a tracker has
+     The page opens them. In Claude the daily collection opens the same ones when the page is not open. Where a tracker has
      its own procedure, that opens the old kinds (weekly, monthly), so the page leaves those alone. */
   D.runRoutines = async function () {
     if (D.synced && D.synced()) return 0; /* the DueDesk inside Claude opens them, once for both */
     if (!S.ws.setupDone && S.mode === 'local') return 0; if (S.mode === 'claude' && (S.canWrite === false || !S.ready || !S.loaded || !S.loaded.tasks || !S.loaded.series || !S.loaded['config/app'])) return 0;
     const T = D.TODAY, writes = [], inClaude = S.mode === 'claude', own = inClaude && D.ownProcedure(); let made = 0;
     for (const r of S.series) {
-      const custom = r.cadence === 'custom'; if (!r.active || (own && !custom)) continue; const sk = r.key || r.id; let list;
-      /* the coming dates are written down, so the daily collection can open a task on a day nobody opens the page */
+      const custom = r.cadence === 'custom'; if (!r.active || (own && !custom)) continue; const sk = r.key || r.id;
+      /* the coming dates are written down too: a helper of 3.8 or older opens tasks only from these */
       /* they are written again whenever they come out differently: the first one went by, or a holiday, a working day or the time zone changed */
       if (custom || inClaude) { const nx = D.nextDue(r, 12).map((o) => ({ key: o.key, opens: o.opens, due: o.due, label: o.label })), id = (L) => arr(L).map((o) => o && [o.key, o.opens, o.due].join(' ')).join('|'); if (id(nx) !== id(r.next)) writes.push(['series/' + r.id, { next: nx }, true]); }
-      if (custom) { const since = D.isYMD(r.since) ? r.since : T, L = Math.max(0, Math.min(90, num(r.lead, 0))), daily = D.cleanRule(r.rule).unit === 'day'; list = D.occurrences(r, D.addDays(T, -75), D.addDays(T, L * (r.leadWorking ? 2 : 1) + 8)).filter((o) => o.opens <= T && o.due >= since).slice(daily ? -1 : -2); }
-      else list = D.periodsFor(r, T).filter((p) => p.opens <= T && (!r.since || p.due >= r.since));
-      for (const p of list) { const id = 'R-' + sk + '-' + p.key; if (S.taskById[id] || D.merge.isGone(S.deleted, 'tasks/' + id) || S.tasks.some((t) => D.merge.isPeriod(t, r, p))) continue; /* the same period may be here already, opened by Claude under another number */
+      for (const p of E.openOn(r, T)) { const id = 'R-' + sk + '-' + p.key; if (S.taskById[id] || D.merge.isGone(S.deleted, 'tasks/' + id) || S.tasks.some((t) => D.merge.isPeriod(t, r, p))) continue; /* the same period may be here already, opened by Claude under another number */
         writes.push(['tasks/' + id, D.merge.routineTask(r, p)]); made++; }
     }
     try { for (const [path, doc, patch] of writes) { if (patch) await D.db.update(path, doc); else if (!(await D.db.create(path, doc))) made--; } } catch (e) { return 0; }

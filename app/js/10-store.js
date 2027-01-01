@@ -171,8 +171,6 @@
   }
   /* a working day: one of the workspace's working days, and not a holiday. Routines, the score and the calendar all ask here. */
   D.workday = (y) => S.ws.workdays.includes(D.dow(y)) && !S.holMap[y];
-  D.workBack = (y) => { let d = y; for (let i = 0; i < 31 && !D.workday(d); i++) d = D.addDays(d, -1); return d; };
-  D.workNext = (y) => { let d = y; for (let i = 0; i < 31 && !D.workday(d); i++) d = D.addDays(d, 1); return d; };
   D.workBetween = (a, b) => { let n = 0; for (let d = a; d <= b; d = D.addDays(d, 1)) if (D.workday(d)) n++; return n; };
   D.catColor = (c) => (S.catColor && S.catColor[c]) || '#8A93A6';
   D.spaceColor = (a) => (S.spaceColor && S.spaceColor[a]) || '#8A93A6';
