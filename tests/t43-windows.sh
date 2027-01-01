@@ -21,7 +21,7 @@ go() { O="$("$P" -NoProfile -File "$R/stand.ps1" "$R/files/windows/$1.ps1" "${@:
 is() { if eval "$2"; then ok=$((ok + 1)); else bad=$((bad + 1)); echo "FAIL $1"; echo "$O" | head -20; (cd "$H" && find . | sort | head -30); fi; }
 says() { grep -qF -- "$1" <<< "$O"; }
 
-pc a; edge; mkdir -p "$H/local/Cairn/data" "$H/local/Other/data"; echo old > "$H/local/Cairn/data/tasks"; echo mine > "$H/local/Other/data/x"
+pc a; edge; mkdir -p "$H/local/Cairn/data" "$H/local/Other/data"; mkdir -p "$H/local/Cairn/data/Default"; echo old > "$H/local/Cairn/data/tasks"; echo mine > "$H/local/Other/data/x"
 go install; is "tasks of Cairn come across" '[ $C = 0 ] && says "from Cairn were brought across" && [ -f "$H/local/DueDesk/data/tasks" ]'; is "the uninstaller is in the Start menu" '[ -f "$H/prog/Uninstall DueDesk.lnk" ] && [ -f "$H/local/DueDesk/uninstall.ps1" ]'
 T_ANSWER=delete; go uninstall; is "small letters delete nothing" '[ -f "$H/local/DueDesk/data/tasks" ] && [ -f "$H/local/Cairn/data/tasks" ] && says "Your data is kept"'; is "the app and its shortcuts are gone" '[ ! -e "$H/local/DueDesk/app" ] && [ -z "$(ls "$H/desk" "$H/prog" | grep lnk)" ] && [ ! -e "$H/local/DueDesk/uninstall.ps1" ]'
 go install; is "an install after that has the tasks" '[ -f "$H/local/DueDesk/data/tasks" ]'; T_ANSWER=DELETE; go uninstall -Wait
@@ -34,4 +34,6 @@ go uninstall; is "and the uninstaller says that they stay there" 'says "that bro
 pc c; edge; export T_DESK=; go install; is "no Desktop folder: the Start menu still gets DueDesk" '[ $C = 0 ] && [ -f "$H/prog/DueDesk.lnk" ]'; go uninstall; is "and it can be removed" '[ $C = 0 ] && [ ! -e "$H/prog/DueDesk.lnk" ]'
 pc "d/Имя"; ln -s Имя "$R/d/IMJA~1"; edge; go install; is "a user name in other letters" '[ $C = 0 ] && grep -q "IMJA~1/local/DueDesk/data" "$H/desk/DueDesk.lnk" && ! says "could not be made"'
 pc e; edge; mkdir "$H/no"; export T_DESK="$H/no/such"; go install; is "a shortcut that cannot be made stops nothing" '[ $C = 0 ] && says "could not be made" && [ -f "$H/prog/DueDesk.lnk" ]'
+export T_DESK=; pc f; edge; mkdir -p "$H/local/Docket/data" "$H/local/Docket/app"; echo theirs > "$H/local/Docket/data/cases.db"; echo x > "$H/local/Docket/app/docket.exe"; echo i > "$H/local/Docket/docket.ico"; go install; is "another program called Docket: nothing of it is copied or removed" '[ $C = 0 ] && ! says "brought across" && [ -z "$(ls "$H/local/DueDesk/data")" ] && [ -f "$H/local/Docket/app/docket.exe" ] && [ -f "$H/local/Docket/docket.ico" ]'
+echo mine > "$H/local/DueDesk/data/tasks"; T_ANSWER=DELETE; go uninstall; is "nor does DELETE touch it" '! says "$H/local/Docket" && [ ! -e "$H/local/DueDesk" ] && [ -f "$H/local/Docket/data/cases.db" ]'
 echo "$ok passed, $bad failed"; [ $bad = 0 ]

@@ -79,9 +79,9 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
   /* ---------- desktop app polish (only inside the installed Claude desktop app window) ---------- */
-  let badge = null; const quiet = (f) => Promise.resolve().then(f).catch(() => {}); /* what Claude's app answers, or whether it answers, must not stop the page */
+  let badge = null, polished = false; const quiet = (f) => Promise.resolve().then(f).catch(() => {}); /* what Claude's app answers, or whether it answers, must not stop the page */
   function desktopPolish() {
-    const dk = S.desktop; if (!dk || !dk.app) return;
+    const dk = S.desktop; if (polished || !dk || !dk.app) return; polished = true; /* once: the size that the owner gives the window stays */
     const img = new Image(); img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); const u = c.toDataURL('image/png'); quiet(() => dk.app.dock.setIcon(u)); } catch (e) { /* keep the stock icon */ } }; img.src = 'icons/icon-512.png';
     if (dk.window) quiet(() => dk.window.setOptions({ width: 1320, height: 880, minWidth: 380, minHeight: 560 }));
   }
@@ -99,12 +99,11 @@
     if (first && S.ready) {
       first = false;
       if (S.mode === 'local') { if (!D.linked()) D.runRoutines(); if (D.syncStart) D.syncStart(); D.linkBoot(); } /* a linked phone leaves its own copy as it was */
-      desktopPolish();
     }
     welcome();
     /* inside Claude the routines open their tasks once everything they depend on has loaded */
     if (!opened && S.mode === 'claude' && S.wsLoaded && ['tasks', 'series', 'config/app', 'meta/deleted', 'config/holidays'].every((k) => S.loaded[k])) { opened = true; D.runRoutines(); }
-    if (S.ready) desktopBadge();
+    if (S.ready) { desktopPolish(); desktopBadge(); }
     D.renderData();
   });
   ui.tab = fromHash() || (TABS.includes(P.startTab) ? P.startTab : 'today');

@@ -53,14 +53,15 @@
   const down = (p) => !page() && Y.DOWN.includes(p);
   /* something here the sheet does not have yet */
   const dirty = () => { const G = goneOf(); let n = 0; for (const p of mine()) if (!down(p) && st.seen[p] !== sumOf(p, docOf(p))) n++; for (const p of Object.keys(st.seen)) if (st.seen[p][0] !== '-' && !docOf(p) && (G[p] || page()) && Y.travels(p, { mail: mailOn() })) n++; return n; };
-  const had = (p) => /^[^-!]/.test(st.seen[p] || ''), often = (p) => (wrote[p] = arr(wrote[p]).filter((t) => t > Date.now() - 600000)).length >= 12;
+  const often = (p) => (wrote[p] = arr(wrote[p]).filter((t) => t > Date.now() - 600000)).length >= 12;
   /* The page only. What it shows can be behind the database: the computer just woke up, or the line was cut. So before anything is taken away for what is not on screen,
      here or in the sheet, the database itself is asked. Returns path -> is it there, and under "gone" what the owner deleted */
-  const askDb = async (ps) => { const out = { gone: {} }; if (!ps.length) return out; const d = await D.db.get('meta/deleted'); if (isObj(d) && isObj(d.ids)) out.gone = d.ids; await Promise.all(ps.map(async (p) => { out[p] = !!(await D.db.get(p)); })); return out; };
+  const intime = (p, ms) => { let t; return Promise.race([p, new Promise((r, no) => { t = setTimeout(() => no(err('busy', 'the database does not answer')), D.syncLimit || ms); })]).finally(() => clearTimeout(t)); }; /* an answer that never comes must not stop the sync for good */
+  const askDb = async (ps) => { const out = { gone: {} }; if (!ps.length) return out; await intime((async () => { const d = await D.db.get('meta/deleted'); if (isObj(d) && isObj(d.ids)) out.gone = d.ids; await Promise.all(ps.map(async (p) => { out[p] = !!(await D.db.get(p)); })); })(), 30000 + ps.length * 200); return out; };
 
   /* ---------- one round ---------- */
   /* what a step asks for here, gathered so that it is written in one go */
-  const gather = () => ({ list: [], bury: {}, back: [] }), store = async (E) => { const del = Object.keys(E.bury).map((t) => [E.bury[t], t]); if (E.list.length || del.length || E.back.length) await D.db.take(E.list, del, E.back); };
+  const gather = () => ({ list: [], bury: {}, back: [] }), store = async (E) => { const del = Object.keys(E.bury).map((t) => [E.bury[t], t]); if (E.list.length || del.length || E.back.length) await intime(D.db.take(E.list, del, E.back), 60000 + (E.list.length + del.length + E.back.length) * 2000); };
   const jot = (E, p, out, L, R) => { if (out.drop) E.list.push([p, null]); else if (out.set) E.list.push([p, out.set]); if (out.bury) E.bury[out.bury] = (E.bury[out.bury] || []).concat(Y.names(p, L)); if (out.unbury) E.back.push(...Y.names(p, R && R.doc)); };
   /* The phone only. A collection cannot reach every row of "docs", so it leaves what it found in a tab of its own, named "run", with its time in A5 of "info".
      The phone takes that in as the word of Claude, and brings the rows of "docs" up to date by the usual round. Has the page written since, then its settings are newer */
@@ -94,8 +95,8 @@
       if (twice[p]) { todo.push(p); continue; } if (r && L && r.sum === s) { settle(p, L, s); continue; } if (r && !L && st.seen[p] === '-' + r.sum) continue; if (r && r.gone && !L && page()) { if (Y.DOWN.includes(p) || /^(mail|news)\//.test(p)) { settle(p, null, '-' + r.sum); continue; } } if (!r && (!L || down(p) || st.seen[p] === '!' + s)) continue; todo.push(p);
     }
     todo.sort((a, b) => order(a) - order(b) || (a < b ? -1 : 1)); state.left = todo.length;
-    /* what this copy had and does not have any more, without a word about it in "deleted": Claude took it away, or it was lost */
-    const lost = new Set(!page() ? [] : todo.filter((p) => { const r = ix.at[p]; return r && !r.gone && r.page && had(p) && !docOf(p) && !G[p] && !Y.DOWN.includes(p) && !/^(mail|news)\//.test(p); }));
+    /* what a page once wrote, or this one has seen, and is not here any more, without a word about it in "deleted": a collection took it away, or it was lost */
+    const lost = new Set(!page() ? [] : todo.filter((p) => { const r = ix.at[p]; return r && !r.gone && (r.page || st.seen[p] === r.sum) && !docOf(p) && !G[p] && !Y.DOWN.includes(p) && !/^(mail|news)\//.test(p); }));
     for (let i = 0; i < todo.length || (i === 0 && off.length); i += PART * 2) {
       const part = todo.slice(i, i + PART * 2), need = []; for (const p of part) { if (ix.at[p]) need.push(ix.at[p].n); for (const x of twice[p] || []) need.push(x.n); }
       /* the rows, each with its own sum: it may have been written again since the short columns were read */
@@ -113,7 +114,7 @@
         const ask = asks(p, L, R), gone = ask ? live.gone[p] : G[p]; if (ask) { if (live[p] === undefined) { again = true; continue; } if (live[p] !== !!L) continue; if (lost.size > 10 && lost.has(p) && !L && !gone) { st.seen[p] = '-' + r.sum; continue; } /* so many at once were hardly taken away on purpose: they stay on the phone */ }
         /* deleted here after this very content was seen: that is the later word, even when the content came from a clock that is ahead */
         const since = !L && R && R.doc && st.seen[p] === r.sum ? Y.last(R.doc) + 1000 : 0, late = (t) => (t && Date.parse(t) < since ? D.isoOf(since) : t);
-        const out = Y.step(p, L, R, { role: role(), gone: late(gone), was: st.was[p], now: late(now), known: L ? byPage(p) : had(p) && byPage(p), run: !!st.via[p] });
+        const out = Y.step(p, L, R, { role: role(), gone: late(gone), was: st.was[p], now: late(now), known: byPage(p) || (!L && !!r && st.seen[p] === r.sum), run: !!st.via[p] });
         if (out.behind) { if (often(p)) continue; /* written again, with a time after that row: a phone may have believed it */ const d = Object.assign({}, L, { me_at: D.isoOf(Math.max(Date.parse(now), Date.parse(R.gone)) + 1000), mine: isObj(L.mine) ? L.mine : {} }); list.push([p, d]); E.back.push(...Y.names(p, L)); send(p, { doc: d }); continue; }
         jot(E, p, out, L, R);
         if (out.push) send(p, out.push); else if (twice[p]) send(p, out.set ? { doc: out.set } : R); if (!out.push && !out.set && !out.drop && !L && r) st.seen[p] = '-' + r.sum; if (out.drop && r) st.seen[p] = '-' + r.sum;

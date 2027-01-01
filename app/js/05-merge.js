@@ -95,11 +95,11 @@
     const s = c === 'tasks' && isObj(d) ? str(d.series) : '', r = s && ser ? ser(s) : null; return !!SAMPLE[s] && (r ? M.isSample('series', s, r) : str(d.title) === SAMPLE[s]);
   };
   /* the same by the path alone */
-  M.samplePath = (p) => { const m = /^(\w+)\/(.+)$/.exec(str(p)); if (!m) return false; const r = /^R-(demo-.+)$/.exec(m[2]); return m[1] === 'series' ? !!SAMPLE[m[2]] : /^(tasks|events|mail|news|alerts)$/.test(m[1]) && (m[2].indexOf('demo-') === 0 || (!!r && Object.keys(SAMPLE).some((k) => r[1].indexOf(k + '-') === 0))); };
-  /* the data as if the sample were not there. The sample of 3.8.2 also left New Year's Day behind, as the only holiday */
+  M.samplePath = (p) => { const m = /^(\w+)\/(.+)$/.exec(str(p)); if (!m) return false; const r = /^R-(.+)-\d{4}(?:-.+)?$/.exec(m[2]); return m[1] === 'series' ? !!SAMPLE[m[2]] : /^(tasks|events|mail|news|alerts)$/.test(m[1]) && (m[2].indexOf('demo-') === 0 || (!!r && !!SAMPLE[r[1]])); };
+  /* the data as if the sample were not there. Up to 3.8.2 its New Year's Day had no mark: while the sample is here, and it is the only holiday, it is the sample's */
   M.withoutSample = function (data) {
-    const out = {}, R = (data && data.series) || {}, ser = (s) => R[s] || Object.keys(R).map((k) => R[k]).find((r) => isObj(r) && r.key === s); for (const c of Object.keys(data || {})) { out[c] = {}; for (const id of Object.keys(data[c] || {})) { const d = data[c][id]; if (c !== 'config' && M.isSample(c, id, d, ser)) continue; out[c][id] = d; } }
-    const C = out.config || {}, h = C.holidays, only = h && arr(h.items).length === 1 ? h.items[0] : null; if (only && str(only.name) === 'New Year\'s Day' && !str(h.source) && /-01-01$/.test(str(only.date))) delete C.holidays; for (const k of ['rules', 'holidays']) if (C[k] && arr(C[k].items).some((x) => x && x.demo)) C[k] = Object.assign({}, C[k], { items: C[k].items.filter((x) => !(x && x.demo)) });
+    const out = {}; let here = false; const R = (data && data.series) || {}, ser = (s) => R[s] || Object.keys(R).map((k) => R[k]).find((r) => isObj(r) && r.key === s); for (const c of Object.keys(data || {})) { out[c] = {}; for (const id of Object.keys(data[c] || {})) { const d = data[c][id]; if (c !== 'config' && M.isSample(c, id, d, ser)) { here = true; continue; } out[c][id] = d; } }
+    const C = out.config || {}, h = C.holidays, only = h && arr(h.items).length === 1 ? h.items[0] : null; if (here && only && str(only.name) === 'New Year\'s Day' && !str(h.source) && /-01-01$/.test(str(only.date))) delete C.holidays; for (const k of ['rules', 'holidays']) if (C[k] && arr(C[k].items).some((x) => x && x.demo)) C[k] = Object.assign({}, C[k], { items: C[k].items.filter((x) => !(x && x.demo)) });
     return out;
   };
 
@@ -332,7 +332,7 @@
     /* Signs of two: another number or month in the title, another number in the key, last days a week or more apart. One sign is a doubt, two are proof */
     const week = YMD.test(str(a.due)) && YMD.test(str(b.due)) && Math.abs(ms(a.due) - ms(b.due)) >= 7 * 864e5 && !own(a, 'due').sure && !(key && (mail || /\d/.test(a.key)));
     const other = apartBy(a.title, b.title), signs = [other, keys && stem(a.key) === stem(b.key), week].filter(Boolean).length; if (signs > 1 || (other && !link)) return -1;
-    if (signs) return like >= 0.4 ? 0.5 : 0;
+    if (signs) return like >= (link ? 0.4 : 0.5) ? 0.5 : 0; /* without a shared key, mail or conversation, another last day rather says that they are two */
     if (key) return like >= 0.5 || mail || talk || due ? 1 : 0.5;
     if ((mail || talk) && fits(a.title, b.title) >= 0.6) return 1;
     if ((like >= 0.9 && due) || (like === 1 && !str(a.due) && !str(b.due))) return !link && (keys || x.strangers(a, b)) ? 0.5 : 1;

@@ -77,7 +77,7 @@
 
     /* ---------- one path: what is here, what is in the sheet, what has to happen ----------
        L: the document here, or null. R: null (no row), { gone: time } or { doc }. o.gone: when it was deleted here.
-       o.known: a page wrote that row. With no document here it also means: this copy had it, and the database itself says that it is gone, so it was taken away in Claude.
+       o.known: a page wrote that row, or this page has seen that very content. With no document here it also means: the database itself says that it is gone, so it was taken away in Claude.
        o.run: this mail summary came with a collection.
        Returns { set, drop, bury, unbury, push }: set = the new document here, push = the new content of the row ({ doc } or { gone }), behind = nothing is taken away, see below */
     Y.step = function (path, L, R, o) {

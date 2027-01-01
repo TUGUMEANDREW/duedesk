@@ -39,7 +39,9 @@ if ($inUsualBrowser) {
 $kept = @()
 foreach ($name in @('DueDesk', 'Cairn', 'Docket')) {
     $data = Join-Path (Join-Path $env:LOCALAPPDATA $name) 'data'
-    if (Test-Path -LiteralPath $data) {
+    # Another program can have one of the earlier names. Only a folder that Edge or Chrome made for this app counts.
+    $ours = ($name -eq 'DueDesk') -or (Test-Path -LiteralPath (Join-Path $data 'Local State')) -or (Test-Path -LiteralPath (Join-Path $data 'Default'))
+    if ($ours -and (Test-Path -LiteralPath $data)) {
         if (Get-ChildItem -Force -LiteralPath $data) { $kept += $data } else { Remove-Item -Force -LiteralPath $data }
     }
 }

@@ -25,21 +25,22 @@
   const cron = (hm, days) => 'CRON_TZ=' + D.tz + ' ' + Number(hm.slice(3)) + ' ' + Number(hm.slice(0, 2)) + ' * * ' + (days.length === 7 ? '*' : days.slice().sort().join(','));
   D.cronOf = (t) => cron(t.at, t.days);
   /* what a schedule says: { at, days, tz }, or null for one that is more than days and a time */
-  const isCron = (c) => /^(CRON_TZ=\S+ )?\S+( \S+){4}$/.test(clean(c));
-  const readCron = (c) => { const m = /^(?:CRON_TZ=(\S+) )?(\d{1,2}) (\d{1,2}) \* \* (\*|\d(?:-\d)?(?:,\d(?:-\d)?)*)$/.exec(clean(c)); if (!m || Number(m[2]) > 59 || Number(m[3]) > 23) return null; const on = new Set();
+  const isCron = (c) => /^(CRON_TZ=\S+ )?\S+( \S+){4}$/.test(clean(c)), DAYS = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+  const readCron = (c) => { const m = /^(?:CRON_TZ=(\S+) )?(\d{1,2}) (\d{1,2}) \* \* (\*|\d(?:-\d)?(?:,\d(?:-\d)?)*)$/.exec(clean(c).replace(/\b(SUN|MON|TUE|WED|THU|FRI|SAT)\b/gi, (x) => DAYS[x.toUpperCase()])); if (!m || Number(m[2]) > 59 || Number(m[3]) > 23) return null; const on = new Set();
     for (const x of (m[4] === '*' ? '0-6' : m[4]).split(',')) for (let d = Number(x[0]); d <= Number(x[2] || x[0]); d++) on.add(d % 7); return { tz: m[1] || 'UTC', at: hmOf(Number(m[3]) * 60 + Number(m[2])), days: Array.from(on).sort() }; };
   const sameCron = (a, b) => { const x = readCron(a), y = readCron(b); return a === b || (!!x && !!y && JSON.stringify(x) === JSON.stringify(y)); };
   /* Up to 3.8.2 the time was when the tasks should be there, and the two started 6 to 44 minutes before it. Nobody's collections move by themselves: such a
      schedule keeps its minute, whatever happens to the accounts or the time zone, until the owner presses Save or the button that says so. */
-  const had = (pc) => { const c = S.ws.collect || {}, x = [app(pc ? 'work_cron' : 'cron'), clean(pc ? c.computer : c.cloud)].find(isCron); return x ? x.replace(/^CRON_TZ=\S+/, 'CRON_TZ=' + D.tz) : D.cronOf(D.times()); };
+  const noted = (pc) => { const c = S.ws.collect || {}; return [app(pc ? 'work_cron' : 'cron'), clean(pc ? c.computer : c.cloud)].find(isCron) || ''; };
+  const had = (pc) => { const x = noted(pc); return x ? x.replace(/^CRON_TZ=\S+/, 'CRON_TZ=' + D.tz) : D.cronOf(D.times()); };
   /* chosen since 3.9, or never started yet, or put to the chosen minute by hand */
-  D.exactTimes = () => { const c = S.ws.collect; if (!c || c.exact) return true; const is = (x) => (readCron(x) || {}).at === D.times().at, run = [app('cron'), app('work_cron')], on = run.filter(isCron), made = [clean(c.cloud), clean(c.computer)].filter(isCron);
-    return on.length ? on.every(is) || (made.length === 2 && made.every(is)) : !run.includes('off') || made.every(is); };
+  D.exactTimes = () => { const c = S.ws.collect; if (!c || c.exact) return true; const is = (x) => { const r = readCron(x); return !!r && r.at === D.times().at && r.tz === D.tz; }, run = [app('cron'), app('work_cron')], on = run.filter(isCron), made = [clean(c.cloud), clean(c.computer)].filter(isCron);
+    return on.length ? on.every(is) || (made.length === 2 && made.every(is)) : !(app('trigger_id') || app('work_trigger_id')) || made.every(is); };
   D.timesDoc = (t, keep) => { const c = { auto: t.auto, days: t.days.slice(), at: t.at }, ex = !keep || D.exactTimes(); return Object.assign(c, { words: D.timesWords(c), cloud: ex ? D.cronOf(c) : had(false), computer: ex ? D.cronOf(c) : had(true) }, ex ? { exact: true } : {}); };
   /* The times at which the tasks really start, when they are not the chosen one: { L: [{ pc, at, days, tz }], can: this page can change that }. Else null */
   D.startsNow = () => {
     const t = D.times(); if (!t.set || S.mode !== 'claude' || D.ownProcedure() || (!S.ws.collect.exact && D.exactTimes())) return null;
-    const L = [[app('trigger_id'), app('cron'), false, needsCloud()], [app('work_trigger_id'), app('work_cron'), true, D.pcAccounts().length > 0]].filter((x) => x[0] && x[3] && readCron(x[1])).map((x) => Object.assign(readCron(x[1]), { pc: x[2], other: !t.auto || !sameCron(x[1], D.cronOf(t)), reach: isId(x[0]) }));
+    const at = (pc) => (app(pc ? 'work_cron' : 'cron') === 'off' ? '' : noted(pc)), L = [[app('trigger_id'), at(false), false, needsCloud()], [app('work_trigger_id'), at(true), true, D.pcAccounts().length > 0]].filter((x) => x[0] && x[3] && readCron(x[1])).map((x) => Object.assign(readCron(x[1]), { pc: x[2], other: !t.auto || !sameCron(x[1], D.cronOf(t)), reach: isId(x[0]) }));
     return L.some((x) => x.other) ? { L, can: L.some((x) => x.other && x.reach) } : null;
   };
   /* that in words: "Weekdays at 07:05, and Work mail at 07:28" */

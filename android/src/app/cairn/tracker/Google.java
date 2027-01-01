@@ -128,7 +128,7 @@ final class Google {
 
     private Answer call(String method, String url, String type, String key, String body) throws IOException {
         Answer r = net.call(method, url, type, key, body);
-        if (r.ahead != null) {
+        if (r.ahead != null && r.code == 200) { /* an error page can come from something in between, with a clock of its own */
             ahead = r.ahead;
         }
         return r;

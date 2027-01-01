@@ -24,7 +24,10 @@ $broughtFrom = $null
 foreach ($old in @('Cairn', 'Docket')) {
     $oldDir  = Join-Path $env:LOCALAPPDATA $old
     $oldData = Join-Path $oldDir 'data'
-    if ((-not $broughtFrom) -and (Test-Path -LiteralPath $oldData) -and (-not (Test-Path -LiteralPath $dataDir))) {
+    # Another program can have one of these names too. Ours has the page in 'app', or a folder that Edge or Chrome made in 'data'.
+    $hasTasks = (Test-Path -LiteralPath (Join-Path $oldData 'Local State')) -or (Test-Path -LiteralPath (Join-Path $oldData 'Default'))
+    if (-not ($hasTasks -or (Test-Path -LiteralPath (Join-Path (Join-Path $oldDir 'app') 'index.html')))) { continue }
+    if ((-not $broughtFrom) -and $hasTasks -and (-not (Test-Path -LiteralPath $dataDir))) {
         New-Item -ItemType Directory -Force -Path $installDir | Out-Null
         try {
             Copy-Item -Recurse -Force -LiteralPath $oldData -Destination $dataDir
