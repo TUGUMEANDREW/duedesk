@@ -9,10 +9,13 @@ import { htmlToText, tidy } from './text.js';
 
 const AWAY = /^(trash|bin|deleted( items| messages)?|junk( e-?mail)?|spam|bulk mail|drafts?|outbox|calendar|contacts|tasks|notes|journal|sync issues.*|rss.*|conversation history|suggested contacts)$/i;
 const BUDGET = 40000; /* a call answers within this time and says where to go on */
-const PART = 1200000, FILE = 25 * 1024 * 1024;
+export const ROOM = 60000; /* and with no more characters than this: Claude turns a longer answer away */
+export const LEAST = 4000; /* of each mail in a conversation, at least this much is shown */
+const MANY = 200, PART = 1200000, FILE = 25 * 1024 * 1024;
 export class Trouble extends Error { constructor(kind, message, fix) { super(message); this.kind = kind; this.fix = fix || ''; } }
 
 const addr = (a) => (a ? (a.name && a.name !== a.address ? a.name + ' <' + (a.address || '') + '>' : a.address || '') : ''), list = (L) => (L || []).map(addr).filter(Boolean);
+const few = (L) => L.slice(0, 20).join(', ') + (L.length > 20 ? ' and ' + (L.length - 20) + ' more' : '');
 const iso = (d) => { const x = d ? new Date(d) : null; return x && isFinite(x) ? x.toISOString().replace('.000Z', 'Z') : ''; };
 const ids = (s) => String(s || '').match(/<[^<>\s]+>/g) || [];
 const heads = (buf) => { const h = {}; for (const line of (buf ? buf.toString('utf8') : '').replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) { const m = /^([\w-]+):\s*(.*)$/.exec(line); if (m && !(m[1].toLowerCase() in h)) h[m[1].toLowerCase()] = m[2]; } return h; };
@@ -130,15 +133,18 @@ export class Mailbox {
   list({ since, until, next, limit, find }) {
     return this.run(async (c) => {
       const t0 = Date.now(), p = await this.places(c), from = new Date(since || Date.now() - 7 * 864e5), to = until ? new Date(until) : null; if (!isFinite(from) || (to && !isFinite(to))) throw new Trouble('ask', 'The time must look like 2026-12-28 or 2026-12-28T07:00:00+03:00.');
-      const max = Math.min(Math.max(1, limit || 80), 150), rows = [], seen = new Set(); let start = 0, after = 0; if (next) { const m = /^(\d+)\|(.+)$/.exec(next), i = m ? p.read.findIndex((f) => f.path === m[2]) : -1; if (i < 0) throw new Trouble('ask', 'That "next" is not known.'); start = i; after = Number(m[1]); }
+      const max = Math.min(Math.max(1, limit || 80), 100), rows = [], seen = new Set(); let size = 0, start = 0, after = 0; if (next) { const m = /^(\d+)\|(.+)$/.exec(next), i = m ? p.read.findIndex((f) => f.path === m[2]) : -1; if (i < 0) throw new Trouble('ask', 'That "next" is not known.'); start = i; after = Number(m[1]); }
+      const full = () => rows.length >= max || size > ROOM - 8000, late = () => Date.now() - t0 > BUDGET;
       for (let i = start; i < p.read.length; i++) { const f = p.read[i];
-        if (i > start && (Date.now() - t0 > BUDGET || rows.length >= max)) return { rows: this.once(rows, seen), next: '0|' + f.path };
+        if (i > start && (late() || full())) return { rows: this.once(rows, seen), next: '0|' + f.path };
+        /* the last mail that was looked at, to go on after it; null when the folder is done. The first forty are read however late it is, so that each call gets further */
         const more = await this.inside(c, f.path, async (m) => {
-          const q = Object.assign({ since: new Date(from.getTime() - 864e5) }, to ? { before: new Date(to.getTime() + 2 * 864e5) } : {}, find || {}); let uids = (await c.search(q, { uid: true })) || []; uids = uids.filter((u) => u > after).sort((x, y) => x - y); after = 0;
-          for (let k = 0; k < uids.length; k += 40) { if (rows.length >= max || Date.now() - t0 > BUDGET) return uids[k] - 1;
-            for (const x of await c.fetchAll(uids.slice(k, k + 40).join(','), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: WANTED, ...(p.gmail ? { labels: true } : {}) }, { uid: true })) { const d = new Date(x.internalDate || 0); if (d < from || (to && d > to)) continue; if (p.gmail && x.labels && (x.labels.has('\\Draft') || x.labels.has('\\Trash'))) continue; if (x.flags && (x.flags.has('\\Draft') || x.flags.has('\\Deleted'))) continue; rows.push(this.row(x, f.path, String(m.uidValidity), f.path === p.sent)); } }
-          return 0; });
-        if (more) return { rows: this.once(rows, seen), next: more + '|' + f.path };
+          const q = Object.assign({ since: new Date(from.getTime() - 864e5) }, to ? { before: new Date(to.getTime() + 2 * 864e5) } : {}, find || {}); let last = after; after = 0; const uids = ((await c.search(q, { uid: true })) || []).filter((u) => u > last).sort((x, y) => x - y);
+          for (let k = 0; k < uids.length; k += 40) { if (late() && (k || i > start)) return last;
+            const L = await c.fetchAll(uids.slice(k, k + 40).join(','), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: WANTED, ...(p.gmail ? { labels: true } : {}) }, { uid: true });
+            for (const x of L.sort((a, b) => a.uid - b.uid)) { if (full()) return last; last = x.uid; const d = new Date(x.internalDate || 0); if (d < from || (to && d > to)) continue; if (p.gmail && x.labels && (x.labels.has('\\Draft') || x.labels.has('\\Trash'))) continue; if (x.flags && (x.flags.has('\\Draft') || x.flags.has('\\Deleted'))) continue; const r = this.row(x, f.path, String(m.uidValidity), f.path === p.sent); rows.push(r); size += JSON.stringify(r).length; } }
+          return null; });
+        if (more !== null) return { rows: this.once(rows, seen), next: more + '|' + f.path };
       }
       return { rows: this.once(rows, seen), next: null };
     });
@@ -146,7 +152,7 @@ export class Mailbox {
   /* the same mail in two folders counts once */
   once(rows, seen) { return rows.filter((r) => { if (r.mid && seen.has(r.mid)) return false; if (r.mid) seen.add(r.mid); return true; }).map(({ mid, ...r }) => r).sort((a, b) => (a.received < b.received ? -1 : a.received > b.received ? 1 : 0)); }
 
-  async at(c, id, fn) { const q = parseId(id); return this.inside(c, q.folder, async (m) => { if (String(m.uidValidity) !== q.uv) throw new Trouble('id', 'That message id is from before the mail server renumbered the folder. List the mail again.'); const f = await c.fetchOne(String(q.uid), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: WANTED.concat('reply-to') }, { uid: true }); if (!f) throw new Trouble('id', 'That message is no longer in ' + q.folder + '. It may have been moved: list the mail again.'); return fn(f, q); }); }
+  async at(c, id, fn) { const q = parseId(id); return this.inside(c, q.folder, async (m) => { if (String(m.uidValidity) !== q.uv) throw new Trouble('id', 'That message id is from before the mail server renumbered the folder. List the mail again.'); const f = await c.fetchOne(String(q.uid), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: WANTED.concat('reply-to'), ...(c.capabilities.has('X-GM-EXT-1') ? { threadId: true } : {}) }, { uid: true }); if (!f) throw new Trouble('id', 'That message is no longer in ' + q.folder + '. It may have been moved: list the mail again.'); return fn(f, q); }); }
   async body(c, f) {
     const o = outline(f.bodyStructure), groups = new Map(); for (const t of o.texts) groups.set(t.group, (groups.get(t.group) || []).concat(t)); const out = [], fetched = async (t) => { const r = await c.downloadMany(String(f.uid), [t.part], { uid: true, maxBytes: PART }), b = r && r[t.part] && r[t.part].content; return b ? show(b, t.charset) : ''; }; let short = false;
     for (const [, L] of groups) { const plain = L.filter((t) => t.type === 'text/plain'), html = L.filter((t) => t.type === 'text/html'), cal = L.filter((t) => t.type === 'text/calendar'); let text = ''; if (L.some((t) => t.size > PART)) short = true;
@@ -155,19 +161,27 @@ export class Mailbox {
   }
   async letter(c, f, q, brief) {
     const e = f.envelope || {}, b = await this.body(c, f), n = brief ? newest(b.text, /^\s*(fwd?|tr|wg|rv)\s*:/i.test(e.subject || '')) : { text: b.text, cut: false };
-    return { id: q.id, date: iso(e.date) || iso(f.internalDate), from: list(e.from).join(', '), to: list(e.to).join(', '), cc: list(e.cc).join(', '), subject: e.subject || '(no subject)', folder: q.folder, thread: threadKey(heads(f.headers), e), text: n.text, cut: n.cut, short: b.short, files: b.files };
+    return { id: q.id, date: iso(e.date) || iso(f.internalDate), from: list(e.from).join(', '), to: few(list(e.to)), cc: few(list(e.cc)), subject: e.subject || '(no subject)', folder: q.folder, thread: threadKey(heads(f.headers), e), text: n.text, cut: n.cut, short: b.short, files: b.files };
   }
   read(id) { return this.run((c) => this.at(c, id, (f, q) => this.letter(c, f, Object.assign(q, { id }), false))); }
-  /* the whole conversation, oldest first, each mail with only what was new in it */
-  thread(id) {
+  /* A conversation, oldest first, each mail with only what was new in it. A mail program drops the oldest mails from its list when a conversation gets
+     long, so for every mail that is found the ones it names and the ones that answer it are looked up too, until nothing new comes. "skip" leaves the
+     newest ones out, to go on with older ones */
+  thread(id, skip) {
     return this.run(async (c) => {
-      const t0 = Date.now(), p = await this.places(c), first = await this.at(c, id, async (f, q) => { const h = heads(f.headers), t = c.capabilities.has('X-GM-EXT-1') ? f.threadId : ''; return { q, thread: t, ids: [...new Set([ids(h.references)[0], ids(h['in-reply-to'])[0], f.envelope && f.envelope.messageId].filter(Boolean))] }; });
-      const out = [], seen = new Set(); let partial = false; const where = [first.q.folder].concat(p.read.map((f) => f.path)).filter((x, i, a) => a.indexOf(x) === i);
-      for (const folder of where) { if (Date.now() - t0 > BUDGET || out.length >= 40) { partial = true; break; }
-        await this.inside(c, folder, async (m) => {
-          let uids; if (first.thread) uids = await c.search({ threadId: first.thread }, { uid: true }); else { const q = []; for (const x of first.ids) q.push({ header: { 'message-id': x } }, { header: { references: x } }, { header: { 'in-reply-to': x } }); uids = q.length ? await c.search({ or: q }, { uid: true }) : folder === first.q.folder ? [first.q.uid] : []; } uids = (uids || []).slice(-40); if (!uids.length) return;
-          for (const f of await c.fetchAll(uids.join(','), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: WANTED }, { uid: true })) { const mid = (f.envelope && f.envelope.messageId) || folder + f.uid; if (seen.has(mid) || (f.flags && f.flags.has('\\Draft'))) continue; seen.add(mid); if (Date.now() - t0 > BUDGET) { partial = true; break; } out.push(await this.letter(c, f, { folder, id: ID(this.box, String(m.uidValidity), f.uid, folder) }, true)); } }); }
-      out.sort((a, b) => (a.date < b.date ? -1 : 1)); return { letters: out, partial };
+      const t0 = Date.now(), late = (part) => Date.now() - t0 > BUDGET * (part || 1), p = await this.places(c), all = new Map(), asked = new Set(); let partial = false, todo = new Set();
+      const keep = (f, folder, uv) => { const e = f.envelope || {}, h = heads(f.headers), mid = e.messageId || folder + '|' + f.uid; for (const x of ids(h.references).concat(ids(h['in-reply-to']), ids(e.messageId))) if (!asked.has(x)) todo.add(x); if (!all.has(mid) && !(f.flags && f.flags.has('\\Draft'))) all.set(mid, { folder, uid: f.uid, id: ID(this.box, uv, f.uid, folder), date: iso(e.date) || iso(f.internalDate) }); };
+      const first = await this.at(c, id, async (f, q) => { keep(f, q.folder, q.uv); const h = heads(f.headers); return { folder: q.folder, thread: f.threadId || '', ids: [ids(h.references)[0], ids(h['in-reply-to'])[0], ids(f.envelope && f.envelope.messageId)[0]].filter(Boolean) }; }), where = [first.folder].concat(p.read.map((f) => f.path)).filter((x, i, a) => a.indexOf(x) === i);
+      const look = (folder, queries) => this.inside(c, folder, async (m) => { for (const q of queries) { if (late(0.6)) { partial = true; return; } const uids = (await c.search(q, { uid: true })) || []; if (uids.length > MANY) partial = true; if (uids.length) for (const f of await c.fetchAll(uids.slice(-MANY).join(','), { uid: true, envelope: true, flags: true, internalDate: true, headers: WANTED }, { uid: true })) keep(f, folder, String(m.uidValidity)); } });
+      if (first.thread) for (const folder of where) await look(folder, [{ threadId: first.thread }]);
+      /* the first mail, the one before and this one find most of a conversation at once; the rest is looked up after that */
+      for (let now = first.thread ? [] : [...new Set(first.ids)]; now.length && !partial; now = [...todo].filter((x) => !asked.has(x)), todo = new Set()) {
+        if (all.size > MANY) { partial = true; break; } const Q = []; now.forEach((x) => asked.add(x)); for (let k = 0; k < now.length; k += 12) Q.push({ or: now.slice(k, k + 12).flatMap((x) => [{ header: { references: x } }, { header: { 'in-reply-to': x } }].concat(all.has(x) ? [] : { header: { 'message-id': x } })) });
+        for (const folder of where) if (!partial) await look(folder, Q);
+      }
+      const L = [...all.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), out = [], end = Math.max(0, L.length - (skip || 0)); let size = 0;
+      for (let i = end - 1; i >= 0 && out.length < 40 && (!out.length || !late()); i--) { const x = L[i], l = await this.inside(c, x.folder, async () => { const f = await c.fetchOne(String(x.uid), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: WANTED }, { uid: true }); return f && this.letter(c, f, { folder: x.folder, id: x.id }, true); }); if (!l) { L.splice(i, 1); continue; } size += JSON.stringify(Object.assign({}, l, { text: '' })).length + Math.min(l.text.length, LEAST); if (out.length && size > ROOM) break; out.unshift(l); }
+      return { letters: out, total: L.length, partial };
     });
   }
   file(id, want) {
