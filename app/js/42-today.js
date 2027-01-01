@@ -114,7 +114,7 @@
     const ids = (list && list.length ? list : S.tasks.filter((t) => D.inScope(t.area) && D.overdue(t)).sort((a, b) => a.due.localeCompare(b.due) || D.PR[a.priority] - D.PR[b.priority])).map((t) => t.id);
     if (!ids.length) { D.toast('Nothing is overdue. The backlog is clear.'); return; }
     const start = D.score(), tally = { done: 0, today: 0, date: 0, wait: 0, drop: 0, skip: 0 }, hist = []; let i = 0, ask = '', busy = false;
-    const T = D.TODAY, mon = D.addDays(D.weekStart(T), 7), dates = []; /* three different dates, whatever the calendar does */
+    const T = D.TODAY, mon = D.addDays(T, (8 - D.dow(T)) % 7 || 7), dates = []; /* three different dates, whatever the calendar does */
     for (const [l, d] of [['Next working day', D.workNext(D.addDays(T, 1))], ['Next Monday', mon], ['Next Friday', D.addDays(mon, 4)], ['In two weeks', D.addDays(T, 14)]]) if (dates.length < 3 && !dates.some((x) => x[2] === d)) dates.push([String(dates.length + 1), l, d]);
     D.dialog(function build(box, close) {
       const again = () => { box.textContent = ''; build(box, close); const f = box.querySelector('[data-focus]') || box; f.focus({ preventScroll: true }); };

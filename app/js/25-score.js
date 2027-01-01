@@ -63,9 +63,10 @@
   };
   /* the weakest part in one sentence, and one real thing to do about it */
   D.scoreNext = (space, s) => {
-    const mineOpen = scoped(space).filter((t) => D.live(t) && D.mine(t)), od = mineOpen.filter((t) => t.due && t.due < D.TODAY).sort((a, b) => a.due.localeCompare(b.due) || D.PR[a.priority] - D.PR[b.priority]), ahead = mineOpen.filter((t) => t.due && t.due >= D.TODAY && !D.snoozed(t)).sort((a, b) => a.due.localeCompare(b.due) || D.PR[a.priority] - D.PR[b.priority]);
+    const mineOpen = scoped(space).filter((t) => D.live(t) && D.mine(t)), past = mineOpen.filter((t) => t.due && t.due < D.TODAY), od = past.filter((t) => !D.snoozed(t)).sort((a, b) => a.due.localeCompare(b.due) || D.PR[a.priority] - D.PR[b.priority]), ahead = mineOpen.filter((t) => t.due && t.due >= D.TODAY && !D.snoozed(t)).sort((a, b) => a.due.localeCompare(b.due) || D.PR[a.priority] - D.PR[b.priority]);
     const lost = [s.pace, s.dates, s.clear].map((v, i) => (v == null ? 0 : s.w[i] * (1 - v))), worst = Math.max.apply(null, lost), i = lost.indexOf(worst), nx = ahead[0] || null;
     if (od.length && (i === 2 || i === 1 || worst < 1)) return { why: 'Held back by ' + od.length + ' past due.', task: od[0], backlog: od.length };
+    if (past.length && !od.length && i && worst >= 1) return { why: 'Held back by ' + D.plural(past.length, 'task') + ' past due that you snoozed.', task: nx, backlog: 0 };
     if (worst < 1) return { why: 'Nothing is holding it back.', task: nx, backlog: 0 };
     if (i === 0) { const more = Math.max(1, Math.ceil(s.need) - s.closed); return { why: D.plural(more, 'more close', 'more closes') + ' would bring you to your usual pace.', task: od[0] || nx, backlog: od.length }; }
     return { why: s.lateN + ' of the last ' + s.n + ' dated tasks finished late or were moved.', task: nx, backlog: 0 };

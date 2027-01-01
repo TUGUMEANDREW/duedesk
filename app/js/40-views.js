@@ -120,7 +120,7 @@
     const fri = () => { const e = D.weekEnd(T); let d = e; while ((D.dow(d) === 0 || D.dow(d) === 6) && d > T) d = D.addDays(d, -1); return d > T ? d : e > T ? D.addDays(T, 1) : T; };
     const drop = (g) => (t) => {
       if (g.rows.includes(t)) return; /* back where it came from: nothing was asked for */
-      if (by === 'due') { const d = g.k === 'today' ? T : g.k === 'week' ? fri() : g.k === 'nextweek' ? D.addDays(D.weekStart(T), 7) : g.k === 'later' ? D.addDays(D.weekStart(T), 14) : ''; if (g.k === 'overdue') D.toast('Tasks become overdue on their own. Drop it on another column to re-date it.'); else D.act.patchTask(t, { due: d, snooze: '' }, d ? 'Due ' + D.pretty(d) : 'Due date cleared'); return; }
+      if (by === 'due') { const d = g.k === 'today' ? T : g.k === 'week' ? fri() : g.k === 'nextweek' ? D.nextWeek() : g.k === 'later' ? D.nextWeek(2) : ''; if (g.k === 'overdue') D.toast('Tasks become overdue on their own. Drop it on another column to re-date it.'); else D.act.patchTask(t, { due: d, snooze: '' }, d ? 'Due ' + D.pretty(d) : 'Due date cleared'); return; }
       const v = g.label; if (by === 'cat') D.act.patchTask(t, { cat: v === 'No category' ? '' : v }, 'Category: ' + v); else if (by === 'pri') D.act.patchTask(t, { priority: v }, 'Priority: ' + v); else if (by === 'space') D.act.patchTask(t, { area: v === 'No space' ? '' : v }, 'Moved to ' + v);
     };
     return [h('div', { class: 'bd' }, groups.map((g) => dropZone(h('section', { class: 'bd-c', 'aria-label': g.label }, h('div', { class: 'bd-h' }, g.color ? h('i', { class: 'dot', style: '--c:' + g.color }) : null, g.label, h('span', { class: 'n', text: g.rows.length })), cut('bd' + g.k, g.rows, 30).map((t) => card(t, true)), moreBtn('bd' + g.k, g.rows.length, 30)), drop(g)))),
@@ -150,21 +150,22 @@
     if (!ui.multi || ui.tab !== 'tasks') { if (el) el.remove(); if (ui.tab !== 'tasks') ui.multi = null; return; }
     if (!el) { el = h('div', { id: 'bulk', class: 'bulk', role: 'toolbar', 'aria-label': 'Actions for the selected tasks' }); document.body.append(el); }
     el.textContent = '';
-    const ts = Array.from(ui.multi).map((id) => S.taskById[id]).filter(Boolean), n = ts.length, vis = D.listIds('task'), end = () => { ui.multi = null; D.render(); };
+    const ts = Array.from(ui.multi).map((id) => S.taskById[id]).filter(Boolean), n = ts.length, vis = D.listIds('task'), off = ts.filter((t) => !vis.includes(t.id)).length, all = vis.length > 0 && vis.every((id) => ui.multi.has(id)), end = () => { ui.multi = null; D.render(); };
     const run = (patch, msg) => { if (!n) { D.toast('Tick some tasks first.'); return; } D.act.patchMany(ts, patch, msg); end(); };
     /* a task that is closed already keeps the day it was closed */
     const shut = (status, word) => { const go = ts.filter((t) => t.status !== status), left = n - go.length; if (!n) { D.toast('Tick some tasks first.'); return; } if (go.length) D.act.patchMany(go, { status, closed: T, closed_by: 'me', snooze: '', hint: '' }, plural(go.length, 'task') + ' ' + word + (left ? '. ' + left + (left === 1 ? ' was' : ' were') + ' already' : '')); else D.toast(n === 1 ? 'That one is closed already.' : 'All of them are closed already.'); end(); };
     const menu = (label, icon, build) => h('button', { type: 'button', class: 'btn sm', on: { click: (ev) => D.pop(ev.currentTarget, build, { noFocus: true }) } }, ic(icon, 'sm'), h('span', { class: 'lbl', text: label }));
-    const T = D.TODAY, nm = D.addDays(D.weekStart(T), 7);
+    const T = D.TODAY, nm = D.nextWeek();
     el.append(h('b', { class: 'num', text: n + ' selected' }),
-      h('button', { type: 'button', class: 'lk', text: n < vis.length ? 'Select all ' + vis.length : 'Select none', on: { click: () => { ui.multi = new Set(n < vis.length ? vis : []); D.render(); } } }), h('span', { class: 'sp' }),
+      off ? h('button', { type: 'button', class: 'lk', id: 'bulk-off', title: 'A search, a slicer or a closed group hides them. Click to leave them out.', text: off + ' out of sight, leave out', on: { click: () => { ui.multi = new Set(vis.filter((id) => ui.multi.has(id))); D.render(); } } }) : null, /* a search or a slicer does not empty the selection, so it says what it holds */
+      h('button', { type: 'button', class: 'lk', text: all ? 'Select none' : 'Select all ' + vis.length, on: { click: () => { ui.multi = new Set(all ? [] : Array.from(ui.multi).concat(vis)); D.render(); } } }), h('span', { class: 'sp' }),
       D.btn('Complete', () => shut('done', 'marked complete'), { cls: 'sm pr', icon: 'check' }),
       menu('Due', 'calendar', (p) => p.append(h('h5', { text: 'Set the due date' }), D.mi('Today', () => run({ due: T, snooze: '' }, 'Due today'), { right: D.pretty(T) }), D.mi('Tomorrow', () => run({ due: D.addDays(T, 1), snooze: '' }, 'Due tomorrow'), { right: D.pretty(D.addDays(T, 1)) }), D.mi('Next week', () => run({ due: nm, snooze: '' }, 'Due ' + D.pretty(nm)), { right: D.pretty(nm) }),
         D.pickDate('Pick a due date', '', (v) => run({ due: v, snooze: '' }, 'Due ' + D.pretty(v))), D.mi('No due date', () => run({ due: '' }, 'Due date cleared'), { icon: 'x' }))),
       menu('Priority', 'flag', (p) => p.append(h('h5', { text: 'Set the priority' }), D.PRI.map((x) => D.mi(x, () => run({ priority: x }, 'Priority: ' + x))))),
       menu('Category', 'group', (p) => p.append(h('h5', { text: 'Set the category' }), S.catNames.map((c) => D.mi(c, () => run({ cat: c }, 'Category: ' + c), { dot: D.catColor(c) })))),
       S.spaces.length > 1 ? menu('Space', 'side', (p) => p.append(h('h5', { text: 'Move to' }), S.spaces.map((sp) => D.mi(sp.id, () => run({ area: sp.id }, 'Moved to ' + sp.id), { dot: D.spaceColor(sp.id) })))) : null,
-      D.btn('Remove', () => { if (!n) { D.toast('Tick some tasks first.'); return; } D.ask('Remove ' + plural(n, 'task') + '?', 'They move to the Done list as removed. You can undo straight after.', 'Remove', () => shut('dropped', 'removed'), true); }, { cls: 'sm gh dg', icon: 'trash' }),
+      D.btn('Remove', () => { if (!n) { D.toast('Tick some tasks first.'); return; } D.ask('Remove ' + plural(n, 'task') + '?', (off ? off + ' of them ' + (off === 1 ? 'is' : 'are') + ' not in the list you see now. ' : '') + 'They move to the Done list as removed. You can undo straight after.', 'Remove', () => shut('dropped', 'removed'), true); }, { cls: 'sm gh dg', icon: 'trash' }),
       h('button', { type: 'button', class: 'btn sm gh ico', title: 'Stop selecting (Esc)', 'aria-label': 'Stop selecting', on: { click: end } }, ic('x', 'sm')));
   };
   D.views.tasks = function (w) {

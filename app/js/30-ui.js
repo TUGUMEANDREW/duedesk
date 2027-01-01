@@ -293,10 +293,12 @@
   };
 
   /* ---------- menus ---------- */
+  /* the first working day of next week, whatever day a week starts on */
+  D.nextWeek = (n) => D.workNext(D.addDays(D.weekStart(D.TODAY), 7 * (n || 1)));
   D.snoozePop = function (anchor, t) {
     D.pop(anchor, (el) => {
-      const T = D.TODAY, nextMon = D.addDays(D.weekStart(T), 7);
-      el.append(h('h5', { text: 'Snooze until' }), D.mi('Tomorrow', () => D.act.snooze(t, D.addDays(T, 1)), { right: D.pretty(D.addDays(T, 1)) }), D.mi('In 3 days', () => D.act.snooze(t, D.addDays(T, 3)), { right: D.pretty(D.addDays(T, 3)) }), D.mi('Next week', () => D.act.snooze(t, nextMon), { right: D.pretty(nextMon) }),
+      const T = D.TODAY, nw = D.nextWeek();
+      el.append(h('h5', { text: 'Snooze until' }), D.mi('Tomorrow', () => D.act.snooze(t, D.addDays(T, 1)), { right: D.pretty(D.addDays(T, 1)) }), D.mi('In 3 days', () => D.act.snooze(t, D.addDays(T, 3)), { right: D.pretty(D.addDays(T, 3)) }), D.mi('Next week', () => D.act.snooze(t, nw), { right: D.pretty(nw) }),
         D.pickDate('Snooze until a date', '', (v) => D.act.snooze(t, v), { min: D.addDays(T, 1) }),
         D.snoozed(t) ? D.mi('Clear snooze', () => D.act.snooze(t, ''), { icon: 'x' }) : null);
     }, { right: true, noFocus: true });
@@ -304,7 +306,7 @@
   /* dates are shown in words ("Wed 2 Dec") so they read the same on every device, whatever the browser's own date format */
   D.datePop = function (anchor, val, onSet, o) {
     D.pop(anchor, (el) => {
-      const T = D.TODAY, opts = [['Today', T], ['Tomorrow', D.addDays(T, 1)], ['Next week', D.addDays(D.weekStart(T), 7)]];
+      const T = D.TODAY, opts = [['Today', T], ['Tomorrow', D.addDays(T, 1)], ['Next week', D.nextWeek()]];
       el.append(h('h5', { text: (o && o.title) || 'Set the date' }), opts.map(([l, d]) => D.mi(l, () => onSet(d), { right: D.pretty(d), checked: val === d })),
         D.pickDate('Pick a date', val, onSet),
         val && !(o && o.required) ? D.mi('Clear the date', () => onSet(''), { icon: 'x' }) : null);
