@@ -61,8 +61,8 @@
   try { const mq = window.matchMedia('(prefers-color-scheme: dark)'); (mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(() => { D.applyLook(); D.render(); }); } catch (e) { /* older browser */ }
   try { new MutationObserver(() => D.applyLook()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* no observer */ }
   /* every half minute: a new day, or a new part of the day, redraws the page */
-  let hour = '';
-  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== D.TODAY; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.renderData(); hour = hh; };
+  let hour = '', seen = D.TODAY; /* the day this clock saw last: data that comes just after midnight moves D.TODAY on before the clock looks */
+  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== seen; seen = now; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.renderData(); hour = hh; };
   D.tick = tick; tick(); setInterval(tick, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
