@@ -1,5 +1,6 @@
 /* What is inside an attachment, as text or as pictures Claude can look at. Nothing is ever run or opened by another program. */
-import { unzipSync, unzlibSync, strFromU8 } from 'fflate';
+import { inflateRawSync } from 'node:zlib';
+import { unzipSync, strFromU8 } from 'fflate';
 import { getDocumentProxy, extractImages } from 'unpdf';
 import jpeg from 'jpeg-js';
 import PostalMime from 'postal-mime';
@@ -49,7 +50,7 @@ function toJpeg(p, max) {
 /* the points of a PNG screenshot, so that a large one can be made smaller */
 function png(b) {
   let i = 8, w = 0, h = 0, bits = 0, kind = 0, lace = 0, pal = null; const z = []; while (i + 8 <= b.length) { const n = b.readUInt32BE(i), t = b.toString('latin1', i + 4, i + 8), d = b.subarray(i + 8, i + 8 + n); i += 12 + n; if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bits = d[8]; kind = d[9]; lace = d[12]; } else if (t === 'PLTE') pal = d; else if (t === 'IDAT') z.push(d); else if (t === 'IEND') break; }
-  if (lace || bits < 8 || w * h > 60e6 || !w) return null; const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[kind], px = ch * bits / 8, row = w * px, raw = unzlibSync(Buffer.concat(z)), out = Buffer.alloc(w * h * 3, 255); let prev = Buffer.alloc(row), at = 0;
+  if (lace || bits < 8 || w * h > 60e6 || !w) return null; const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[kind], px = ch * bits / 8, row = w * px; if (!(h * (row + 1) < 260e6)) return null; /* no more is unpacked than the picture can hold: a small file may unpack into gigabytes */ let raw; try { raw = inflateRawSync(Buffer.concat(z).subarray(2), { maxOutputLength: h * (row + 1) + 65536, finishFlush: 2 }); } catch (e) { throw new Error('the picture is damaged'); } const out = Buffer.alloc(w * h * 3, 255); let prev = Buffer.alloc(row), at = 0;
   for (let y = 0; y < h; y++) { const f = raw[at++], cur = Buffer.from(raw.subarray(at, at + row)); at += row;
     for (let x = 0; x < row; x++) { const a = x >= px ? cur[x - px] : 0, u = prev[x], c = x >= px ? prev[x - px] : 0; let v = 0; if (f === 1) v = a; else if (f === 2) v = u; else if (f === 3) v = (a + u) >> 1; else if (f === 4) { const p = a + u - c, pa = Math.abs(p - a), pb = Math.abs(p - u), pc = Math.abs(p - c); v = pa <= pb && pa <= pc ? a : pb <= pc ? u : c; } cur[x] = (cur[x] + v) & 255; }
     for (let x = 0; x < w; x++) { const s = x * px, o = (y * w + x) * 3, k = bits / 8; let r, g, l, al = 255; if (kind === 3) { const q = cur[s] * 3; r = pal[q]; g = pal[q + 1]; l = pal[q + 2]; } else if (ch < 3) { r = g = l = cur[s]; if (ch === 2) al = cur[s + k]; } else { r = cur[s]; g = cur[s + k]; l = cur[s + 2 * k]; if (ch === 4) al = cur[s + 3 * k]; } const m = al / 255; out[o] = r * m + 255 * (1 - m); out[o + 1] = g * m + 255 * (1 - m); out[o + 2] = l * m + 255 * (1 - m); }
@@ -60,26 +61,33 @@ function picture(b, mime) {
   if (b.length <= ROOM) return { images: [{ mime, data: Buffer.from(b) }] }; let p = null; if (b[0] === 0xff && b[1] === 0xd8) { const d = jpeg.decode(b, { useTArray: true, maxMemoryUsageInMB: 900, maxResolutionInMP: 120 }); p = { data: d.data, width: d.width, height: d.height, channels: 4 }; } else if (b[0] === 0x89 && b[1] === 0x50) p = png(Buffer.from(b));
   return p ? { images: [{ mime: 'image/jpeg', data: toJpeg(p, 1568) }] } : { why: 'the picture is too large to show here' };
 }
+const PAGES = 300; /* as many pages in one answer */
 async function pdf(b, page) {
   let doc; try { doc = await getDocumentProxy(new Uint8Array(b), { verbosity: 0 }); } catch (e) { return { why: /password/i.test(String(e && (e.name + e.message))) ? 'the PDF is locked with a password' : 'the PDF is damaged' }; }
   try {
-    const n = doc.numPages, texts = []; let bare = 0;
-    for (let i = 1; i <= Math.min(n, 300); i++) { const pg = await doc.getPage(i), items = (await pg.getTextContent()).items; let s = '', y = null; for (const it of items) { if (typeof it.str !== 'string') continue; const ny = it.transform ? it.transform[5] : y; if (y !== null && Math.abs(ny - y) > 2 && !s.endsWith('\n')) s += '\n'; s += it.str + (it.hasEOL ? '\n' : ''); y = ny; } s = tidy(s); if (s.replace(/\s/g, '').length < 25) bare++; texts.push('Page ' + i + '\n' + s); }
-    const text = texts.join('\n\n'); if (bare <= n / 2 && !page) return { text, pages: n };
+    const n = doc.numPages, from = Math.max(1, Number(page) || 1), last = Math.min(n, from + PAGES - 1), texts = []; let bare = 0; if (from > n) return { why: 'the PDF has only ' + n + ' page' + (n === 1 ? '' : 's') };
+    for (let i = from; i <= last; i++) { const pg = await doc.getPage(i), items = (await pg.getTextContent()).items; let s = '', y = null; for (const it of items) { if (typeof it.str !== 'string') continue; const ny = it.transform ? it.transform[5] : y; if (y !== null && Math.abs(ny - y) > 2 && !s.endsWith('\n')) s += '\n'; s += it.str + (it.hasEOL ? '\n' : ''); y = ny; } s = tidy(s); if (s.replace(/\s/g, '').length < 25) bare++; texts.push('Page ' + i + '\n' + s); }
+    const text = texts.join('\n\n'), m = texts.length, part = from > 1 || last < n ? { shown: [from, last] } : {}; if (bare <= m / 2 && !page) return { text, pages: n, ...part };
     /* a scan: the page is a picture. Show it, so it can be read */
-    const from = Math.max(1, Number(page) || 1), images = []; let room = ROOM, i = from;
+    const images = []; let room = ROOM, i = from;
     for (; i <= n && room > 0; i++) { let L = []; try { L = await extractImages(doc, i); } catch (e) { L = []; } const big = L.filter((p) => p.width * p.height > 90000).sort((p, q) => q.width * q.height - p.width * p.height)[0]; if (big) { const d = toJpeg(big, 1500); if (images.length && d.length > room) break; room -= d.length; images.push({ mime: 'image/jpeg', data: d, page: i }); } if (i - from >= 9) { i++; break; } }
-    if (!images.length) return bare < n ? { text, pages: n } : { why: 'the PDF holds no text and no picture that can be shown' };
-    return { text: bare < n ? text : '', pages: n, images, next: i <= n ? i : null };
+    if (!images.length) return bare < m ? { text, pages: n, ...part } : { why: 'the PDF holds no text and no picture that can be shown' };
+    return { text: bare < m ? text : '', pages: n, ...(bare < m ? part : {}), images, next: i <= n ? i : null };
   } finally { try { await doc.destroy(); } catch (e) { /* done with it */ } }
 }
 
 const PIC = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
+const rtf = (s) => tidy(s.replace(/\{\\\*[^{}]*\}|\{\\(fonttbl|colortbl|stylesheet|info)[\s\S]*?\}\}/g, '').replace(/\\'([0-9a-f]{2})/gi, (m, x) => new TextDecoder('windows-1252').decode(Uint8Array.of(parseInt(x, 16)))).replace(/\\(par|line)\b ?/g, '\n').replace(/\\tab\b ?/g, '\t').replace(/\\[a-z]+-?\d* ?|[{}]/gi, ''));
+/* many programs give a web page or an RTF file the name .doc or .xls */
+const other = (b) => { const s = decode(b), top = s.slice(0, 3000); return /^\s*\{\\rtf/.test(top) ? rtf(s) : /^\s*</.test(top) && /<(html|head|body|table|div|p)\b/i.test(top) ? htmlToText(s) : ''; };
 const TEXT = /^(txt|csv|tsv|md|log|json|xml|ics|vcf|yml|yaml|ini|sql)$/;
+/* "inner.zip/letter.txt" is the file letter.txt in the file inner.zip, which is one of these */
+const within = (names, want) => { const hit = names.find((n) => n === want) || names.find((n) => want.startsWith(n + '/')); return hit === undefined ? null : { hit, rest: want.slice(hit.length + 1) }; };
+const inner = async (name, type, b, rest, o) => { const r = await readFile(name, type, b, { page: o.page, inside: rest }); return r.inside ? Object.assign(r, { inside: r.inside.map((x) => name + '/' + x) }) : r; };
 /* a mail inside a mail */
 async function letter(m, o) {
   const A = (m.attachments || []).map((a, i) => Object.assign({}, a, { filename: a.filename || 'part-' + (i + 1) }));
-  if (o.inside) { const a = A.find((q) => q.filename === o.inside); return a ? await readFile(a.filename, a.mimeType, Buffer.from(a.content), { page: o.page }) : { why: 'there is no "' + o.inside + '" inside' }; }
+  if (o.inside) { const w = within(A.map((q) => q.filename), o.inside), a = w && A.find((q) => q.filename === w.hit); return a ? await inner(a.filename, a.mimeType, Buffer.from(a.content), w.rest, o) : { why: 'there is no "' + o.inside + '" inside' }; }
   const who = (p) => (p ? [p.name, p.address ? '<' + p.address + '>' : ''].filter(Boolean).join(' ') : '');
   return { text: tidy('From: ' + who(m.from) + '\nTo: ' + (m.to || []).map(who).join(', ') + '\nDate: ' + (m.date || '') + '\nSubject: ' + (m.subject || '') + '\n\n' + (String(m.text || '').trim() || htmlToText(m.html))), inside: A.map((a) => a.filename) };
 }
@@ -93,18 +101,19 @@ export async function readFile(name, type, b, opt) {
       const names = []; unzipSync(b, { filter: (f) => { names.push(f.name); return false; } }); const has = (n) => names.includes(n);
       if (has('word/document.xml')) return { text: tidy(word(b)) }; if (has('xl/workbook.xml')) return { text: sheet(b) }; if (has('ppt/presentation.xml')) return { text: slides(b) };
       if (has('content.xml')) return { text: tidy(ent(strFromU8(unzip(b, (n) => n === 'content.xml')['content.xml']).replace(/<text:tab\/>|<\/table:table-cell>/g, '\t').replace(/<\/(text:p|text:h|table:table-row)>/g, '\n').replace(/<[^>]+>/g, ''))) };
-      const files = names.filter((n) => !/\/$|^__MACOSX/.test(n)); if (o.inside) { const hit = files.find((n) => n === o.inside); if (!hit) return { why: 'there is no "' + o.inside + '" inside' }; return await readFile(hit, '', Buffer.from(unzip(b, (n) => n === hit)[hit]), { page: o.page }); }
-      return { text: 'A zip with ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '. Read one by giving its name as "inside".', inside: files.slice(0, 200) };
+      const files = names.filter((n) => !/\/$|^__MACOSX/.test(n)); if (o.inside) { const w = within(files, o.inside); if (!w) return { why: 'there is no "' + o.inside + '" inside' }; return await inner(w.hit, '', Buffer.from(unzip(b, (n) => n === w.hit)[w.hit]), w.rest, o); }
+      return { text: 'A zip with ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '. Read one by giving its name as "inside".' + (files.length > 200 ? ' The first 200 are named.' : ''), inside: files.slice(0, 200) };
     }
     if (ole && (e === 'msg' || t === 'application/vnd.ms-outlook')) return await letter(msg(Buffer.from(b)), o);
     if (ole && (e === 'xls' || t === 'application/vnd.ms-excel')) return { text: xls(Buffer.from(b)) };
     if (ole && e === 'ppt') return { why: 'it is an old PowerPoint file (.ppt), which cannot be read here. Ask for it as a PDF' };
     if (ole && /^(docx|xlsx|pptx)$/.test(e)) return { why: 'it is locked with a password' };
+    if (!ole && /^(doc|xls)$/.test(e)) { const t = other(b); if (t) return { text: t }; }
     if (ole || e === 'doc') { try { const d = await new WordExtractor().extract(Buffer.from(b)); return { text: tidy([d.getHeaders ? d.getHeaders() : '', d.getBody(), d.getFootnotes ? d.getFootnotes() : ''].filter(Boolean).join('\n\n')) }; } catch (x) { return { why: 'the old Office file could not be read' + (/encrypt|password/i.test(String(x && x.message)) ? ', it is locked with a password' : '') }; } }
     if (e === 'eml' || t === 'message/rfc822') return await letter(await new PostalMime().parse(b), o);
     if (PIC[e] || /^image\/(jpeg|png|gif|webp)$/.test(t)) return picture(b, PIC[e] || t);
     if (e === 'html' || e === 'htm' || t === 'text/html') return { text: htmlToText(decode(b)) };
-    if (e === 'rtf') return { text: tidy(decode(b).replace(/\{\\\*[^{}]*\}|\{\\(fonttbl|colortbl|stylesheet|info)[\s\S]*?\}\}/g, '').replace(/\\'([0-9a-f]{2})/gi, (m, x) => new TextDecoder('windows-1252').decode(Uint8Array.of(parseInt(x, 16)))).replace(/\\(par|line)\b ?/g, '\n').replace(/\\tab\b ?/g, '\t').replace(/\\[a-z]+-?\d* ?|[{}]/gi, '')) };
+    if (e === 'rtf') return { text: rtf(decode(b)) };
     if (TEXT.test(e) || /^text\//.test(t) || /json|xml|csv/.test(t)) return { text: tidy(decode(b)) };
     return { why: 'this kind of file (' + (e || t || 'unknown') + ') cannot be read here' };
   } catch (x) { return { why: 'it could not be read: ' + String((x && x.message) || x).slice(0, 160) }; }

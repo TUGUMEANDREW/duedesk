@@ -1,4 +1,4 @@
-import hashlib
+import datetime, hashlib
 from lib import *
 
 MAIN = (0.194, 0.045, 1.0, 0.76)
@@ -285,7 +285,7 @@ def settings_page(c):
             ('Holidays', 'They shade the calendar, move routines, and do not break a run of days.'),
         ]),
         ('Data and help', [
-            ('Data and backup', 'Back up, import, sample data, storage used, erase everything.'),
+            ('Data and backup', 'Back up, import, storage used, erase everything. Sample data too, while there are no tasks of your own.'),
             ('Install', 'What this device can do: Windows, Android, iPhone and iPad.'),
             ('Shortcuts', 'Every key, in one list.'),
             ('About', 'Version, typefaces, privacy.'),
@@ -442,12 +442,12 @@ def help_page(c):
     y -= 12
     sha = hashlib.sha256(open(APK, 'rb').read()).hexdigest()
     table(c, M, y, [128, CW - 128], [
-        ['<b>Version</b>', 'DueDesk %s, December 2026. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % VER],
-        ['<b>Privacy</b>', 'No analytics, no advertising. Your data stays on your device, or in a private page of your own Claude account. The weather, if you switch it on, comes from open-meteo.com.'],
+        ['<b>Version</b>', 'DueDesk %s, %s. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % (VER, datetime.date.today().strftime('%B %Y'))],
+        ['<b>Privacy</b>', 'No analytics, no advertising. Your data stays on your device or in your own Claude account. DueDesk asks github.com for the newest version, and open-meteo.com for the weather if you switch it on.'],
         ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
         ['<b>Android app</b>', 'Package app.cairn.tracker. Online for updates (GitHub) and one file in your Google Drive.<br/>'
                                'SHA-256 of the app file: <font name="Mono" size="7.2">%s</font>' % (sha[:32] + ' ' + sha[32:])],
-        ['<b>Fonts</b>', '16 families, all under the SIL Open Font License 1.1 (files, LICENSES.txt).'],
-        ['<b>Storage</b>', 'About 5 MB in a browser: thousands of tasks. To make room: Data and backup, <b>Free some space</b>.'],
+        ['<b>Fonts</b>', '19 families, all under the SIL Open Font License 1.1 (files, LICENSES.txt).'],
+        ['<b>Storage</b>', 'About 5 MB in a browser: thousands of tasks. <b>Free some space</b> is under Data and backup.'],
     ], head=False, color=INK, pad=5)
     c.showPage()
