@@ -328,11 +328,12 @@ After a change to `claude-setup/`, `app/js/05-merge.js` or `app/js/06-sync-rules
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
 Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.0.zip`, then tests the unzipped package.
 
-Two things are not in this repo and must be put back by hand before building the
+Three things are not in this repo and must be put back by hand before building the
 Android app:
 
 - `android/tools/`: apktool 2.9.3, android 4.1.1.4 stubs, dalvik-dx 16.0.1 and
   apksig 2.3.0 (from GitHub, Maven Central and Google's Maven repository).
+- `android/signing/google-client.json`: the Google client for the sign-in (see 3.8 above).
 - `android/signing/cairn-release.p12`: the release key. Keep it private. An app
   signed with any other key cannot update the installed one.
 

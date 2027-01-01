@@ -164,7 +164,7 @@ def windows(c):
     marker(c, fx + iw - 116, fy - 54, 'b', AMBER, 6)
     y = min(step(c, 3, 'If Windows asks, allow it',
                  'Files from the internet can trigger a blue <b>Windows protected your PC</b> box. Click <b>More info</b> (a), then <b>Run anyway</b> (b). '
-                 'The installer only copies DueDesk into your own user folder and adds two shortcuts.', M, y0, lw, TEAL), y0 - ih - 12)
+                 'The installer only copies DueDesk into your own user folder and adds its shortcuts.', M, y0, lw, TEAL), y0 - ih - 12)
     # 4
     y0 = y; fx, fy = frame(y0)
     c.setFillColor(HexColor('#10141F')); c.roundRect(fx + 10, fy - 67, iw - 20, 58, 3, stroke=0, fill=1)
@@ -296,13 +296,13 @@ def link_phone(c):
         c.setFillColor(HexColor('#1B2233')); c.roundRect(x - 4, y0 - hh - 2, pw + 8, hh + 8, 11, stroke=0, fill=1)
         c.saveState(); p = c.beginPath(); p.roundRect(x, y0 + 2 - hh, pw, hh, 8); c.clipPath(p, stroke=0, fill=0); c.drawImage(ImageReader(path), x, y0 + 2 - hh, pw, hh); c.restoreState()
         txt(c, t, x + pw / 2, y0 - hh - 15, 'SansM', 8, INK3, 'c')
-    y = min(y, y0 - hh - 24) - 8
+    y = min(y, y0 - hh - 24) - 3
     half = (CW - 24) / 2; x2 = M + half + 24
     yl = P(c, '<b>How they meet.</b> In one Google Sheet that the app makes in your own Google Drive. Google lets the app open that file and nothing else of yours. Do not change it by hand.', M, y, half, 'cell')
     yl = P(c, '<b>Stop following Claude</b>, under <b>Settings</b>, <b>Accounts</b>, ends it. The phone keeps a copy, and no task in Claude changes. Another phone or tablet that follows Claude stops too.', M, yl - 6, half, 'cell')
     yr = P(c, '<b>Tasks already on the phone?</b> They are put aside, not deleted. After connecting, <b>Settings</b>, <b>Accounts</b> offers <b>Add them</b>. Nothing is doubled.', x2, y, half, 'cell')
     yr = P(c, '<b>iPhone and iPad.</b> Open the address of your DueDesk in Safari (%s).' % pg('android'), x2, yr - 6, half, 'cell')
-    y = min(yl, yr) - 20
+    y = min(yl, yr) - 12
     caps(c, 'A newer version of DueDesk', M, y, color=FOREST); rule(c, M, y - 7, CW, FOREST, 1.1)
     y = P(c, '<b>Settings</b>, <b>About</b> says <b>Up to date</b>, or shows the button <b>Update</b>. Your tasks, notes, settings and colours always stay.', M, y - 11, CW, 'cell') - 4
     y = table(c, M, y, [92, 168, CW - 260], [
