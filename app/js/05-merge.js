@@ -29,9 +29,24 @@
   const later = (a, b) => (ms(b) > ms(a) ? b : a) || '';
   const blank = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
   const YMD = /^\d{4}-\d{2}-\d{2}$/;
-  const words = (t) => new Set(norm(t).split(' ').filter((w) => w.length > 1));
+  /* What a title says. "Reminder:" in front, and a last day such as "by 5 January", say nothing about which work it is.
+     w: its words, c: those that carry the meaning, no: the ones that tell two alike pieces of work apart: numbers, months, days, "first", the B of "plan B" */
+  const MON = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)', WDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+  const AGAIN = /^\s*((re|fw|fwd|((gentle|kind|friendly|first|second|final|last|\d+(st|nd|rd|th)) )?reminder)\s*[:\u2013\u2014-]\s*)+/i, BYDAY = new RegExp('\\b(?:by|before|until|till|due|no later than)\\s+(?:on\\s+)?(?:the\\s+)?(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + MON + '\\b(?:\\s+\\d{4})?|' + MON + '\\s+\\d{1,2}(?:st|nd|rd|th)?\\b(?:,?\\s+\\d{4})?|' + WDAY + ')', 'gi');
+  const TELLS = new RegExp('^(?:' + MON + '|' + WDAY + '|first|second|third|fourth|fifth)$'), SMALL = new Set('a an the to of for and or in on at by with from your our my his her their this that it is be as about again please'.split(' ')), read = new Map();
+  const plain = (t) => str(t).replace(AGAIN, '');
+  const says = function (t) {
+    const k = str(t); let x = read.get(k); if (x) return x; const w = new Set(norm(plain(k)).split(' ').filter((y) => y.length > 1 || /\p{N}/u.test(y))), rest = plain(k).replace(BYDAY, ' '), no = new Set();
+    for (const y of norm(rest).split(' ')) if (/\p{N}/u.test(y) || TELLS.test(y)) no.add(new RegExp('^' + MON + '$').test(y) ? y.slice(0, 3) : y); for (const y of rest.match(/(?<=\s)[A-HJ-Z](?=\s|$)/g) || []) no.add(y);
+    x = { w, c: new Set(Array.from(w).filter((y) => !SMALL.has(y))), no }; if (read.size > 2e4) read.clear(); read.set(k, x); return x;
+  };
+  const share = (A, B) => { let n = 0; for (const w of A) if (B.has(w)) n++; return n; };
   /* how alike two titles are, 0 to 1 */
-  M.alike = (a, b) => { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / (A.size + B.size - n); };
+  M.alike = (a, b) => { const A = says(a).w, B = says(b).w; if (!A.size || !B.size) return 0; const n = share(A, B); return n / (A.size + B.size - n); };
+  /* the same by the words that carry the meaning; 1 when one title only says more than the other */
+  const fits = (a, b) => { const A = says(a).c, B = says(b).c, n = share(A, B); return !n ? 0 : n > 1 && n === Math.min(A.size, B.size) ? 1 : n / (A.size + B.size - n); };
+  /* "invoice 7" and "invoice 8", "November" and "December": each names something that the other does not */
+  const apartBy = (a, b) => { const A = says(a).no, B = says(b).no, n = share(A, B); return n < A.size && n < B.size; };
   const hit = (a, b) => { const B = new Set(arr(b).map(String)); return arr(a).some((x) => B.has(String(x))); };
   /* ---------- the day and the time of an event ----------
      Kept as day + T + time. A calendar may give "12:00", "2027-01-08 12:00" or a time in UTC; the day is always the owner's own day. */
@@ -191,27 +206,40 @@
   };
 
   /* ---------- is it the same thing? ---------- */
-  const routineish = (t) => t.source === 'routine' || t.source === 'return' || !!str(t.series);
-  const sameWork = function (a, b, canon) { /* two tasks with different ids; canon turns a routine's id or label into its id */
-    if (routineish(a) || routineish(b)) {
-      if (!routineish(a) || !routineish(b)) return false; const sa = canon(str(a.series)), sb = canon(str(b.series)), ka = str(a.key), kb = str(b.key), pa = M.periodOf(a), pb = M.periodOf(b);
-      if (ka && ka === kb && PERIOD.test(ka)) return true;
-      if (!((sa && sa === sb) || (ka && ka === kb) || (!sa && !sb && M.alike(a.title, b.title) >= 0.8))) return false;
-      if (pa && pb && shape(pa) === shape(pb)) return pa === pb;
-      return (!!firstDue(a) && firstDue(a) === firstDue(b)) || (!!str(a.period) && norm(a.period) === norm(b.period));
-    }
-    if (a.source === 'mine' && b.source === 'mine') return false; /* two tasks the owner typed are two tasks */
-    const key = !!str(a.key) && a.key === b.key, mail = hit(a.mail, b.mail), like = M.alike(a.title, b.title), due = !!str(a.due) && a.due === b.due;
-    /* a is what is here, b what comes in. Closed here and open there: a later message about it is a new round of work, not the old task. */
-    if (a.status && a.status !== 'open' && (b.status === 'open' || !b.status) && str(b.opened) > str(a.closed) && (arr(b.mail).length ? arr(b.mail).some((r) => !arr(a.mail).includes(r)) : !key)) return false;
-    return (key && (like >= 0.5 || mail || due)) || (mail && like >= 0.6) || (like >= 0.9 && due) || (like === 1 && !str(a.due) && !str(b.due));
+  const routineish = (t) => t.source === 'routine' || t.source === 'return' || !!str(t.series), openT = (t) => !t.status || t.status === 'open', stem = (k) => str(k).toLowerCase().replace(/\d+/g, '#');
+  /* one routine can hold two pieces of work a month, such as two returns: other words, and keys of which neither is the routine's own */
+  const twoOfOne = (a, b, ser) => { const k = [a, b].map((t) => (PERIOD.test(str(t.key)) ? str(t.key).replace(PERIOD, '').replace(/-$/, '') : '')); return !!k[0] && !!k[1] && k[0] !== k[1] && !k.some((x) => ser.includes(x)) && fits(a.title, b.title) < 0.6; };
+  const sameRoutine = function (a, b, canon) {
+    if (!routineish(a) || !routineish(b)) return false; const sa = canon(str(a.series)), sb = canon(str(b.series)), ka = str(a.key), kb = str(b.key), pa = M.periodOf(a), pb = M.periodOf(b);
+    if (ka && ka === kb && PERIOD.test(ka)) return true;
+    if (!((sa && sa === sb) || (ka && ka === kb) || (!sa && !sb && M.alike(a.title, b.title) >= 0.8))) return false;
+    if (twoOfOne(a, b, [sa, str(a.series), str(b.series)])) return false;
+    if (pa && pb && shape(pa) === shape(pb)) return pa === pb;
+    return (!!firstDue(a) && firstDue(a) === firstDue(b)) || (!!str(a.period) && norm(a.period) === norm(b.period));
+  };
+  /* Two tasks with different ids, a is here and b comes in: 1 the same work, 0.5 ask, 0 nothing says so, -1 surely two. A wrong join hides a task, so a doubt is a question.
+     x: { canon: a routine's name into its id, talk: one conversation, strangers: other people or another conversation, newer: was b asked after a was closed? null when nobody can tell } */
+  const sameWork = function (a, b, x) {
+    if (routineish(a) || routineish(b)) return sameRoutine(a, b, x.canon) ? 1 : 0;
+    if (a.source === 'mine' && b.source === 'mine') return 0; /* two tasks the owner typed are two tasks */
+    const key = !!str(a.key) && a.key === b.key, keys = !key && !!str(a.key) && !!str(b.key) && a.source !== 'mine' && b.source !== 'mine', mail = hit(a.mail, b.mail), talk = x.talk(a, b), link = key || mail || talk, like = M.alike(a.title, b.title), due = !!str(a.due) && a.due === b.due;
+    /* Closed here and open there: a later message is a new round of work. What the owner removed stays removed for the whole conversation. */
+    if (!openT(a) && openT(b) && !(a.status === 'dropped' && closedByOwner(a) && talk)) { const n = x.newer(a, b); if (n) return 0; if (n === null) return like >= 0.4 ? 0.5 : 0; }
+    /* Signs of two: another number or month in the title, another number in the key, last days a week or more apart. One sign is a doubt, two are proof */
+    const week = YMD.test(str(a.due)) && YMD.test(str(b.due)) && Math.abs(ms(a.due) - ms(b.due)) >= 7 * 864e5 && !own(a, 'due').sure && !(key && (mail || /\d/.test(a.key)));
+    const other = apartBy(a.title, b.title), signs = [other, keys && stem(a.key) === stem(b.key), week].filter(Boolean).length; if (signs > 1 || (other && !link)) return -1;
+    if (signs) return like >= 0.4 ? 0.5 : 0;
+    if (key) return like >= 0.5 || mail || talk || due ? 1 : 0.5;
+    if ((mail || talk) && fits(a.title, b.title) >= 0.6) return 1;
+    if ((like >= 0.9 && due) || (like === 1 && !str(a.due) && !str(b.due))) return !link && (keys || x.strangers(a, b)) ? 0.5 : 1;
+    return 0;
   };
   /* one id, two different things: numbers such as T101 or A7 get used again when a file was made without the current data */
   const NUMBERED = /^[A-Za-z]{1,2}\d{1,5}$/;
-  const clash = function (id, a, b) { if (!NUMBERED.test(id) || !str(a.title) || !str(b.title)) return false; if (str(a.key) && a.key === b.key) return false; if (hit(a.mail, b.mail)) return false; if (M.alike(a.title, b.title) >= 0.34) return false; return str(a.opened || a.date) !== str(b.opened || b.date) || (!!str(a.key) && !!str(b.key)); };
+  const clash = function (id, a, b) { if (!NUMBERED.test(id) || !str(a.title) || !str(b.title)) return false; if (str(a.key) && a.key === b.key) return false; if (hit(a.mail, b.mail)) return false; if (M.alike(a.title, b.title) >= 0.34) return !!str(a.key) && !!str(b.key) && apartBy(a.title, b.title); return str(a.opened || a.date) !== str(b.opened || b.date) || (!!str(a.key) && !!str(b.key)); };
   /* Claude calls new documents new-1, new-2: the merge gives them the next free number, so a number is never used twice */
   const FRESH = /^new-/i;
-  const freeId = (id, taken, letter) => { const m = FRESH.test(id) ? [id, letter] : /^([A-Za-z]{1,2})(\d{1,5})$/.exec(id); if (m) { let n = 0; for (const k of taken) { const x = /^([A-Za-z]{1,2})(\d{1,5})$/.exec(k); if (x && x[1] === m[1]) n = Math.max(n, Number(x[2])); } return m[1] + (n + 1); } for (let i = 2; ; i++) if (!taken.has(id + '-' + i)) return id + '-' + i; };
+  const freeId = (id, taken, letter) => { const m = FRESH.test(id) ? [id, letter] : /^([A-Za-z]{1,2})(\d{1,5})$/.exec(id); if (m) { const top = taken.top || (taken.top = {}); if (top[m[1]] === undefined) { top[m[1]] = 0; for (const k of taken) { const x = /^([A-Za-z]{1,2})(\d{1,5})$/.exec(k); if (x && x[1] === m[1]) top[m[1]] = Math.max(top[m[1]], Number(x[2])); } } return m[1] + (++top[m[1]]); } for (let i = 2; ; i++) if (!taken.has(id + '-' + i)) return id + '-' + i; };
 
   const sameRow = (a, b) => (str(a.thread) && str(b.thread) ? a.thread === b.thread : (norm(a.subject) === norm(b.subject) && norm(a.from) === norm(b.from)) || (norm(a.subject) === norm(b.subject) && !!str(a.time) && a.time === b.time));
   const rowClash = (a, b) => (str(a.thread) && str(b.thread) ? a.thread !== b.thread : !!norm(a.subject) && !!norm(b.subject) && !sameRow(a, b) && M.alike(a.subject, b.subject) < 0.34 && norm(a.from) !== norm(b.from));
@@ -257,12 +285,12 @@
   M.plan = function (base, incoming, opt) {
     opt = Object.assign({ kind: 'update', now: '', exported: '', tz: '' }, opt); base = base || {}; const today = YMD.test(str(opt.now).slice(0, 10)) ? str(opt.now).slice(0, 10) : str(opt.exported).slice(0, 10);
     const inc = copy(incoming || {}), B = (c) => (isObj(base[c]) ? base[c] : {}), I = (c) => (isObj(inc[c]) ? inc[c] : {}), withId = (id, d) => Object.assign({}, d, { id });
-    const writes = [], stats = { added: {}, updated: {}, same: 0, kept: [], deleted: [], joined: [], renumbered: [], skipped: [], maybe: [] }, bump = (o, c) => { o[c] = (o[c] || 0) + 1; };
+    const writes = [], stats = { added: {}, updated: {}, same: 0, kept: [], deleted: [], joined: [], renumbered: [], skipped: [], maybe: [] }, bump = (o, c) => { o[c] = (o[c] || 0) + 1; }, wrote = new Map();
     const del = isObj(B('meta').deleted) ? B('meta').deleted : {}, alias = isObj(del.alias) ? del.alias : {}, gone = (p) => M.isGone(del, p), o = { exported: opt.exported };
     const live = {}; /* what each collection will hold, so two incoming documents are checked against each other too */
     for (const c of M.COLLS) live[c] = Object.assign({}, B(c));
-    const add = (c, id, d) => { const doc = copy(d); delete doc.id; for (const k of Object.keys(doc)) if (doc[k] === null) doc[k] = ''; writes.push({ path: c + '/' + id, op: 'set', data: doc }); live[c][id] = doc; bump(stats.added, c); };
-    const change = (c, id, patch) => { if (!Object.keys(patch).length) { stats.same++; return; } const w = writes.find((x) => x.path === c + '/' + id); if (w) Object.assign(w.data, patch); else { writes.push({ path: c + '/' + id, op: 'merge', data: patch }); bump(stats.updated, c); } live[c][id] = Object.assign({}, live[c][id], patch); };
+    const add = (c, id, d) => { const doc = copy(d); delete doc.id; for (const k of Object.keys(doc)) if (doc[k] === null) doc[k] = ''; writes.push({ path: c + '/' + id, op: 'set', data: doc }); wrote.set(c + '/' + id, writes[writes.length - 1]); live[c][id] = doc; bump(stats.added, c); };
+    const change = (c, id, patch) => { if (!Object.keys(patch).length) { stats.same++; return; } const w = wrote.get(c + '/' + id); if (w) Object.assign(w.data, patch); else { writes.push({ path: c + '/' + id, op: 'merge', data: patch }); wrote.set(c + '/' + id, writes[writes.length - 1]); bump(stats.updated, c); } live[c][id] = Object.assign({}, live[c][id], patch); };
 
     /* names the owner changed since: an old name follows to the new one */
     if (Object.keys(alias).length) { const fix = (d) => { if (d.cat) d.cat = follow(alias, 'cat', d.cat); if (d.area) d.area = follow(alias, 'space', d.area); }; for (const c of ['tasks', 'events', 'series', 'alerts']) for (const id in I(c)) if (isObj(I(c)[id])) fix(I(c)[id]); for (const id in I('mail')) for (const r of arr(I('mail')[id].rows)) if (isObj(r)) fix(r); }
@@ -289,19 +317,36 @@
     for (const id of ids) { const t = T[id]; if (t.mail !== undefined) t.mail = refs(t.mail); if (live.tasks[id] && !FRESH.test(id) && !clash(id, live.tasks[id], t)) { taskMap[id] = id; used.add(id); } }
     const named = new Set(used); /* tasks the file calls by their own id: whoever made it knows them, so a new one beside them is meant */
     const serOf = {}; for (const src of [I('series'), live.series]) for (const k of Object.keys(src)) if (isObj(src[k])) { if (str(src[k].key)) serOf[str(src[k].key)] = k; serOf[k] = k; } const canon = (x) => serOf[x] || x;
-    const loose = ids.filter((id) => !taskMap[id]), index = Object.keys(live.tasks).map((k) => withId(k, live.tasks[k]));
-    for (const id of loose) { const t = withId(id, T[id]); const m = index.find((x) => !used.has(x.id) && !apart[id].has(x.id) && sameWork(x, t, canon)); if (m) { taskMap[id] = m.id; used.add(m.id); } }
+    const loose = ids.filter((id) => !taskMap[id]), index = Object.keys(live.tasks).map((k) => withId(k, live.tasks[k])), byId = new Map(index.map((x) => [x.id, x]));
+    /* what the mail rows say about a task: its conversations, who wrote, and when */
+    const rowOf = {}, rowsOf = {}; for (const src of [live.mail, I('mail')]) for (const m of Object.values(src)) for (const r of arr(m && m.rows)) if (isObj(r)) rowOf[r.id] = Object.assign({}, rowOf[r.id], r, { day: str(m.date) });
+    for (const r in rowTask) (rowsOf[rowTask[r]] = rowsOf[rowTask[r]] || []).push(r);
+    const facts = (rows) => { const f = { rows: new Set(rows), th: new Set(), from: new Set(), sub: new Set(), again: new Set() }; for (const id of f.rows) { const r = rowOf[id]; if (!r) continue; if (str(r.thread)) f.th.add(str(r.thread)); if (!str(r.from)) continue; f.from.add(norm(r.from)); const k = norm(r.from) + '|' + norm(plain(r.subject)); f.sub.add(k); if (norm(plain(r.subject)) && AGAIN.test(str(r.subject))) f.again.add(k); } return f; };
+    const fact = new Map(index.map((x) => [x.id, facts(arr(x.mail).concat(rowsOf[x.id] || []))])); for (const id of loose) fact.set('in ' + id, facts(arr(T[id].mail)));
+    const F = (t) => fact.get(t.in ? 'in ' + t.id : t.id), clockOf = (t) => { try { return new Date(t).toLocaleString('sv-SE', { timeZone: opt.tz || undefined }).slice(0, 16); } catch (e) { return new Date(t).toISOString().slice(0, 16).replace('T', ' '); } };
+    const talk = (a, b) => { const A = F(a), B = F(b); return share(A.th, B.th) > 0 || share(B.again, A.sub) > 0; }; /* the same thread, or a "Re:" or "Reminder:" that came as a mail of its own */
+    const strangers = (a, b) => { const A = F(a), B = F(b), x = says(a.who).w, y = says(b.who).w; return (x.size > 0 && y.size > 0 && !share(x, y)) || (A.th.size > 0 && B.th.size > 0 && !talk(a, b)) || (A.from.size > 0 && B.from.size > 0 && !share(A.from, B.from)); };
+    /* on the day of the tick itself the clock decides: was the mail there when the owner ticked it off? */
+    const newer = (a, b) => { const fresh = arr(b.mail).filter((r) => !arr(a.mail).includes(r)); if (arr(b.mail).length ? !fresh.length : str(a.key) && a.key === b.key) return false; if (str(b.opened) !== str(a.closed) || !fresh.length) return str(b.opened) > str(a.closed); const tick = own(a, 'status').t || ms(a.claude_at), at = fresh.map((r) => (rowOf[r] && str(rowOf[r].time) ? rowOf[r].day + ' ' + str(rowOf[r].time).padStart(5, '0') : '')); return !tick || at.includes('') ? null : at.some((t) => t > clockOf(tick)); };
+    const rules = { canon, talk, strangers, newer };
+    /* only what shares a key, a mail, a conversation, a routine or enough words is compared, so two large trackers join in a moment */
+    const by = new Map(), tagsOf = (t) => { const f = F(t); return [].concat(str(t.key) ? 'k ' + t.key : [], Array.from(f.rows, (r) => 'r ' + r), Array.from(f.th, (r) => 't ' + r), Array.from(f.sub, (r) => 's ' + r), routineish(t) ? (str(t.series) ? 'q ' + canon(str(t.series)) : []) : []); }, file = (k, id) => { const l = by.get(k); if (l) l.push(id); else by.set(k, [id]); };
+    for (const x of index) { for (const k of new Set(tagsOf(x))) file(k, x.id); for (const w of says(x.title).w) file('w ' + w, x.id); }
+    const near = {}, pairs = [], unsure = new Set(), sure = new Set(), isTwo = (id, x) => sure.has(id + '|' + x.id); /* near: what has at least four words in ten in common */
+    for (const id of loose) { const t = Object.assign(withId(id, T[id]), { in: true }), n = new Map(), W = says(t.title).w, c = new Set(); for (const k of tagsOf(t)) for (const x of by.get(k) || []) c.add(x); for (const w of W) for (const x of by.get('w ' + w) || []) n.set(x, (n.get(x) || 0) + 1);
+      near[id] = index.filter((x) => n.has(x.id) && n.get(x.id) / (W.size + says(x.title).w.size - n.get(x.id)) >= 0.4); for (const x of near[id]) c.add(x.id);
+      for (const k of c) { const x = byId.get(k); if (apart[id].has(k)) continue; const v = sameWork(x, t, rules); if (v < 1 && v) unsure.add(id + '|' + k); if (v < 0) sure.add(id + '|' + k); if (v > 0) pairs.push({ id, k, v, s: (str(t.key) && t.key === x.key ? 4 : 0) + (hit(x.mail, t.mail) ? 2 : 0) + (talk(x, t) ? 1 : 0) + 2 * M.alike(x.title, t.title) + (str(t.due) && t.due === x.due ? 1 : 0) + (isOpen(x) ? 0.5 : 0) }); } }
+    pairs.sort((a, b) => b.s - a.s); /* the best pair first, not the first that fits */
+    const asked = new Set(), ask = (id, k, why) => { asked.add(id); const x = live.tasks[k]; stats.maybe.push({ id, title: str(T[id].title), like: k, why: why + ' ' + k + ' "' + str(x.title) + '"' + (YMD.test(str(x.due)) && x.due !== T[id].due ? ', due ' + x.due : '') + (isOpen(x) ? '' : x.status === 'dropped' ? ', which was removed' : ', which is closed') }); };
+    for (const p of pairs) { if (p.v < 1 || taskMap[p.id] || asked.has(p.id) || used.has(p.k)) continue; const x = live.tasks[p.k], twin = pairs.find((q) => q !== p && q.id === p.id && q.v === 1 && q.s === p.s && !used.has(q.k) && str(live.tasks[q.k].key) !== str(x.key)); if (twin && isOpen(x)) { ask(p.id, p.k, 'it fits ' + twin.k + ' as well as'); continue; } taskMap[p.id] = p.k; used.add(p.k); }
     /* The same mail read again, in other words. One task came from it and one comes in: the same work, if the words fit a little, or if the owner made, closed or removed that task. */
-    for (const id of loose) { if (taskMap[id] || routineish(T[id])) continue; const m = arr(T[id].mail).map((r) => rowTask[r]).find((k) => k && live.tasks[k] && !used.has(k) && !apart[id].has(k) && !routineish(live.tasks[k]) && (live.tasks[k].source === 'mine' || !isOpen(live.tasks[k]) || M.alike(T[id].title, live.tasks[k].title) >= 0.3) && !(!isOpen(live.tasks[k]) && arr(T[id].mail).some((r) => !arr(live.tasks[k].mail).includes(r)))); if (!m) continue; const rivals = loose.filter((x) => !taskMap[x] && hit(T[x].mail, live.tasks[m].mail)), others = index.filter((x) => x.id !== m && !routineish(x) && hit(x.mail, T[id].mail)); if (rivals.length === 1 && !others.length) { taskMap[id] = m; used.add(m); } }
-    /* the same mail, but more than one task on either side, or words that do not fit: said out loud */
-    for (const id of loose) { if (taskMap[id] || routineish(T[id]) || !isOpen(T[id])) continue; const c = index.filter((x) => !routineish(x) && !apart[id].has(x.id) && !used.has(x.id) && arr(T[id].mail).length && arr(T[id].mail).every((r) => arr(x.mail).includes(r))).sort((a, b) => M.alike(b.title, T[id].title) - M.alike(a.title, T[id].title))[0]; if (c) stats.maybe.push({ id, title: str(T[id].title), like: c.id, why: 'from the same mail as ' + c.id + ' "' + str(c.title) + '"' + (isOpen(c) ? '' : ', which is closed') }); }
-    /* the same mail thread on another day: the open task made from it is the one meant, when it is the only one and the words fit. When they do not fit, it is said out loud and left as two. */
-    const thr = {}, open = {}, note = (row, k) => { const th = thr[row]; if (th && live.tasks[k] && isOpen(live.tasks[k])) (open[th] = open[th] || new Set()).add(k); };
-    for (const src of [live.mail, I('mail')]) for (const m of Object.values(src)) for (const r of arr(m && m.rows)) if (isObj(r) && str(r.thread)) thr[r.id] = str(r.thread);
-    for (const r in rowTask) note(r, rowTask[r]); for (const k in live.tasks) for (const r of arr(live.tasks[k].mail)) note(r, k);
-    const threadsOf = (id) => Array.from(new Set(arr(T[id].mail).map((r) => thr[r]).filter(Boolean)));
-    for (const id of loose) { if (taskMap[id] || routineish(T[id]) || !isOpen(T[id]) || stats.maybe.some((x) => x.id === id)) continue; for (const th of threadsOf(id)) { const c = open[th] ? Array.from(open[th]).filter((k) => !apart[id].has(k)) : []; if (c.length !== 1 || named.has(c[0])) continue; const rivals = loose.filter((x) => !taskMap[x] && threadsOf(x).includes(th)); if (!used.has(c[0]) && rivals.length === 1 && M.alike(T[id].title, live.tasks[c[0]].title) >= 0.4) { taskMap[id] = c[0]; used.add(c[0]); break; } stats.maybe.push({ id, title: str(T[id].title), like: c[0], why: 'the same mail thread as ' + c[0] + ' "' + str(live.tasks[c[0]].title) + '"' }); break; } }
-    for (const id of loose) { if (taskMap[id] || routineish(T[id]) || !isOpen(T[id]) || stats.maybe.some((x) => x.id === id)) continue; const m = index.find((x) => isOpen(x) && !routineish(x) && !apart[id].has(x.id) && (M.alike(x.title, T[id].title) >= 0.5 || (M.alike(x.title, T[id].title) >= 0.4 && !!str(x.who) && norm(x.who) === norm(T[id].who)))); if (m) stats.maybe.push({ id, title: str(T[id].title), like: m.id, why: 'almost the same words as ' + m.id + ' "' + str(m.title) + '"' }); }
+    for (const id of loose) { if (taskMap[id] || asked.has(id) || routineish(T[id])) continue; const m = arr(T[id].mail).map((r) => rowTask[r]).find((k) => k && live.tasks[k] && !used.has(k) && !apart[id].has(k) && !unsure.has(id + '|' + k) && !routineish(live.tasks[k]) && (live.tasks[k].source === 'mine' || !isOpen(live.tasks[k]) || fits(T[id].title, live.tasks[k].title) >= 0.3) && !(!isOpen(live.tasks[k]) && arr(T[id].mail).some((r) => !arr(live.tasks[k].mail).includes(r)))); if (!m) continue; const rivals = loose.filter((x) => !taskMap[x] && hit(T[x].mail, live.tasks[m].mail)), others = index.filter((x) => x.id !== m && !routineish(x) && hit(x.mail, T[id].mail)); if (rivals.length === 1 && !others.length) { taskMap[id] = m; used.add(m); } }
+    /* What is left is said out loud, and stays two until somebody decides. A task the file calls by its own id is known to whoever made it, so a new one beside it is meant. */
+    const left = (id) => !taskMap[id] && !asked.has(id) && !routineish(T[id]) && isOpen(T[id]);
+    for (const p of pairs) if (p.v < 1 && left(p.id) && !used.has(p.k)) { const x = byId.get(p.k), t = T[p.id]; ask(p.id, p.k, hit(x.mail, t.mail) ? 'from the same mail as' : talk(x, { id: p.id, in: true }) ? 'the same mail thread as' : str(x.key) && x.key === t.key ? 'the same key as' : 'the same words as'); }
+    for (const id of loose) { const m = arr(T[id].mail); if (!left(id) || !m.length) continue; const c = (by.get('r ' + m[0]) || []).map((k) => byId.get(k)).filter((x) => !routineish(x) && !apart[id].has(x.id) && !used.has(x.id) && !isTwo(id, x) && m.every((r) => arr(x.mail).includes(r))).sort((a, b) => M.alike(b.title, T[id].title) - M.alike(a.title, T[id].title))[0]; if (c) ask(id, c.id, 'from the same mail as'); }
+    for (const id of loose) { if (!left(id)) continue; const c = Array.from(new Set([].concat(...Array.from(F({ id, in: true }).th, (t) => by.get('t ' + t) || [])))).map((k) => byId.get(k)).filter((x) => isOpen(x) && !routineish(x) && !apart[id].has(x.id)); if (c.length === 1 && !named.has(c[0].id) && !isTwo(id, c[0])) ask(id, c[0].id, 'the same mail thread as'); }
+    for (const id of loose) { if (!left(id)) continue; const m = near[id].find((x) => isOpen(x) && !routineish(x) && !apart[id].has(x.id) && !isTwo(id, x) && (M.alike(x.title, T[id].title) >= 0.5 || (!!str(x.who) && norm(x.who) === norm(T[id].who)))); if (m) ask(id, m.id, 'almost the same words as'); }
     const buried = (c) => Object.keys(isObj(del.ids) ? del.ids : {}).filter((p) => p.indexOf(c + '/') === 0).map((p) => p.slice(c.length + 1));
     const takenT = new Set(Object.keys(live.tasks).concat(ids, buried('tasks')));
     for (const id of loose) if (!taskMap[id] && !gone('tasks/' + id)) { if (live.tasks[id] || FRESH.test(id)) { const n = freeId(id, takenT, 'T'); if (!FRESH.test(id)) stats.renumbered.push(id + ' is now ' + n); taskMap[id] = n; takenT.add(n); } else { taskMap[id] = id; takenT.add(id); } }

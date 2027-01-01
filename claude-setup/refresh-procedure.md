@@ -73,7 +73,7 @@ Each collection is a map of id to document. Dates are `YYYY-MM-DD`. Times are IS
 - `area` is one of the spaces and `cat` one of the categories in the brief. Use no others.
 - `opened` is the day the work began: the day of the first message about it, not the day you read it. Leave it out for something that began today.
 - `opens` hides a task until that day. `due` is the day it must be done. Use only dates you read or can work out. Leave `due` out when there is none.
-- `key` is a short name for the work that stays the same for its whole life. It is how a later run finds the task again.
+- `key` is a short name for the work that stays the same for its whole life. It is how a later run finds the task again. For work that comes back, put the month, the week or the number in it: `rent-2027-01`, `invoice-118`. Two pieces of work never share a key.
 - `next` is the next step in a few words. `link` is one `https://` address the work needs. `subs` is a checklist, only when the mail lists steps: `[{ "t": "Export the PDF", "d": false }]`.
 - When a message proves that the work is done, set `status: "done"`, `closed` to that date and `closed_by: "claude"`, with a log line naming the message. If you only think so, leave it open and put the reason in `hint`.
 - Never write `pin`, `quad`, `snooze`, `due0`, `mine` or `me_at`.
