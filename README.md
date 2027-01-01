@@ -67,6 +67,32 @@ No new screens. What mattered most:
   the two collections at different minutes. A DueDesk you already use keeps its times until
   you press the button under **When Claude collects**.
 
+**Collecting**
+- Two pieces of work that differ in a number or a month stay two ("Pay invoice 7", "Pay
+  invoice 8"). Where Claude cannot be sure, it asks instead of joining them.
+- A double that is already there no longer stops every collection: it is named, and the rest
+  goes in. A task you removed does not come back with the next reminder, and one deadline
+  gets one alert.
+- Routines open their tasks also when the page was not opened for weeks.
+- A time that could not be saved says so, instead of "Saved". A mailbox that is switched off
+  for good switches its scheduled task off too.
+
+**Phone and Claude together**
+- A phone whose clock is wrong no longer undoes later changes. An emoji no longer keeps one
+  task from arriving.
+- A sign-in or a connection that was cut off half-way goes on where it stopped.
+- Two collections that end in the same minute both leave their new tasks for the phone.
+- A backup is saved also when Android closes the app behind its file window.
+
+**Screens**
+- Lists, filters and the open task stay where they were while new data comes in, and a press
+  or a word half typed is not lost. The keyboard keeps its place too.
+- The X of an open task is on the screen of a small phone again.
+- The routine editor saves exactly what it shows, and names the right month.
+- The sample data has its own mark, so clearing it never touches real work.
+- When the database in Claude does not answer, the page says so and keeps asking. It no
+  longer shows the first questions to somebody who has tasks.
+
 **DueDesk Mail 1.0.4**
 - With more than one mailbox, a mail server typed alone is used only for a mailbox of that same
   company, so a password cannot go to a server it was not meant for. If that leaves a mailbox
@@ -79,7 +105,8 @@ No new screens. What mattered most:
 
 **Windows**: the uninstaller is in the Start menu. It says where your tasks are, asks before
 it deletes them, and then deletes the spare copies of earlier versions too, so that a later
-install does not bring old tasks back.
+install does not bring old tasks back. Another program that is called Cairn or Docket is
+left alone.
 
 ## What is new in 3.8
 
@@ -342,8 +369,8 @@ Android app:
 ## What has not been tested
 
 - The Windows installer on a real Windows PC.
-- The Android app that follows Claude on a real phone, with a real page inside Claude. Its
-  code and the page were tested against the real Google with made-up tasks.
+- Version 3.9.0 of the Android app on a real phone. 3.8.1 was used on one with a real DueDesk
+  inside Claude: the tasks came over, and a note typed there reached the database.
 - The new parts of the Android app on a real phone. An earlier version was installed
   and opened on one. Its web layer is tested in Chrome and its Java on the Android
   classes, but nobody has yet seen on a phone: a DueDesk inside Claude in
