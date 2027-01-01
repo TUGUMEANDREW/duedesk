@@ -10,7 +10,7 @@
   const rows = () => D.$$('#pane .row[data-id]');
   /* the open item comes first: a key must not act on a row that was only passed on the way */
   const cur = () => { if (ui.sel) return { type: ui.sel.type, id: ui.sel.id }; const r = rows()[ui.kb]; return r ? { type: r.dataset.type, id: r.dataset.id, el: r } : null; };
-  const move = (n) => { const list = rows(); if (!list.length) return; ui.kb = Math.max(0, Math.min(list.length - 1, ui.kb + n)); list.forEach((e, i) => e.classList.toggle('kb', i === ui.kb)); list[ui.kb].scrollIntoView({ block: 'nearest' }); };
+  const move = (n) => { const list = rows(); if (!list.length) return; if (document.activeElement) document.activeElement.blur(); /* Enter is for the marked row now */ ui.kb = Math.max(0, Math.min(list.length - 1, ui.kb + n)); list.forEach((e, i) => e.classList.toggle('kb', i === ui.kb)); list[ui.kb].scrollIntoView({ block: 'nearest' }); };
   /* One step back: the Escape key and the Android back button share it. True when something closed. */
   D.stepBack = function (typing, t) {
     if (ui.tour) { D.endTour(); return true; }
@@ -25,12 +25,24 @@
     return false;
   };
   D.hostBack = function () { if (D.stepBack(false, null)) return; if (ui.tab !== 'today' && !D.linked()) { D.go('today'); return; } const H = window.CairnHost || window.DocketHost; if (H && typeof H.exit === 'function') H.exit(); };
+  /* A window, a menu and the open item over the page keep the keyboard inside them, and the arrows walk through a menu */
+  const inside = (box) => D.$$('button, a[href], input, select, textarea, summary, [tabindex="0"]', box).filter((e) => !e.disabled && e.type !== 'hidden' && e.getClientRects().length && !e.closest('[inert]'));
+  const cage = () => { const pk = D.$('#peek'); return ui.tour || ui.pop || ui.dlg || (pk && !pk.hidden && pk.getAttribute('role') === 'dialog' ? pk : null); };
+  const walk = (ev, typing) => {
+    const box = cage(), arrow = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 }[ev.key]; if (!box || (ev.key !== 'Tab' && (arrow == null || typing || box !== ui.pop))) return false;
+    const L = inside(box), i = L.indexOf(document.activeElement); if (!L.length) return false; let to;
+    if (ev.key !== 'Tab') to = ev.key === 'Home' ? 0 : ev.key === 'End' ? L.length - 1 : i < 0 ? (arrow > 0 ? 0 : L.length - 1) : (i + arrow + L.length) % L.length;
+    else if (i < 0 && box.contains(document.activeElement) && !ev.shiftKey) return false; /* the window itself has the focus: the next one is its first control */
+    else if (ev.shiftKey ? i > 0 : i >= 0 && i < L.length - 1) return false; else to = ev.shiftKey ? L.length - 1 : 0;
+    ev.preventDefault(); L[to].focus(); return true;
+  };
   document.addEventListener('keydown', (ev) => {
     const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     if (ev.key === 'Escape') { D.stepBack(typing, t); return; }
+    if (walk(ev, typing)) return; if (ev.key === ' ' && !typing && t.matches && t.matches('div[role=button], tr[tabindex]')) { ev.preventDefault(); if (!ev.repeat) t.click(); return; } /* a row is a button, and Space presses a button */
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); D.palette(); return; }
     if (!typing && !ui.dlg && !ui.tour && (ev.key === '[' || ((ev.ctrlKey || ev.metaKey) && ev.key === '\\'))) { ev.preventDefault(); D.toggleSide(); return; } /* by the character, so it also works where [ needs AltGr */
-    if (typing || ev.ctrlKey || ev.metaKey || ev.altKey || ui.dlg || ui.tour) return;
+    if (typing || ev.ctrlKey || ev.metaKey || ev.altKey || ui.dlg || ui.tour || ui.pop) return;
     if (t && t.closest && t.closest('#spanel')) return; /* in the settings panel, keys belong to its controls */
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (gAt && Date.now() - gAt < 1200) { gAt = 0; const to = { t: 'today', k: 'tasks', e: 'events', m: 'mail', a: 'alerts', r: 'routines', i: 'insights', s: 'setup', h: 'guide' }[k]; if (to) { ev.preventDefault(); if (to === 'setup') P.sub.setup = 'index'; D.go(to); return; } }
@@ -61,19 +73,19 @@
   try { const mq = window.matchMedia('(prefers-color-scheme: dark)'); (mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(() => { D.applyLook(); D.render(); }); } catch (e) { /* older browser */ }
   try { new MutationObserver(() => D.applyLook()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* no observer */ }
   /* every half minute: a new day, or a new part of the day, redraws the page */
-  let hour = '';
-  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== D.TODAY; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.render(); hour = hh; };
+  let hour = '', seen = D.TODAY; /* the day this clock saw last: data that comes just after midnight moves D.TODAY on before the clock looks */
+  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== seen; seen = now; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.renderData(); hour = hh; };
   D.tick = tick; tick(); setInterval(tick, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
   /* ---------- desktop app polish (only inside the installed Claude desktop app window) ---------- */
-  let badge = null;
+  let badge = null, polished = false; const quiet = (f) => Promise.resolve().then(f).catch(() => {}); /* what Claude's app answers, or whether it answers, must not stop the page */
   function desktopPolish() {
-    const dk = S.desktop; if (!dk || !dk.app) return;
-    const img = new Image(); img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); dk.app.dock.setIcon(c.toDataURL('image/png')).catch(() => {}); } catch (e) { /* keep the stock icon */ } }; img.src = 'icons/icon-512.png';
-    if (dk.window) dk.window.setOptions({ width: 1320, height: 880, minWidth: 380, minHeight: 560 }).catch(() => {});
+    const dk = S.desktop; if (polished || !dk || !dk.app) return; polished = true; /* once: the size that the owner gives the window stays */
+    const img = new Image(); img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); const u = c.toDataURL('image/png'); quiet(() => dk.app.dock.setIcon(u)); } catch (e) { /* keep the stock icon */ } }; img.src = 'icons/icon-512.png';
+    if (dk.window) quiet(() => dk.window.setOptions({ width: 1320, height: 880, minWidth: 380, minHeight: 560 }));
   }
-  function desktopBadge() { const dk = S.desktop; if (!dk || !dk.app) return; const n = D.counts().needs, txt = n ? String(n) : ''; if (txt !== badge) { badge = txt; dk.app.dock.setBadge(txt).catch(() => {}); } }
+  function desktopBadge() { const dk = S.desktop; if (!dk || !dk.app) return; const n = D.counts().needs, txt = n ? String(n) : ''; if (txt !== badge) { badge = txt; quiet(() => dk.app.dock.setBadge(txt)); } }
 
   /* ---------- go ---------- */
   let first = true, welcomed = false, opened = false;
@@ -86,14 +98,13 @@
   D.onData(() => {
     if (first && S.ready) {
       first = false;
-      if (S.mode === 'local') { if (!D.linked()) D.runRoutines(); D.linkBoot(); } /* a linked phone leaves its own copy as it was */
-      desktopPolish();
+      if (S.mode === 'local') { if (!D.linked()) D.runRoutines(); if (D.syncStart) D.syncStart(); D.linkBoot(); } /* a linked phone leaves its own copy as it was */
     }
     welcome();
     /* inside Claude the routines open their tasks once everything they depend on has loaded */
     if (!opened && S.mode === 'claude' && S.wsLoaded && ['tasks', 'series', 'config/app', 'meta/deleted', 'config/holidays'].every((k) => S.loaded[k])) { opened = true; D.runRoutines(); }
-    if (S.ready) desktopBadge();
-    D.render(); D.redrawDlg();
+    if (S.ready) { desktopPolish(); desktopBadge(); }
+    D.renderData();
   });
   ui.tab = fromHash() || (TABS.includes(P.startTab) ? P.startTab : 'today');
   D.applyLook();

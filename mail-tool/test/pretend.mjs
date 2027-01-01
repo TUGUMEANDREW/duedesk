@@ -1,0 +1,15 @@
+/* What the test server cannot show: a mailbox that is slow, and Gmail's own number for a conversation. node test/pretend.mjs, with a pretend mailbox and a pretend clock. */
+import { Mailbox } from '../src/mailbox.js';
+let ok = 0, bad = 0; const is = (n, c, d) => { if (c) ok++; else { bad++; console.log('FAIL ' + n + (d === undefined ? '' : ': ' + JSON.stringify(d).slice(0, 500))); } };
+let now = Date.now(); Date.now = () => now; const asked = [];
+/* folders: { name: number of mails }; each search takes "slow" seconds */
+const box = (folders, slow, caps) => { const m = (folder, u) => ({ uid: u, internalDate: new Date(now - 36e5), flags: new Set(), threadId: '77', envelope: { date: new Date(now - 36e5), subject: folder + ' ' + u, messageId: '<' + folder + u + '@x.test>', from: [], to: [] }, headers: Buffer.from(''), bodyStructure: { type: 'text/plain', part: '1', size: 2 } });
+  const c = { usable: true, capabilities: new Map((caps || []).map((x) => [x, true])), list: async () => Object.keys(folders).map((path) => ({ path, name: path, flags: new Set(), specialUse: path === 'All Mail' ? '\\All' : '', status: { messages: folders[path] } })), getMailboxLock: async (path) => { c.mailbox = { readOnly: true, uidValidity: 5, path }; return { release() {} }; },
+    search: async (q) => { asked.push(q); now += slow * 1000; return Array.from({ length: folders[c.mailbox.path] }, (_, i) => i + 1); }, fetchAll: async (set) => set.split(',').map((u) => m(c.mailbox.path, Number(u))).reverse(), fetchOne: async (u, q) => { const x = m(c.mailbox.path, Number(u)); if (!q.threadId) delete x.threadId; return x; }, downloadMany: async () => ({}), close() {} };
+  const b = new Mailbox({ address: 'jo@x.test', password: 'x' }); b.open = async () => c; return b; };
+const every = async (b, a) => { let next, all = [], calls = 0; do { const r = await b.list(Object.assign({ next }, a)); all = all.concat(r.rows); next = r.next; } while (next && ++calls < 50); return { all: all.map((x) => x.subject), calls }; };
+for (const slow of [0, 30, 50]) { const r = await every(box({ INBOX: 3, A: 2, B: 90, C: 1 }, slow), {}); is('every folder is read when a search takes ' + slow + ' seconds', r.all.length === 96 && new Set(r.all).size === 96 && r.calls < 50, [r.all.length, r.calls]); }
+{ const r = await every(box({ INBOX: 3, A: 2, B: 90, C: 1 }, 0), { limit: 7 }); is('pages of seven hold every mail once', r.all.length === 96 && new Set(r.all).size === 96 && r.calls === 13, [r.all.length, r.calls]); is('no page is longer than asked', (await box({ INBOX: 90 }, 0).list({ limit: 7 })).rows.length === 7); }
+{ asked.length = 0; const r = await box({ 'All Mail': 3 }, 0, ['X-GM-EXT-1']).thread('jo@x.test|5.2|All Mail'); is('Gmail is asked by its own number for the conversation', asked.length === 1 && asked[0].threadId === '77' && r.total === 3, asked); }
+{ const r = await box({ INBOX: 90 }, 60).thread('jo@x.test|5.2|INBOX'); is('a slow mailbox: what was found is given, and that more may be there', r.partial && r.letters.length >= 1, [r.partial, r.letters.length]); }
+console.log(ok + ' passed, ' + bad + ' failed'); process.exit(bad ? 1 : 0);

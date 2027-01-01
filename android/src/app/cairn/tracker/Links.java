@@ -18,6 +18,12 @@ final class Links {
         return h.equals("api.github.com") || h.equals("github.com") || h.endsWith(".githubusercontent.com");
     }
 
+    /** The three hosts Google.java talks to. */
+    static boolean isGoogle(String url) {
+        String h = host(url);
+        return h.equals("oauth2.googleapis.com") || h.equals("sheets.googleapis.com") || h.equals("www.googleapis.com");
+    }
+
     static boolean isRepo(String repo) {
         return repo != null && repo.matches("[A-Za-z0-9_.-]{1,60}/[A-Za-z0-9_.-]{1,100}");
     }

@@ -25,11 +25,11 @@
     task('t13', 'Review the new expense policy', { due: d(12), cat: 'Admin', opened: d(-1), priority: 'Low', mail: ['demo-w1-03'] });
     task('t14', 'Complete the security awareness course', { due: d(15), cat: 'Learning', opened: d(-10), snooze: d(3) });
     /* waiting */
-    task('t15', 'Signed contract from Harbor Freight', { kind: 'waiting', due: d(-1), cat: 'Projects', who: 'Sam Rivera', opened: d(-9), next: 'Chase on Friday if nothing arrives', log: [note(-4, 'Sam says legal is reviewing clause 7.')] });
+    task('t15', 'Signed contract from Harbor Freight', { kind: 'waiting', due: d(-2), cat: 'Projects', who: 'Sam Rivera', opened: d(-9), next: 'Chase on Friday if nothing arrives', log: [note(-4, 'Sam says legal is reviewing clause 7.')] });
     task('t16', 'Bank confirmation of the refund', { kind: 'waiting', due: d(3), cat: 'Payments', who: 'Lena Fischer (Finance)', opened: d(-5) });
     task('t17', 'Feedback on the project proposal', { kind: 'waiting', area: 'School', cat: 'Study', who: 'Dr. Mensah', opened: d(-6), due: d(5) });
     /* not open yet */
-    task('t18', 'Monthly statement to Accounts', { source: 'routine', series: 'demo-monthly-statement', cat: 'Statements', opens: d(5), due: d(8), who: 'Lena Fischer (Finance)', opened: '' });
+    task('t18', 'Close the old supplier account', { cat: 'Payments', opens: d(5), due: d(8), who: 'Lena Fischer (Finance)', opened: '' }); /* the monthly statement comes from its routine */
     task('t19', 'Register for next semester', { area: 'School', cat: 'Study', opens: d(10), due: d(20), opened: '' });
     /* done */
     const done = (id, title, n, o) => task(id, title, Object.assign({ status: 'done', closed: d(n), closed_by: 'me', due: d(n + (o && o.lateBy ? -o.lateBy : 1)), opened: d(n - 4) }, o));
@@ -89,23 +89,20 @@
     ser('backup-check', 'Check that the weekly backup ran', { active: false, suggested: true, open_dow: 1, due_dow: 1, covers: 'current', cat: 'Security', note: 'You did this on the last three Mondays.' });
     const wk = {}, ws0 = D.weekStart(T), nums = [[9, 7], [11, 12], [8, 9], [13, 10], [10, 11], [12, 13], [9, 10]];
     nums.forEach((x, i) => { wk[D.isoWeek(D.addDays(ws0, 3 - 7 * (nums.length - i)))] = { opened: x[0], closed: x[1], on_time: x[1] - 1, returns_due: 0, returns_on_time: 0 }; });
+    for (const L of [tasks, events, mail, news, alerts, series]) for (const id in L) L[id].demo = true; /* the mark that tells sample from real */
     return { tasks, events, mail, news, alerts, series,
-      config: { rules: { items: [{ date: d(-20), text: 'Anything from Finance about month-end is High priority.', demo: true }, { date: d(-12), text: 'Newsletters never become tasks.', demo: true }] }, holidays: { items: [{ date: (Number(T.slice(0, 4)) + (T.slice(5) > '01-01' ? 1 : 0)) + '-01-01', name: 'New Year\'s Day', tentative: false }], updated: T } },
+      config: { rules: { items: [{ date: d(-20), text: 'Anything from Finance about month-end is High priority.', demo: true }, { date: d(-12), text: 'Newsletters never become tasks.', demo: true }] } },
       meta: { review: { at: iso(0, '07:30'), by: 'Sample data', headline: 'The quarterly return closes at 17:00 today. Two items are overdue: the supplier reconciliation and a reply to Tom. One contract is two days past its promised date.', recap: 'Read 3 mailboxes and 2 calendars. 5 threads need an answer.', read_to: {}, sources: {}, skipped: [], unreachable: [], demo: true } },
       stats: { weeks: { weeks: wk, demo: true } } };
   };
   D.clearDemo = async function () {
     const S = D.store, kill = [];
-    for (const t of S.tasks) if (t.id.indexOf('demo-') === 0 || String(t.series).indexOf('demo-') === 0) kill.push('tasks/' + t.id);
-    for (const e of S.events) if (e.id.indexOf('demo-') === 0) kill.push('events/' + e.id);
-    for (const m of S.mailDocs) if (m.id.indexOf('demo-') === 0) kill.push('mail/' + m.id);
-    for (const n of S.news) if (n.id.indexOf('demo-') === 0) kill.push('news/' + n.id);
-    for (const a of S.alerts) if (a.id.indexOf('demo-') === 0) kill.push('alerts/' + a.id);
-    for (const r of S.series) if (r.id.indexOf('demo-') === 0) kill.push('series/' + r.id);
+    for (const [c, L] of [['tasks', S.tasks], ['events', S.events], ['mail', S.mailDocs], ['news', S.news], ['alerts', S.alerts], ['series', S.series]]) for (const x of L) if (D.isDemo(c, x)) kill.push(c + '/' + x.id);
     if (S.review && S.review.demo) kill.push('meta/review');
     if (S.stats && S.stats.demo) kill.push('stats/weeks');
+    if (S.holDoc && !(D.merge.withoutSample({ config: { holidays: S.holDoc, workspace: { demo: kill.length > 0 || S.ws.demo } } }).config || {}).holidays) kill.push('config/holidays'); /* left by the sample of 3.8.2 */
     for (const p of kill) { try { await D.db.del(p); } catch (e) { /* already gone */ } }
-    if (S.rules.some((r) => r.demo)) await D.db.set('config/rules', { items: S.rules.filter((r) => !r.demo) });
+    if (S.rules.some((r) => r.demo)) await D.db.set('config/rules', Object.assign({}, S.rulesDoc, { items: S.rules.filter((r) => !r.demo) }));
     D.ui.sel = null; await D.act.saveWs({ demo: false }, 'Sample data cleared'); D.render();
   };
 })();

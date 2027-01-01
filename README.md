@@ -20,7 +20,7 @@ every update installs in place and keeps everyone's data.
 ## Contents
 
 - [Set it up](#set-it-up)
-- [What is new in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [What is new in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -29,7 +29,7 @@ every update installs in place and keeps everyone's data.
 
 ## Set it up
 
-You need `DueDesk-3.7.0.zip`, from the
+You need `DueDesk-3.9.0.zip`, from the
 [latest release](https://github.com/tugumeandrew/duedesk/releases/latest), and a
 paid Claude plan. Set it up inside Claude in three steps:
 
@@ -38,8 +38,8 @@ paid Claude plan. Set it up inside Claude in three steps:
    choose the zip, then press **Create project**. Do not unzip it first.
 2. In the message box of that project, send: *Set up DueDesk for me from this zip, and make its scheduled task.*
 3. Open the link Claude gives you, answer the questions and press **Start
-   collecting**. One of the questions is on which days, and at what time, your
-   tasks should be ready.
+   collecting**. One of the questions is on which days, and at what time, Claude
+   should collect your tasks.
 
 The guide in the zip (**START HERE - DueDesk guide.pdf**) has a table of contents,
 shows each step with a picture, and explains how to install DueDesk on Windows,
@@ -50,6 +50,88 @@ new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
 Windows, run the installer of the new zip. On Android, press **Update** under
 **Settings**, **About** (before 3.6: open the new app file). Your tasks, notes, settings
 and colours stay as they are.
+
+## What is new in 3.9
+
+A full review of everything in the package: the app, the collection, the Android app, the
+Windows installer, DueDesk Mail, the guide and the build. It found 108 things to put right.
+No new screens. What mattered most:
+
+- **Tasks could be lost.** When DueDesk was open twice, and one copy was some seconds behind
+  the database, that copy took the newest tasks for deleted ones and deleted them everywhere.
+  A copy now calls a task deleted only when it has held that task itself.
+- **Today could redraw without end.** With the weather on and a place where it was already
+  another day, the page asked for the forecast again and again. It now asks at most every
+  half hour.
+- **Claude starts at the time you choose.** Before, it started up to 45 minutes earlier, and
+  the two collections at different minutes. A DueDesk you already use keeps its times until
+  you press the button under **When Claude collects**.
+
+**Collecting**
+- Two pieces of work that differ in a number or a month stay two ("Pay invoice 7", "Pay
+  invoice 8"). Where Claude cannot be sure, it asks instead of joining them.
+- A double that is already there no longer stops every collection: it is named, and the rest
+  goes in. A task you removed does not come back with the next reminder, and one deadline
+  gets one alert.
+- Routines open their tasks also when the page was not opened for weeks.
+- A time that could not be saved says so, instead of "Saved". A mailbox that is switched off
+  for good switches its scheduled task off too.
+
+**Phone and Claude together**
+- A phone whose clock is wrong no longer undoes later changes. An emoji no longer keeps one
+  task from arriving.
+- A sign-in or a connection that was cut off half-way goes on where it stopped.
+- Two collections that end in the same minute both leave their new tasks for the phone.
+- A backup is saved also when Android closes the app behind its file window.
+
+**Screens**
+- Lists, filters and the open task stay where they were while new data comes in, and a press
+  or a word half typed is not lost. The keyboard keeps its place too.
+- The X of an open task is on the screen of a small phone again.
+- The routine editor saves exactly what it shows, and names the right month.
+- The sample data has its own mark, so clearing it never touches real work.
+- When the database in Claude does not answer, the page says so and keeps asking. It no
+  longer shows the first questions to somebody who has tasks.
+
+**DueDesk Mail 1.0.4**
+- With more than one mailbox, a mail server typed alone is used only for a mailbox of that same
+  company, so a password cannot go to a server it was not meant for. If that leaves a mailbox
+  without a server, the message gives the exact text to type.
+- A long conversation is read whole, in parts when it is very long, and it says when something
+  is left out. So do long documents and damaged files.
+- It opens more attachments: a zip inside a zip, and the `.doc` and `.xls` files that other
+  programs make.
+- It knows AOL, Yandex, GMX and Zoho, and says which password each one wants.
+
+**Windows**: the uninstaller is in the Start menu. It says where your tasks are, asks before
+it deletes them, and then deletes the spare copies of earlier versions too, so that a later
+install does not bring old tasks back. Another program that is called Cairn or Docket is
+left alone.
+
+## What is new in 3.8
+
+- **The Android app shows the tasks of a DueDesk inside Claude in its own screens**,
+  also without internet. Ticks, notes, deletions, Undo and new tasks go both ways. Before,
+  a linked app opened that page in the browser. Claude stays the first home of the tasks.
+- The two meet in one Google Sheet that the app makes in the person's own Google Drive.
+  The app signs in with a code on Google's page and may open only that file
+  (`drive.file`). The page inside Claude reaches it through Claude's own connectors,
+  Google Sheets and Google Drive, after the person allows it.
+- On the phone: **Use my Claude tasks**, then **Sign in with Google**. In Claude:
+  Settings, Install, **Connect my phone**.
+- The morning collection first takes in what was ticked or typed on the phone, and at the
+  end leaves the new tasks for it, so the page does not have to be opened in between.
+- Settings go from Claude to the phone only. Mail summaries can be left out with a switch.
+- What was typed on the phone before is put aside, not deleted. **Stop following Claude**
+  gives it back.
+- `app/js/06-sync-rules.js` says how two copies become equal, field by field.
+- A build needs a Google client in `android/signing/google-client.json`
+  (`{"client_id": …, "client_secret": …}`, type "TVs and limited input devices").
+  Without it the build stops. `WITHOUT_GOOGLE=1` builds an app without the button, which
+  keeps the link in the browser.
+- While the Google app is in "Testing", only its listed test users can sign in, and for
+  7 days at a time. Publish it before you give the Android app to other people. `docs/`
+  holds the home, privacy and terms pages Google asks for.
 
 ## What is new in 3.7
 
@@ -161,7 +243,7 @@ and new pictures. A test checks that every button it names exists.
 |---|---|---|---|
 | Gmail and Google Workspace (several), Microsoft 365 and Outlook.com, Zoho, Fastmail, Titan | Claude, through its own connectors | Not needed | The normal one, on the provider's page |
 | A company's own mail server | **DueDesk Mail**, an add-on for the Claude desktop app | Needed | The normal one of that mailbox |
-| Yahoo, iCloud, and a Google mailbox whose school blocks the connector | **DueDesk Mail** | Needed | An app password |
+| Yahoo, iCloud, AOL, Yandex, and a Google mailbox whose school blocks the connector | **DueDesk Mail** | Needed | An app password |
 
 DueDesk Mail (`DueDesk Mail.mcpb` in the zip) is installed with a double-click,
 finds the mail server by itself, and can read and save drafts only. After the
@@ -215,7 +297,7 @@ the same file).
 | `mail-tool/` | DueDesk Mail: `src/` (`boxes.js` finds the server and knows which password it wants, `mailbox.js` reads, `files.js` opens attachments, `names.js` names conversations), `manifest.json` (the form people fill in), `build.mjs`, `test/` |
 | `guide/` | The PDF guide: `build.py` draws it (contents page, links and bookmarks included) and stops if text runs off a page, `readme-shots.mjs` takes its screenshots |
 | `tests/` | Playwright tests (see below) |
-| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `mkicons.py` |
+| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `check-release.py` (the version is the same everywhere, and nothing private is in the zip), `mkicons.py` |
 
 ## Run it locally
 
@@ -247,38 +329,48 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `android/jvm-test/run.sh` | The rest of the app's Java on the real Android classes of Android 7, 8, 11, 15 and 16 (Robolectric; needs Maven and Java 21) |
 | `node tests/t38-joining.mjs` | What the review for 3.7 found in joining, event times, routines, alerts and the helper (build the helper first) |
 | `node tests/t39-screens.mjs` | What the review for 3.7 found on the screens and in the connections, with a database that answers late (build the page first) |
+| `node tests/t40-sync-rules.mjs 1000` | The joining rules of the sync: single cases, then that many made-up weeks with three copies that must end up equal |
+| `node tests/t41-sync.mjs` | The phone app against the page inside Claude, through a pretend Google (build the page first) |
+| `node tests/t42-run.mjs` | A collection while the page is closed: the phone's changes go in, new tasks come out (build the page and the helper first) |
 | `node tests/t33-times.mjs` | The owner's days and times: the schedules made from them, starting from the page, changing and pausing, Collect now for every account, and Claude saying no (build the page first) |
 | `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
+| `node mail-tool/test/servers.mjs` | Which mailbox a typed mail server belongs to, and that no password goes anywhere else |
+| `node mail-tool/test/pretend.mjs` | Long conversations and long lists, with a pretend mail server that answers like Gmail |
 | `node mail-tool/test/quotes.mjs` | What is new in a mail that answers another one |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
 | `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |
 | `node tests/apk-web-test.mjs` | The Android build's web layer with a fake Android bridge |
-| `node tests/pkg-test.mjs` | The app run from the unzipped package |
+| `node tests/pkg-test.mjs` | The app run from the unzipped package. It stops a release when a value is wrong |
+| `PWSH=<pwsh> tests/t43-windows.sh` | The Windows installer and uninstaller, with PowerShell 7 on Linux and made-up folders |
 
 `t21 real` needs `tests/mock-real.js`, which holds real tracker data and is
 never committed. The `t31` tests take `LIVE=<export file>` for a pass over real
 data; they print counts only.
 
-After a change to `claude-setup/` or `app/js/05-merge.js`, run
+After a change to `claude-setup/`, `app/js/05-merge.js` or `app/js/06-sync-rules.js`, run
 `node tools/build-helper.mjs` (`--check` says whether it is needed).
 
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
-Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.7.0.zip`, then tests the unzipped package.
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.0.zip`, then tests the unzipped package.
 
-Two things are not in this repo and must be put back by hand before building the
+Three things are not in this repo and must be put back by hand before building the
 Android app:
 
 - `android/tools/`: apktool 2.9.3, android 4.1.1.4 stubs, dalvik-dx 16.0.1 and
   apksig 2.3.0 (from GitHub, Maven Central and Google's Maven repository).
+- `android/signing/google-client.json`: the Google client for the sign-in (see 3.8 above).
 - `android/signing/cairn-release.p12`: the release key. Keep it private. An app
-  signed with any other key cannot update the installed one.
+  signed with any other key cannot update the installed one. Its password goes in
+  `android/signing/key-password.txt`, or in the variable `DUEDESK_KEY_PASSWORD`.
 
 ## What has not been tested
 
 - The Windows installer on a real Windows PC.
+- Version 3.9.0 of the Android app on a real phone. 3.8.1 was used on one with a real DueDesk
+  inside Claude: the tasks came over, and a note typed there reached the database.
 - The new parts of the Android app on a real phone. An earlier version was installed
   and opened on one. Its web layer is tested in Chrome and its Java on the Android
   classes, but nobody has yet seen on a phone: a DueDesk inside Claude in

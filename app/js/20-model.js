@@ -25,12 +25,14 @@
 
   /* names in a "who" field. What stands in brackets goes first, so "A&B Bank (Tom and Priya)" stays one name; "&" only separates when it has spaces around it. */
   D.people = (who) => clean(String(who == null ? '' : who).replace(/\([^()]*\)/g, ' ')).split(/\s*[\/,;]\s*|\s+&\s+|\s+and\s+/).map(clean).filter((x) => x.length > 1);
+  const SMALL = new Set('the and for with from that this your you are all any not but has have its our out own who what when where which will about into than then them they other also more most such like only over under each every per new good need needs want work thing things stuff etc everything anything something else rest'.split(' '));
   D.guessCat = (txt) => {
-    const x = lc(txt), names = S.catNames || [];
-    for (const n of names) if (n.length > 3 && x.includes(lc(n).replace(/s$/, ''))) return n;
+    /* whole words, one or many of a thing, and no small words. Nothing that fits is no category: a wrong one hides the task behind the wrong filter */
+    const W = (s) => lc(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 && w !== 'news' ? w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$|([^s])s$/, '$1$2') : w)), L = W(txt), line = ' ' + L.join(' ') + ' ', names = S.catNames || [];
+    for (const n of names) if (n.length > 3 && !W(n).every((w) => SMALL.has(w)) && line.includes(' ' + W(n).join(' ') + ' ')) return n;
     const about = S.catAbout || {}; let best = '', score = 0;
-    for (const n of names) { let sc = 0; for (const w of lc(about[n] || '').split(/[^a-z0-9]+/)) if (w.length > 3 && x.includes(w)) sc++; if (sc > score) { score = sc; best = n; } }
-    return best || (names.includes('Admin') ? 'Admin' : names[names.length - 1] || '');
+    for (const n of names) { const A = new Set(W(about[n]).filter((w) => w.length > 2 && !SMALL.has(w))); let sc = 0; for (const w of new Set(L)) if (A.has(w)) sc++; if (sc > score) { score = sc; best = n; } }
+    return best;
   };
 
   /* ---------- search: short words (VAT, HR) match whole words only; longer words match word starts ---------- */
@@ -235,18 +237,5 @@
     for (const r of S.mailRows) if (hit(hayMail(r), toks)) out.push({ type: 'mail', id: r.id, title: r.subject || r.summary, sub: r.from + ' · ' + D.shortD(r.date), rank: 2 });
     out.sort((a, b) => a.rank - b.rank);
     return out.slice(0, limit || 40);
-  };
-
-  /* ---------- weekly numbers for Insights ---------- */
-  D.weekly = (n) => {
-    const T = D.TODAY, ws0 = D.weekStart(T), out = [], stored = (S.stats && S.stats.weeks) || {};
-    const ts = S.tasks.filter((t) => D.inScope(t.area));
-    for (let i = n - 1; i >= 0; i--) {
-      const ws = D.addDays(ws0, -7 * i), we = D.addDays(ws, 6), key = D.isoWeek(D.addDays(ws, 3)); /* the middle of the week, so a week that starts on Sunday or Saturday finds its own numbers */
-      let opened = ts.filter((t) => (t.opened || t.opens) >= ws && (t.opened || t.opens) <= we && (t.opened || t.opens) <= T).length, closed = ts.filter((t) => t.status === 'done' && t.closed >= ws && t.closed <= we).length;
-      const st = stored[key]; if (i > 0 && st && ui.space === 'All') { opened = Math.max(opened, Number(st.opened) || 0); closed = Math.max(closed, Number(st.closed) || 0); }
-      out.push({ ws, we, key, opened, closed, now: i === 0 });
-    }
-    return out;
   };
 })();

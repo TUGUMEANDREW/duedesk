@@ -13,9 +13,9 @@ for (const m of rd('app/js/70-guide.js').matchAll(/<b>(.*?)<\/b>/g)) names.add(s
 // Words the operating system shows, checked by hand against Windows 10/11 and Android 7-15 screens (see the guide pages).
 const OS = ['Extract All...', 'Extract', 'Claude', 'More info', 'Run anyway', 'Windows protected your PC', 'Windows Command Script', 'Allow from this source', 'Install', 'More details', 'Install anyway', 'Share', 'Add to Home Screen', 'Add to Home screen', 'Yes'];
 // Files and folders in the zip, and what the installer prints.
-const PKG = { 'DueDesk is installed': 1, ['DueDesk-' + VER + '.zip']: 1, ['DueDesk-' + VER]: 1, 'DueDesk for Android.apk': 1, 'DueDesk Mail': 1, 'Set up with Claude': 1, 'files': 1, 'app': 1, 'files/app': 1, 'index.html': 1, 'example-update.json': 1, 'Uninstall DueDesk from Windows': 1 };
+const PKG = { 'DueDesk is installed': 1, ['DueDesk-' + VER + '.zip']: 1, ['DueDesk-' + VER]: 1, 'DueDesk for Android.apk': 1, 'DueDesk Mail': 1, 'Set up with Claude': 1, 'files': 1, 'app': 1, 'files/app': 1, 'index.html': 1, 'example-update.json': 1, 'Uninstall DueDesk from Windows': 1, 'Uninstall DueDesk': 1 };
 // Emphasis in running text and table headings: not names of anything on screen.
-const PROSE = ['Where your password stays.', 'A.', 'B.', 'A second Gmail, or a school address at Google.', 'The label on the right.', '1.', '2.', '3.', 'Android app', 'By hand.', 'Always the same.', 'Yes, always', 'When you choose', 'when your tasks should be ready', 'At another time.', 'In DueDesk.', 'In the chat.', 'Right now.', "A task that is in nobody's mail?", 'Colours.', 'Dates.', 'Dates:', 'Category:', 'Priority:', 'Space:', 'Spaces.', 'Search.', 'Settings.', 'Back button.', 'It plays fair.', 'The stones.', 'Your goal, your rules.', 'Online copy', 'From the folder', 'Windows app', 'Inside Claude', 'Version', 'Privacy', 'Works on', 'Storage', 'bold', 'Another day or time:', 'Right now, or at another time.', 'On Windows or Android,', 'Do you have an older tracker that Claude fills?', 'Two DueDesks', 'Android app, linked', 'Good to know.', 'Tasks already on the phone?', 'iPhone and iPad.', 'company\'s own mail', 'normal', 'app password', 'More on'];
+const PROSE = ['Where your password stays.', 'A.', 'B.', 'A second Gmail, or a school address at Google.', 'The label on the right.', '1.', '2.', '3.', 'Android app', 'By hand.', 'Always the same.', 'Yes, always', 'When you choose', 'when Claude should collect your tasks', 'At another time.', 'In DueDesk.', 'In the chat.', 'Right now.', "A task that is in nobody's mail?", 'Colours.', 'Dates.', 'Dates:', 'Category:', 'Priority:', 'Space:', 'Spaces.', 'Search.', 'Settings.', 'Back button.', 'It plays fair.', 'The stones.', 'Your goal, your rules.', 'Online copy', 'From the folder', 'Windows app', 'Inside Claude', 'Version', 'Privacy', 'Works on', 'Storage', 'bold', 'Another day or time:', 'Right now, or at another time.', 'On Windows or Android,', 'Do you have an older tracker that Claude fills?', 'Two DueDesks', 'Android app, linked', 'Good to know.', 'Tasks already on the phone?', 'How they meet.', 'iPhone and iPad.', 'company\'s own mail', 'normal', 'app password', 'More on'];
 // What claude.ai shows, read in its help pages in December 2026: the guide names these in the setup steps.
 /* on the pages of Yahoo, Apple and Google where an app password is made; the names are from their own help pages (28 Dec 2026) */
 const APP_PASS = ['Create app password', 'Generate password', 'Sign-In and Security', 'App-Specific Passwords', 'Create'];
@@ -28,7 +28,7 @@ const zipList = process.env.ZIP_LIST ? fs.readFileSync(process.env.ZIP_LIST, 'ut
 const ps = rd('windows/install.ps1');
 for (const n of names) if (PKG[n] && n !== 'DueDesk is installed') ok('package: ' + n, n === 'DueDesk-' + VER + '.zip' || !zipList || zipList.includes(n.replace(/^files\/app$/, 'files/app/')) , n);
 ok('installer prints "DueDesk is installed"', ps.includes('DueDesk is installed'));
-ok('uninstall script exists', fs.existsSync(path.join(ROOT, 'windows/Uninstall DueDesk from Windows.cmd')));
+ok('uninstall script exists', fs.existsSync(path.join(ROOT, 'windows/Uninstall DueDesk from Windows.cmd')) && fs.readFileSync(path.join(ROOT, 'windows/install.ps1'), 'utf8').includes('Uninstall DueDesk.lnk'));
 // what the add-on's form and tools are called
 const form = JSON.parse(rd('mail-tool/manifest.json')); ok('the add-on is called DueDesk Mail', form.display_name === 'DueDesk Mail'); ok('the add-on: address first, then its password, the server last', Object.keys(form.user_config).slice(0, 2).join() === 'address1,password1' && Object.keys(form.user_config).pop() === 'servers');
 ok('the add-on cannot send, delete or move', !form.tools.some((x) => /send|delete|move|mark|forward/.test(x.name)));
@@ -90,6 +90,15 @@ await Promise.all([{ width: 1400, height: 900 }, { width: 390, height: 844 }].ma
   await p.evaluate(async () => { await D.act.addTask({ title: 'Typed on the phone', due: D.TODAY }); D.linkHome(); }).catch((e) => console.log('no own task', e.message.slice(0, 90))); await wait(p); await grab(p);
   await p.locator('#link-upd-go').click(); await wait(p); await grab(p);
   await p.evaluate(() => { D.closeDlg(); D.updAnswer({ tag_name: 'v' + D.VERSION, html_url: 'https://github.com/tugumeandrew/duedesk/releases', assets: [] }); D.linkHome(); }); await wait(p); await grab(p);
+  await ctx.close();
+}
+// the same app when it can follow Claude: the first screen, the code for Google, the last step, and the settings after that
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await ctx.newPage();
+  await p.addInitScript(() => { const A = {}; let polls = 0; window.CairnHost = { save: () => {}, platform: () => 'android', openTab: () => true, takeLink: () => '', clip: () => '', fresh: () => true, appInfo: () => '{"code":1,"sdk":34,"allowed":true,"ready":0}', bars: () => {}, exit: () => {}, updCheck: () => {}, takeRel: () => '', gState: () => '{"keys":true}', gTake: (id) => A[id], g: (id, op) => { A[id] = '200\n' + JSON.stringify(op === 'start' ? { user_code: 'ABCD-EFGH', interval: 0.3, expires_in: 1800 } : op === 'poll' ? { state: ++polls > 3 ? 'ok' : 'wait' } : op === 'make' ? { id: 'sheet0000000000000000000001' } : op === 'get' ? { valueRanges: [{ values: [['~duedesk-sync 1'], ['~link p'], ['~page'], ['~phone']] }] } : {}); setTimeout(() => D.hostG(id), 10); } }; });
+  await p.goto('http://127.0.0.1:8765/index.html'); await wait(p, 900); await grab(p); ok('the first screen offers the tasks from Claude', await p.locator('#ob-sync').isVisible());
+  await p.locator('#ob-sync').click(); await wait(p); await grab(p); await p.locator('#sync-sign').click(); await p.waitForSelector('#sync-code'); await grab(p); await p.waitForSelector('#sync-wait', { timeout: 8000 }); await grab(p); await p.locator('#sync-done').click(); await wait(p);
+  await p.evaluate(() => { localStorage.setItem('cairn.own', JSON.stringify([{ at: D.TODAY, n: 1, data: { tasks: { a: { title: 'Mine', status: 'open' } } } }])); D.openSetting('sources'); }); await wait(p, 300); await grab(p);
   await ctx.close();
 }
 await b.close();

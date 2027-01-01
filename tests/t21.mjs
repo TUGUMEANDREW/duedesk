@@ -185,7 +185,7 @@ if (run('desk')) {
   await p.locator('#qa').fill('Plain new thing'); await p.keyboard.press('Enter'); await sleep(p, 350);
   ok('new tasks take the default priority and due date', await ev(p, () => { const t = D.store.tasks.find((x) => x.title === 'Plain new thing'); return t && t.priority === 'High' && t.due === D.TODAY; }));
   await p.locator('#qa').fill('Typed one fri !low'); await p.keyboard.press('Enter'); await sleep(p, 350);
-  ok('typed words still win over defaults', await ev(p, () => { const t = D.store.tasks.find((x) => x.title === 'Typed one'); return t && t.priority === 'Low' && t.due !== D.TODAY; }));
+  ok('typed words still win over defaults', await ev(p, () => { const t = D.store.tasks.find((x) => x.title === 'Typed one'); return t && t.priority === 'Low' && D.dow(t.due) === 5; }));
   await ev(p, () => { D.savePrefs({ newPri: 'Normal', newDue: '' }); });
 
   // settings: the list, every section, search, reset

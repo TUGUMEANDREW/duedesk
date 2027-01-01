@@ -126,8 +126,21 @@
   };
 
   /* ---------- popovers and dialogs ---------- */
-  const layer = () => D.$('#layer');
-  D.closePop = () => { if (ui.pop) { ui.pop.remove(); ui.pop = null; document.removeEventListener('pointerdown', popOut, true); } };
+  const layer = () => D.$('#layer'); let byKey = false; /* the last thing used: a key, or the mouse or a finger */
+  /* A control that is drawn again is a new one. It is found by its id, else by its row and its place there, else by its words, so the keyboard can go on from where it was.
+     When its row has left the list, the row that took its place is next. */
+  const CTL = 'button, a[href], input, select, textarea, summary, [tabindex="0"]', rowMain = (r) => (r.matches('[tabindex="0"]') ? r : r.querySelector('.row-b, [tabindex="0"]') || r.querySelector('button'));
+  const spot = (a) => {
+    if (!a || a === document.body || !a.closest) return null; if (a.id) return () => document.getElementById(a.id);
+    const root = a.closest('#layer .scrim, #side, #mtop, #bnav, #pane, #spanel, #peek, #bulk'); if (!root) return () => a;
+    const say = (e) => e.tagName + (e.getAttribute('aria-label') || e.textContent || '').replace(/\d+/g, ''), all = (r) => Array.from(r.querySelectorAll(CTL)), rows = () => Array.from(root.querySelectorAll('[data-id][data-type]')), row = a.closest('[data-id][data-type]'), key = root.dataset.key, name = say(a);
+    if (row && root.contains(row)) { const at = rows().indexOf(row), i = row === a ? -1 : all(row).indexOf(a), same = (r) => r.dataset.id === row.dataset.id && r.dataset.type === row.dataset.type, n = rows().filter(same).indexOf(row);
+      return () => { const now = rows(), r = now.filter(same)[n] || now.find(same); if (r) return i < 0 ? rowMain(r) : all(r)[i] || rowMain(r); return key === root.dataset.key && now.length ? rowMain(now[Math.min(at, now.length - 1)]) : null; }; }
+    const i = all(root).indexOf(a); return () => { const now = all(root), L = now.filter((e) => say(e) === name); return L.length ? L.reduce((p, q) => (Math.abs(now.indexOf(q) - i) < Math.abs(now.indexOf(p) - i) ? q : p)) : key === root.dataset.key && now[i] && now[i].tagName === a.tagName ? now[i] : null; };
+  };
+  /* back to where it was, but only when nobody else has it, and never into a text box on a phone: that would open its keyboard */
+  const lost = () => !document.activeElement || document.activeElement === document.body, goBack = (f) => { const e = f && lost() ? f() : null; if (e && e.isConnected && !(e.matches('input, textarea') && window.matchMedia('(pointer: coarse)').matches)) e.focus({ preventScroll: true }); };
+  D.closePop = () => { if (ui.pop) { const f = ui.pop.contains(document.activeElement) && ui.popBack; ui.pop.remove(); ui.pop = null; document.removeEventListener('pointerdown', popOut, true); if (f) goBack(f); } };
   function popOut(ev) { if (ui.pop && !ui.pop.contains(ev.target) && !(ui.popAnchor && ui.popAnchor.contains(ev.target))) { const f = ui.pop.querySelector('input[type=date]'); if (f && f.__leave) f.__leave(); D.closePop(); } }
   /* A date box in a small window. The calendar of the browser gives a whole date at once. Typing gives one after every key, and a click in a date that is
      half typed completes it, so once a key was used the date waits for Enter, or for a click elsewhere. Escape leaves things as they were. */
@@ -140,22 +153,22 @@
   D.pop = function (anchor, build, opts) {
     const same = ui.pop && ui.popAnchor === anchor; D.closePop(); if (same) return;
     const el = h('div', { class: 'pop', role: 'menu' }); build(el, D.closePop);
-    layer().append(el); ui.pop = el; ui.popAnchor = anchor;
+    layer().append(el); ui.pop = el; ui.popAnchor = anchor; ui.popBack = spot(anchor);
     const a = anchor.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
     let x = opts && opts.right ? a.right - w : a.left, y = a.bottom + 6;
     if (x + w > vw - 8) x = vw - w - 8; if (x < 8) x = 8;
     if (y + hh > vh - 8) y = Math.max(8, a.top - hh - 6);
     el.style.left = x + 'px'; el.style.top = y + 'px';
     setTimeout(() => document.addEventListener('pointerdown', popOut, true), 0);
-    const f = el.querySelector('input, button'); if (f && !(opts && opts.noFocus)) f.focus();
+    const f = el.querySelector('input, button'); if (f && (byKey || !(opts && opts.noFocus))) f.focus(); /* opened with a key, it goes on with the keys */
   };
   D.mi = (label, onClick, o) => h('button', { type: 'button', class: 'mi' + (o && o.danger ? ' dg' : ''), role: o && o.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': o && o.checked != null ? String(!!o.checked) : null, on: { click: () => { if (!(o && o.keep)) D.closePop(); onClick(); } } },
     o && o.icon ? ic(o.icon, 'sm') : o && o.dot ? h('i', { class: 'dot', style: '--c:' + o.dot }) : null, h('span', { text: label }), o && o.right != null ? h('span', { class: 'r', text: o.right }) : o && o.checked ? ic('check', 'sm') : null);
-  D.closeDlg = () => { if (ui.dlg) { ui.dlg.remove(); ui.dlg = null; ui.dlgBuild = null; const f = ui.dlgEnd; ui.dlgEnd = null; if (f) f(); } };
+  D.closeDlg = () => { if (ui.dlg) { ui.dlg.remove(); ui.dlg = null; ui.dlgBuild = null; goBack(ui.dlgBack); const f = ui.dlgEnd; ui.dlgEnd = null; if (f) f(); } };
   /* the first questions stay until they are answered: a slip of the mouse or a key must not lose the answers */
   D.firstAsk = () => !!ui.dlg && !S.ws.setupDone && !S.tasks.length && !!ui.dlg.querySelector('.ob');
   D.dialog = function (build, cls) {
-    D.closeDlg(); D.closePop();
+    D.closePop(); D.closeDlg(); ui.dlgBack = spot(document.activeElement);
     const box = h('div', { class: cls || 'dlg', role: 'dialog', 'aria-modal': 'true' });
     const sc = h('div', { class: 'scrim', on: { pointerdown: (ev) => { if (ev.target === sc && !D.firstAsk()) D.closeDlg(); } } }, box);
     ui.dlg = sc; ui.dlgBuild = () => { box.textContent = ''; build(box, D.closeDlg); };
@@ -164,7 +177,7 @@
     return box;
   };
   /* only a window that shows how the collection stands; a form that is being filled in stays as it is */
-  D.redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, id = a && a.id; ui.dlgBuild(); if (id) { const e = document.getElementById(id); if (e) e.focus(); } } };
+  const redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, f = ui.dlg.contains(a) ? spot(a) : null; ui.dlgBuild(); const e = f && f(); if (e) e.focus({ preventScroll: true }); } };
   D.ask = function (title, body, okLabel, onOk, danger) {
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: title })), h('div', { class: 'dlg-b' }, h('p', { text: body, style: 'color:var(--ink-2)' })), h('div', { class: 'dlg-f' }, h('button', { type: 'button', class: 'btn', text: 'Cancel', on: { click: close } }), h('button', { type: 'button', class: 'btn ' + (danger ? 'dg' : 'pr'), 'data-focus': '1', text: okLabel, on: { click: () => { close(); onOk(); } } }))); });
   };
@@ -293,10 +306,12 @@
   };
 
   /* ---------- menus ---------- */
+  /* the first working day of next week, whatever day a week starts on */
+  D.nextWeek = (n) => D.workNext(D.addDays(D.weekStart(D.TODAY), 7 * (n || 1)));
   D.snoozePop = function (anchor, t) {
     D.pop(anchor, (el) => {
-      const T = D.TODAY, nextMon = D.addDays(D.weekStart(T), 7);
-      el.append(h('h5', { text: 'Snooze until' }), D.mi('Tomorrow', () => D.act.snooze(t, D.addDays(T, 1)), { right: D.pretty(D.addDays(T, 1)) }), D.mi('In 3 days', () => D.act.snooze(t, D.addDays(T, 3)), { right: D.pretty(D.addDays(T, 3)) }), D.mi('Next week', () => D.act.snooze(t, nextMon), { right: D.pretty(nextMon) }),
+      const T = D.TODAY, nw = D.nextWeek();
+      el.append(h('h5', { text: 'Snooze until' }), D.mi('Tomorrow', () => D.act.snooze(t, D.addDays(T, 1)), { right: D.pretty(D.addDays(T, 1)) }), D.mi('In 3 days', () => D.act.snooze(t, D.addDays(T, 3)), { right: D.pretty(D.addDays(T, 3)) }), D.mi('Next week', () => D.act.snooze(t, nw), { right: D.pretty(nw) }),
         D.pickDate('Snooze until a date', '', (v) => D.act.snooze(t, v), { min: D.addDays(T, 1) }),
         D.snoozed(t) ? D.mi('Clear snooze', () => D.act.snooze(t, ''), { icon: 'x' }) : null);
     }, { right: true, noFocus: true });
@@ -304,7 +319,7 @@
   /* dates are shown in words ("Wed 2 Dec") so they read the same on every device, whatever the browser's own date format */
   D.datePop = function (anchor, val, onSet, o) {
     D.pop(anchor, (el) => {
-      const T = D.TODAY, opts = [['Today', T], ['Tomorrow', D.addDays(T, 1)], ['Next week', D.addDays(D.weekStart(T), 7)]];
+      const T = D.TODAY, opts = [['Today', T], ['Tomorrow', D.addDays(T, 1)], ['Next week', D.nextWeek()]];
       el.append(h('h5', { text: (o && o.title) || 'Set the date' }), opts.map(([l, d]) => D.mi(l, () => onSet(d), { right: D.pretty(d), checked: val === d })),
         D.pickDate('Pick a date', val, onSet),
         val && !(o && o.required) ? D.mi('Clear the date', () => onSet(''), { icon: 'x' }) : null);
@@ -347,25 +362,27 @@
 
   function subsSec(t) {
     /* the list as it is at the moment of the click: inside Claude a change comes back a moment later than it was made, and a second click must not undo the first */
-    const subs = t.subs, set = (fn) => { const now = D.act.listNow(t, 'subs').map((y) => ({ t: y.t, d: !!y.d })), next = fn(now); if (next) D.act.patchTask(t, { subs: next }, '', true); }, at = (now, x, i) => (now[i] && now[i].t === x.t ? i : now.findIndex((y) => y.t === x.t)), dn = subs.filter((x) => x.d).length;
+    const subs = t.subs, set = (fn) => { const now = D.act.listNow(t, 'subs').map((y) => ({ t: y.t, d: !!y.d })), next = fn(now); return next ? D.act.patchTask(t, { subs: next }, '', true) : Promise.resolve(false); }, at = (now, x, i) => (now[i] && now[i].t === x.t ? i : now.findIndex((y) => y.t === x.t)), dn = subs.filter((x) => x.d).length;
+    /* Undo puts that one step back where it was, and leaves alone what was ticked since */
+    const drop = (x, i) => { let k = -1, was = null; return set((now) => { k = at(now, x, i); was = now[k]; return k < 0 ? null : now.filter((y, j) => j !== k); }).then((ok) => { if (ok) D.toast('Step removed', () => set((now) => now.slice(0, k).concat([was], now.slice(k)))); }); };
     const add = h('input', { type: 'text', class: 'in', id: 'pk-sub', placeholder: 'Add a step, then press Enter', 'aria-label': 'Add a step to the checklist', maxlength: '140', autocomplete: 'off', on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = clean(e.target.value); if (v) { e.target.value = ''; D.guideDone && D.guideDone('subs'); set((now) => now.concat([{ t: v, d: false }])); } } } } });
     return h('div', { class: 'pk-sec' }, h('h4', null, 'Checklist', subs.length ? h('span', { class: 'num', text: dn + ' of ' + subs.length + ' done' }) : null),
       subs.length ? h('div', { class: 'prog sm', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(subs.length), 'aria-valuenow': String(dn), 'aria-label': 'Checklist progress' }, h('i', { style: 'width:' + Math.round((dn / subs.length) * 100) + '%' })) : null,
       h('div', { class: 'subs' }, subs.map((x, i) => h('div', { class: 'stp' + (x.d ? ' done' : '') },
         h('button', { type: 'button', class: 'sbx', role: 'checkbox', 'aria-checked': String(!!x.d), 'aria-label': (x.d ? 'Untick: ' : 'Tick: ') + x.t, on: { click: () => set((now) => { const k = at(now, x, i); return k < 0 ? null : now.map((y, j) => (j === k ? { t: y.t, d: !y.d } : y)); }) } }, ic('check')),
-        h('input', { type: 'text', class: 'in bare', id: 'pk-sub-' + i, value: x.t, 'aria-label': 'Step ' + (i + 1), maxlength: '140', on: { change: (e) => { const v = clean(e.target.value); if (v !== x.t) set((now) => { const k = at(now, x, i); return k < 0 ? null : v ? now.map((y, j) => (j === k ? { t: v, d: y.d } : y)) : now.filter((y, j) => j !== k); }); }, keydown: (e) => { if (e.key === 'Enter') e.target.blur(); } } }),
-        h('button', { type: 'button', class: 'act', title: 'Remove this step', 'aria-label': 'Remove step ' + (i + 1), on: { click: () => set((now) => { const k = at(now, x, i); return k < 0 ? null : now.filter((y, j) => j !== k); }) } }, ic('x', 'sm'))))), add);
+        h('input', { type: 'text', class: 'in bare', id: 'pk-sub-' + i, value: x.t, 'aria-label': 'Step ' + (i + 1), maxlength: '140', on: { change: (e) => { const v = clean(e.target.value); if (!v) drop(x, i); else if (v !== x.t) set((now) => { const k = at(now, x, i); return k < 0 ? null : now.map((y, j) => (j === k ? { t: v, d: y.d } : y)); }); }, keydown: (e) => { if (e.key === 'Enter') e.target.blur(); } } }),
+        h('button', { type: 'button', class: 'act', title: 'Remove this step', 'aria-label': 'Remove step ' + (i + 1), on: { click: () => drop(x, i) } }, ic('x', 'sm'))))), add);
   }
   function peekTask(t) {
     const set = (patch, msg) => D.act.patchTask(t, patch, msg);
-    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title; setTimeout(() => autoGrow(title), 0);
+    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title;
     const mails = S.mailRows.filter((r) => r.task === t.id || t.mail.includes(r.id)).slice(0, 12);
     const ev = t.event && S.eventById[t.event];
     const note = h('textarea', { class: 'in', id: 'pk-note', rows: '2', placeholder: S.mode === 'claude' ? 'Add a note. Claude reads it at the next refresh.' : 'Add a note. It is yours and is always kept.', 'aria-label': 'Add a note', on: { keydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const v = e.target.value; e.target.value = ''; D.act.note(t, v); } } } });
     const src = D.srcOf(t), okLink = /^https?:\/\//i.test(t.link || '');
     return [pkHead(
       t.status === 'open' ? D.btn('Mark complete', () => D.act.done(t), { cls: 'pr', icon: 'check' }) : D.btn('Reopen', () => D.act.reopen(t), { icon: 'undo' }),
-      t.status === 'open' ? h('button', { type: 'button', class: 'btn', on: { click: (e) => D.snoozePop(e.currentTarget, t) } }, ic('clock', 'sm'), h('span', { class: 'lbl', text: D.snoozed(t) ? 'Until ' + D.shortD(t.snooze) : 'Snooze' })) : null,
+      t.status === 'open' ? h('button', { type: 'button', class: 'btn', 'aria-label': D.snoozed(t) ? 'Snoozed until ' + D.shortD(t.snooze) : 'Snooze', on: { click: (e) => D.snoozePop(e.currentTarget, t) } }, ic('clock', 'sm'), h('span', { class: 'lbl', text: D.snoozed(t) ? 'Until ' + D.shortD(t.snooze) : 'Snooze' })) : null,
       h('button', { type: 'button', class: 'btn gh ico' + (t.pin ? ' on' : ''), title: t.pin ? 'Remove from Focus' : 'Pin to Focus', 'aria-label': t.pin ? 'Remove from Focus' : 'Pin to Focus', 'aria-pressed': String(!!t.pin), on: { click: () => set({ pin: !t.pin }, t.pin ? 'Removed from Focus' : 'Pinned to Focus') } }, ic('pin')),
       h('button', { type: 'button', class: 'btn gh ico', title: 'More actions', 'aria-label': 'More actions', on: { click: (e) => D.taskMenu(e.currentTarget, t) } }, ic('more'))),
     h('div', { class: 'pk-b two' },
@@ -396,7 +413,7 @@
   }
   function peekEvent(e) {
     const set = (patch, msg) => D.act.patchEvent(e, patch, msg), mineEv = e.source === 'mine';
-    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Event title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== e.title) set({ title: v }, 'Title saved'); else ev.target.value = e.title; } } }); title.value = e.title; setTimeout(() => autoGrow(title), 0);
+    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Event title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== e.title) set({ title: v }, 'Title saved'); else ev.target.value = e.title; } } }); title.value = e.title;
     const t = e.task && S.taskById[e.task];
     return [pkHead(/^https:\/\//.test(e.link || '') ? h('a', { class: 'btn pr', href: e.link, target: '_blank', rel: 'noopener' }, ic('video', 'sm'), 'Join') : null,
       /^https:\/\//.test(e.gcal_link || '') ? h('a', { class: 'btn', href: e.gcal_link, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), 'Open in calendar') : null,
@@ -455,10 +472,12 @@
     const fresh = el.dataset.id !== s.type + s.id, top = fresh ? 0 : el.scrollTop;
     const typed = fresh ? null : keepTyped(el); el.hidden = false; el.textContent = ''; el.dataset.id = s.type + s.id; el.setAttribute('aria-label', 'Details'); el.setAttribute('role', mode === 'dock' || mode === 'inline' ? 'region' : 'dialog'); el.tabIndex = -1;
     D.put(el, s.type === 'task' ? peekTask(x) : s.type === 'event' ? peekEvent(x) : s.type === 'mail' ? peekMail(x) : peekAlert(x));
-    if (typed) typed(); el.scrollTop = top;
+    { const hd = el.querySelector('.pk-h'), L = hd ? Array.from(hd.querySelectorAll(':scope > .btn:not(.ico)')) : []; /* large text on a small phone: a button shows its sign alone before the X leaves the screen */
+      while (L.length && hd.scrollWidth > hd.clientWidth) { const b = L.pop(), t = b.textContent; b.classList.add('tight'); if (t) { b.title = t; b.setAttribute('aria-label', t); } } }
+    if (typed) typed(); el.querySelectorAll('textarea.pk-title').forEach(autoGrow); if (!fresh) el.scrollTop = top; /* the boxes get their height first, or the place would be counted in a shorter window */
     if (s.focus) { const f = document.getElementById(s.focus); delete s.focus; if (f) setTimeout(() => f.focus(), 0); }
     else if (fresh && mode !== 'dock') { try { el.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } if (mode === 'inline') el.scrollIntoView({ block: 'nearest' }); }
-    if (fresh && D.guideDone) D.guideDone('open');
+    if (fresh && D.guideDone) D.guideDone('open'); return fresh;
   };
 
   /* ---------- navigation ---------- */
@@ -509,9 +528,11 @@
     return out;
   };
   const busyRun = (r) => r.k === 'asked' || r.k === 'run';
+  /* Claude said that it started the run, but nothing was heard yet. For half an hour a second start would most likely run beside it */
+  const onWay = (r) => r.k === 'lost' && r.sure && Date.now() - r.t0 < 30 * 6e4;
   /* a tracker with a procedure of its own writes the fields on top and nothing else */
   D.running = () => { if (!D.ownProcedure()) return D.runs().some(busyRun); const rf = S.refresh, t = rf && Date.parse(rf.started_at || rf.requested_at || ''); return !!rf && (rf.status === 'running' || rf.status === 'requested') && !(isFinite(t) && Date.now() - t > 3 * 36e5); };
-  D.cloudBusy = () => (D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && busyRun(r)));
+  D.cloudBusy = () => (D.ownProcedure() ? D.running() : D.runs().some((r) => r.scope === 'cloud' && (busyRun(r) || onWay(r))));
   D.leftWords = (r) => { if (r.left == null) return 'time left not known yet'; if (r.left < -2) return 'taking longer than usual'; const m = Math.ceil(r.left); return m <= 1 ? 'about a minute left' : 'about ' + m + ' minutes left'; };
   D.runLine = () => { const r = D.runs().find((x) => x.k === 'run'); return r ? r.pct + '%, ' + D.leftWords(r) : 'Waiting for Claude to start'; };
   const runName = (scope) => (scope === 'computer' ? D.names(D.pcAccounts()) || 'Mail on your computer' : D.names(D.accounts().filter((a) => a.via !== 'computer' && a.on !== false)) || 'Your accounts'), hm = (t) => D.hmOf(new Date(t).toISOString()), dayHm = (t) => { const d = D.dayOf(new Date(t).toISOString()); return (d === D.TODAY ? '' : 'on ' + D.shortD(d) + ' ') + 'at ' + hm(t); };
@@ -524,14 +545,14 @@
       const bad = r.k === 'lost' || r.k === 'quiet' || r.k === 'failed' || r.k === 'missed'; if (bad && (hid[r.scope] === r.t0 || (no && r.scope === 'cloud'))) continue; if (r.k === 'soon' && inside) continue;
       const late = r.k === 'soon' && Date.now() - r.at > 3 * 6e4, name = runName(r.scope), hide = bad ? () => { D.savePrefs({ progHide: Object.assign({}, P.progHide, { [r.scope]: r.t0 }) }); } : null;
       const text = r.k === 'run' ? r.text.replace(/[.\s]*$/, '.') + ' Started at ' + hm(r.t0) + '.' : r.k === 'asked' ? (r.sure ? 'Claude has started it. Waiting for the first sign.' : no && no.r === 'unsure' ? no.text : 'Asking Claude to start. If Claude asks for permission, allow it.')
-        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'missed' ? 'Did not start at ' + hm(r.t0) + '. Your computer was probably off, or the Claude app was closed there. The usual time is set again.' : r.k === 'lost' ? 'This never started. You asked for it at ' + hm(r.t0) + '.' : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
-      L.push({ key: r.scope + r.k + (r.t0 || r.at), scope: r.scope, name: r.k === 'failed' ? name + ': stopped' : r.k === 'missed' ? name + ': not started' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
+        : r.k === 'soon' ? (late ? 'Has not started yet. Your computer must be on, with the Claude app open.' : 'Starts at ' + hm(r.at) + ' on your computer.') : r.k === 'missed' ? 'Did not start at ' + hm(r.t0) + '. Your computer was probably off, or the Claude app was closed there. The usual time is set again.' : r.k === 'lost' ? (onWay(r) ? 'Claude said at ' + hm(r.t0) + ' that it started this, but it has not written anything yet. Give it more time before you start it again.' : 'This never started. You asked for it at ' + hm(r.t0) + '.') : r.k === 'quiet' ? 'No news since ' + hm(r.seen) + '. It has probably stopped.' : (r.note || 'Claude gave no reason.').replace(/[.\s]*$/, '.') + ' It stopped ' + dayHm(r.t0) + '.';
+      L.push({ key: r.scope + r.k + (onWay(r) ? 'sure' : '') + (r.t0 || r.at), scope: r.scope, once: onWay(r), name: r.k === 'failed' ? name + ': stopped' : r.k === 'missed' ? name + ': not started' : name, text, bad, hide, pct: r.k === 'run' ? r.pct : null, right: r.k === 'run' ? r.pct + '%, ' + D.leftWords(r) : '' });
     }
     return L;
   };
   const progRow = (l) => { const lk = (text, fn) => h('button', { type: 'button', class: 'lk', text, on: { click: fn } }), done = !D.ownProcedure() && S.canWrite !== false;
     return h('div', { class: 'cprog-r' + (l.bad ? ' bad' : ''), 'data-run': l.scope, 'data-key': l.key },
-      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done ? [lk('Try again', () => (l.again ? l.again() : l.scope === 'computer' ? D.collectNow('', false, 'computer') : D.collectNow())), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
+      h('div', { class: 'cprog-t' }, h('b', { text: l.name }), h('span', { class: 'sp' }), l.bad ? h('span', null, done && !l.once ? [lk('Try again', () => (l.again ? l.again() : l.scope === 'computer' ? D.collectNow('', false, 'computer') : D.collectNow())), ' '] : null, lk('Hide', () => { l.hide(); D.tickProg(); })) : h('span', { class: 'n' })),
       l.bad ? null : h('div', { class: 'cprog-b' + (l.pct == null ? ' wait' : ''), role: 'progressbar', 'aria-label': 'Collecting ' + l.name, 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')), h('div', { class: 'cprog-s' })); };
   const fillProg = (box) => {
     const L = progLines(box.classList.contains('in')), say = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
@@ -551,8 +572,10 @@
   D.onRun = () => { if (S.ready) D.tickProg(); };
   setInterval(() => { if (S.mode === 'claude' && !document.hidden) D.tickProg(); }, 5000);
   D.syncState = function () {
+    const both = D.syncSay && D.syncSay(); if (both) return both;
     const rf = S.refresh, rv = S.review;
-    if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: S.err ? 'Not connected to Claude' : 'How tasks get in' };
+    if (S.mode !== 'local' && !S.ready) return { cls: S.away ? 'warn' : '', title: S.away ? 'Not connected' : 'Opening', sub: S.away ? 'Your DueDesk does not answer' : 'Waiting for your DueDesk' };
+    if (S.mode !== 'claude') return { cls: '', title: 'On this device', sub: 'How tasks get in' };
     if (D.running()) return { cls: 'run', title: D.ownProcedure() ? 'Refresh running' : 'Collecting now', sub: D.ownProcedure() ? rf.progress || 'Claude is reading your sources' : D.runLine() };
     const src = (rv && rv.sources) || {}, own = D.ownProcedure(), bad = own ? Object.keys(src).filter((k) => src[k] && src[k].state && src[k].state !== 'ok') : D.accounts().map((a) => [a, D.accountState(a)]).filter(([a, x]) => x.k === 'bad' || x.k === 'late' || D.pcUnlinked(a));
     const why = ([a, x]) => a.label + (x.k === 'bad' ? ' could not be read' : x.k === 'late' ? (a.via === 'computer' ? ' waits for your computer' : ' was not read yet') : D.pcUnlinked(a) ? (D.workHand() ? ' cannot be started from here' : ' has no scheduled task yet') : a.via === 'computer' ? ' waits for your computer' : ' was not read yet');
@@ -584,7 +607,7 @@
       h('button', { type: 'button', class: 'jump', title: 'Search or run a command', on: { click: () => D.palette() } }, ic('search', 'sm'), h('span', { text: 'Search or jump' }), h('kbd', { text: 'Ctrl K' })),
       scroll,
       h('div', { class: 'side-foot' },
-        h('button', { type: 'button', class: 'sync', title: 'How tasks get in', on: { click: () => D.syncDialog() } }, h('i', { class: 'pulse ' + st.cls }), h('span', null, h('b', { text: st.title }), st.sub)),
+        h('button', { type: 'button', class: 'sync', title: D.synced() ? 'This phone and Claude' : 'How tasks get in', on: { click: () => (D.synced() ? D.syncWin() : D.syncDialog()) } }, h('i', { class: 'pulse ' + st.cls }), h('span', null, h('b', { text: st.title }), st.sub)),
         h('div', { class: 'foot-2' }, h('button', { type: 'button', class: 'nav-i', id: 'nav-guide', 'aria-current': ui.tab === 'guide' ? 'page' : null, title: 'Guide: how to use ' + D.APP, on: { click: () => D.go('guide') } }, ic('help'), h('span', { class: 'lb', text: 'Guide' })),
           h('button', { type: 'button', class: 'nav-i', id: 'nav-setup', 'aria-current': ui.tab === 'setup' ? 'page' : null, title: 'Settings', on: { click: () => { P.sub.setup = 'index'; D.go('setup'); } } }, ic('gear'), h('span', { class: 'lb', text: 'Settings' })))));
     const ns = el.querySelector('.side-scroll'); if (ns) ns.scrollTop = top;
@@ -615,32 +638,64 @@
     return () => { if (!L.length) return; const now = F(); for (const [k, v] of L) { const e = now.find((x) => key(x, now) === k); if (e) { e.value = v; e.__typed = true; } } };
   };
 
+  /* ---------- where the smaller lists stand ----------
+     Tabs, chips, the board and the boxes of the matrix scroll by themselves. Those that were moved go back to their place after a drawing. */
+  const moved = new Set(); document.addEventListener('scroll', (ev) => { const e = ev.target; if (e && e.nodeType === 1 && e.id !== 'pane' && e.id !== 'peek' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) moved.add(e); }, { capture: true, passive: true });
+  const keepPlaces = (pane) => {
+    const L = []; for (const e of moved) { const root = pane && pane.contains(e) ? pane : null, c = e.classList[0]; if (root && c && (e.scrollLeft || e.scrollTop)) L.push([c, Array.from(root.getElementsByClassName(c)).indexOf(e), e.scrollLeft, e.scrollTop]); } moved.clear();
+    return () => { for (const [c, i, x, y] of L) { const e = pane.getElementsByClassName(c)[i]; if (e) e.scrollTo({ left: x, top: y, behavior: 'instant' }); } };
+  };
+
   /* ---------- render ---------- */
-  let queued = false;
-  D.render = function () { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; D.renderNow(); }); };
+  /* A drawing replaces every button. Between the press and the click that would lose the press, so it waits until the click has come.
+     A drawing that only brings new data (renderData) also waits while a list, a date box or a menu is open and while a word is being typed.
+     Nothing waits longer than a few seconds, and all that waited becomes one drawing. */
+  const press = { on: false, at: 0, up: 0, gap: 0 }, LISTS = 'select, input[type=date], input[type=time], input[type=color]'; let listEl = null, listAt = 0, typedAt = 0, queued = false, mine = false, dlgToo = false, since = 0, again = 0;
+  const pressed = () => { const n = Date.now(); if (press.on && press.up && n - press.up > press.gap) press.on = false; return press.on && n - press.at < 3000; };
+  const waits = () => { const n = Date.now(); if (pressed()) return true;
+    return !mine && ((!!listEl && listEl.isConnected && n - listAt < 8000) || (n - since < 3000 && (!!ui.pop || n - typedAt < 400))); };
+  const look = () => { if (queued) requestAnimationFrame(draw); }, draw = () => { if (!queued) return; clearTimeout(again); if (waits()) { again = setTimeout(look, 50); return; } const d = dlgToo; queued = mine = dlgToo = false; D.renderNow(); if (d) redrawDlg(); };
+  const ask = () => { if (!queued) { queued = true; since = Date.now(); } look(); };
+  D.render = function () { if (queued && mine) return; mine = true; ask(); };
+  D.renderData = function () { dlgToo = true; if (!queued) ask(); };
+  /* the same for a window that draws itself again: at once, or right after the press that is going on */
+  D.afterPress = (f) => { if (pressed()) setTimeout(() => D.afterPress(f), 30); else f(); };
+  D.redrawDlg = function () { dlgToo = true; D.render(); };
+  {
+    const on = (t, f) => window.addEventListener(t, f, { capture: true, passive: true }), list = (ev) => { const e = ev.target, l = e && e.closest ? e.closest(LISTS) : null; if (l && !ui.drawing) { listEl = l; listAt = Date.now(); } return l; }, down = (gap) => { press.on = true; press.at = Date.now(); press.up = 0; press.gap = gap; }, free = () => { press.on = false; look(); }, up = () => { if (press.on && !press.up) press.up = Date.now(); };
+    on('pointerdown', (ev) => { byKey = false; down(ev.pointerType === 'mouse' ? 100 : 400); typedAt = 0; if (!list(ev)) listEl = null; }); on('pointerup', up); on('pointercancel', free); on('click', () => { if (!press.on) listEl = null; free(); }); /* a click without a press: a list that closed */ on('blur', (ev) => { if (ev.target === window) free(); });
+    on('pointermove', (ev) => { if (!ev.buttons) up(); }); /* released outside the window */
+    on('keydown', (ev) => { byKey = true; if (ev.repeat && ev.key === 'Enter' && ev.target.matches && ev.target.matches('div[role=button], tr')) { ev.stopPropagation(); return; } /* a key that is still held from the row before */ if (ev.key === ' ' && !ev.repeat && ev.target.closest && ev.target.closest('button, summary, input[type=checkbox]')) down(100); list(ev); if (['Enter', 'Escape', 'Tab'].includes(ev.key)) { typedAt = 0; listEl = null; } }); on('keyup', up);
+    on('input', (ev) => { if (ev.target.matches && !ev.target.matches(LISTS)) typedAt = Date.now(); }); on('change', () => { listEl = null; typedAt = 0; }); on('focusout', (ev) => { if (ev.target === listEl) listEl = null; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { listEl = null; typedAt = 0; free(); } });
+  }
   D.renderNow = function () { ui.drawing = true; try { drawAll(); } finally { ui.drawing = false; } };
   const drawAll = function () {
     const app = D.$('#app'), pane = D.$('#pane'); if (!app) return;
-    const a = document.activeElement, keepId = a && a.id && !(ui.dlg && ui.dlg.contains(a)) && !(ui.pop && ui.pop.contains(a)) ? a.id : '', ss = keepId && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+    const a = document.activeElement, out = a && a !== document.body && !(ui.dlg && ui.dlg.contains(a)) && !(ui.pop && ui.pop.contains(a)), keepId = out && a.id ? a.id : '', back = out ? spot(a) : null, pk = D.$('#peek'), was = pk && !pk.hidden ? pk.dataset.id : '', ss = keepId && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
     const key = ui.tab + '|' + (P.sub[ui.tab] || '') + '|' + ui.view, top = pane.dataset.key === key ? pane.scrollTop : 0;
     app.className = 'app' + (D.railOn() ? ' rail' : '') + (ui.drawer ? ' drawer' : '') + (ui.panel ? ' panel' : ''); if (D.hideTip) D.hideTip(); D.applyBrand();
-    buildSide(); buildMobile();
+    const places = keepPlaces(pane.dataset.key && pane.dataset.key.split('|')[0] === ui.tab ? pane : null); buildSide(); buildMobile();
     { const pk = document.getElementById('peek'), sc = document.getElementById('pscrim'); if (pk && sc && pk.parentNode !== sc.parentNode) sc.parentNode.insertBefore(pk, sc); } /* an item opened under its row goes home before the list is rebuilt */
     const typed = pane.dataset.key === key ? keepTyped(pane) : null, sp = D.$('#spanel'), typed2 = sp ? keepTyped(sp) : null;
     pane.textContent = ''; pane.dataset.key = key;
     const view = D.views[ui.tab] || D.views.today;
     const wrap = h('div', { class: 'wrap' + (ui.tab !== 'today' ? ' sec' : '') });
-    if (S.mode === 'local' && S.err && !ui.hideErr) pane.append(h('div', { class: 'banner' }, h('span', { text: S.err + ' Showing what is saved on this device.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hideErr = true; D.render(); } } })));
+    { const sb = D.syncBanner && D.syncBanner(); if (sb) pane.append(sb); }
     if (S.ws.preview && !ui.hidePrev) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'Preview copy. It holds your tracker data as it stood on ' + (S.ws.previewAt || 'the day it was built') + '. Changes made here stay here and never touch the live tracker.' }), h('button', { type: 'button', text: 'Hide', on: { click: () => { ui.hidePrev = true; D.render(); } } })));
     if (S.mode === 'claude' && !D.preview() && !D.ownProcedure()) pane.append(D.progBox('top'));
     if (S.ws.demo) pane.append(h('div', { class: 'banner demo' }, h('span', { text: 'You are looking at sample data.' }), h('button', { type: 'button', text: 'Clear it and start fresh', on: { click: () => D.ask('Clear the sample data?', 'All sample tasks, mail and events are removed. Your settings stay.', 'Clear', () => D.clearDemo(), true) } })));
-    if (!S.ready) wrap.append(h('div', { class: 'empty', style: 'margin-top:80px;border:0' }, h('b', { text: 'Opening your tracker' }), 'Loading tasks and mail.'));
+    if (!S.ready && S.away) wrap.append(h('div', { class: 'empty', id: 'away', style: 'margin-top:80px;border:0' }, h('b', { text: 'Your DueDesk does not answer' }), 'Claude did not open its database. Your tasks are safe there. This page keeps asking by itself. If it goes on, reload the page, or sign in to Claude again.', h('div', { style: 'margin-top:14px' }, D.btn('Try again', () => { S.away = false; D.render(); D.reach(); }, { cls: 'pr', icon: 'reset' }))));
+    else if (!S.ready) wrap.append(h('div', { class: 'empty', style: 'margin-top:80px;border:0' }, h('b', { text: 'Opening your tracker' }), 'Loading tasks and mail.'));
     else view(wrap);
     pane.append(wrap); if (typed) typed(); fitWrap(); pane.scrollTop = top;
     { const bar = wrap.querySelector('.bar'); wrap.style.setProperty('--bar-h', (bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0) + 'px'); wrap.classList.toggle('has-jb', !!wrap.querySelector('.jb')); }
-    if (D.buildPanel) D.buildPanel(); if (typed2 && sp.isConnected) typed2(); D.buildPeek(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
+    if (D.buildPanel) D.buildPanel(); if (typed2 && sp.isConnected) typed2(); if (!D.buildPeek() && pane.scrollTop !== top) pane.scrollTop = top; /* an item open under its row makes the list longer */ places(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
     D.$('#fab').hidden = !!ui.sel || !!ui.panel || !!ui.multi || ui.tab === 'setup' || ui.tab === 'insights' || ui.tab === 'guide';
-    if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) { e.focus(); if (ss && e.setSelectionRange) { try { e.setSelectionRange(ss[0], ss[1]); } catch (er) { /* not a text field */ } } } }
+    if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) { e.focus({ preventScroll: true }); if (ss && e.setSelectionRange) { try { e.setSelectionRange(ss[0], ss[1]); } catch (er) { /* not a text field */ } } } }
+    else if (back && lost()) { const e = back(); if (e) e.focus({ preventScroll: true }); }
+    /* an item that closes gives the keyboard back to its row, or to what opened it */
+    if (!was && !pk.hidden) ui.peekBack = back; else if (was && pk.hidden && (lost() || a === pk || pk.contains(a))) { const r = D.$$('#pane [data-id][data-type]').find((e) => e.dataset.type + e.dataset.id === was); goBack(() => (r ? rowMain(r) : ui.peekBack && ui.peekBack())); }
     if (ui.kb >= 0) { const rows = D.$$('#pane .row'); if (rows[ui.kb]) rows[ui.kb].classList.add('kb'); }
   };
   /* How wide the page may be, and how many columns it gets, follow the room there really is: the sidebar, the settings panel and a
