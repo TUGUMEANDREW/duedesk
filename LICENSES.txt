@@ -1,12 +1,22 @@
-DueDesk 3.2 - licence notes
-===========================
+DueDesk - licence notes
+=======================
 
 DueDesk
 -------
 DueDesk is a self-contained tracker made of plain web files (the "app" folder)
 and a small Android wrapper (the "android-source" folder). It contains no analytics
-and no advertising. It contacts one server only, open-meteo.com, and only when
-you switch the weather on. Inside Claude it uses the database of its own page.
+and no advertising. It has no server of its own. These are the servers it contacts:
+
+- In a browser and on Windows: api.github.com, for the number of the newest version,
+  when you open About. And open-meteo.com, for the weather, only when you switch the
+  weather on.
+- The Android app: GitHub, once a day for the number of the newest version, and for the
+  file when you press Update. And Google, only after you sign in there so that the app
+  can show your Claude tasks.
+- Inside Claude: none. The page uses its own database in your Claude account.
+- DueDesk Mail: only the mail servers of the mailboxes you type into it.
+
+What is sent to each is in docs/privacy.html at https://github.com/tugumeandrew/duedesk.
 
 Bundled fonts
 -------------
@@ -32,7 +42,8 @@ LICENSES.txt (a .mcpb file is a zip).
 Android app
 -----------
 The Android app is the "app" folder inside a standard Android WebView.
-Its own code is the single file android-source/src/app/cairn/tracker/MainActivity.java.
+Its own code is the six files in android-source/src/app/cairn/tracker: MainActivity,
+Links, LinkActivity, Updater, ApkProvider and Google (.java).
 It includes no third-party libraries. The file under android-source/stubsrc
 only lets the code compile without the Android SDK and is not part of the app.
 

@@ -20,7 +20,7 @@ every update installs in place and keeps everyone's data.
 ## Contents
 
 - [Set it up](#set-it-up)
-- [What is new in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [What is new in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -50,6 +50,36 @@ new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
 Windows, run the installer of the new zip. On Android, press **Update** under
 **Settings**, **About** (before 3.6: open the new app file). Your tasks, notes, settings
 and colours stay as they are.
+
+## What is new in 3.9
+
+A full review of everything in the package: the app, the collection, the Android app, the
+Windows installer, DueDesk Mail, the guide and the build. It found 108 things to put right.
+No new screens. What mattered most:
+
+- **Tasks could be lost.** When DueDesk was open twice, and one copy was some seconds behind
+  the database, that copy took the newest tasks for deleted ones and deleted them everywhere.
+  A copy now calls a task deleted only when it has held that task itself.
+- **Today could redraw without end.** With the weather on and a place where it was already
+  another day, the page asked for the forecast again and again. It now asks at most every
+  half hour.
+- **Claude starts at the time you choose.** Before, it started up to 45 minutes earlier, and
+  the two collections at different minutes. A DueDesk you already use keeps its times until
+  you press the button under **When Claude collects**.
+
+**DueDesk Mail 1.0.4**
+- With more than one mailbox, a mail server typed alone is used only for a mailbox of that same
+  company, so a password cannot go to a server it was not meant for. If that leaves a mailbox
+  without a server, the message gives the exact text to type.
+- A long conversation is read whole, in parts when it is very long, and it says when something
+  is left out. So do long documents and damaged files.
+- It opens more attachments: a zip inside a zip, and the `.doc` and `.xls` files that other
+  programs make.
+- It knows AOL, Yandex, GMX and Zoho, and says which password each one wants.
+
+**Windows**: the uninstaller is in the Start menu. It says where your tasks are, asks before
+it deletes them, and then deletes the spare copies of earlier versions too, so that a later
+install does not bring old tasks back.
 
 ## What is new in 3.8
 
@@ -185,7 +215,7 @@ and new pictures. A test checks that every button it names exists.
 |---|---|---|---|
 | Gmail and Google Workspace (several), Microsoft 365 and Outlook.com, Zoho, Fastmail, Titan | Claude, through its own connectors | Not needed | The normal one, on the provider's page |
 | A company's own mail server | **DueDesk Mail**, an add-on for the Claude desktop app | Needed | The normal one of that mailbox |
-| Yahoo, iCloud, and a Google mailbox whose school blocks the connector | **DueDesk Mail** | Needed | An app password |
+| Yahoo, iCloud, AOL, Yandex, and a Google mailbox whose school blocks the connector | **DueDesk Mail** | Needed | An app password |
 
 DueDesk Mail (`DueDesk Mail.mcpb` in the zip) is installed with a double-click,
 finds the mail server by itself, and can read and save drafts only. After the
@@ -239,7 +269,7 @@ the same file).
 | `mail-tool/` | DueDesk Mail: `src/` (`boxes.js` finds the server and knows which password it wants, `mailbox.js` reads, `files.js` opens attachments, `names.js` names conversations), `manifest.json` (the form people fill in), `build.mjs`, `test/` |
 | `guide/` | The PDF guide: `build.py` draws it (contents page, links and bookmarks included) and stops if text runs off a page, `readme-shots.mjs` takes its screenshots |
 | `tests/` | Playwright tests (see below) |
-| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `mkicons.py` |
+| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `check-release.py` (the version is the same everywhere, and nothing private is in the zip), `mkicons.py` |
 
 ## Run it locally
 
@@ -276,12 +306,15 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node tests/t42-run.mjs` | A collection while the page is closed: the phone's changes go in, new tasks come out (build the page and the helper first) |
 | `node tests/t33-times.mjs` | The owner's days and times: the schedules made from them, starting from the page, changing and pausing, Collect now for every account, and Claude saying no (build the page first) |
 | `node mail-tool/test/run.mjs` | DueDesk Mail against a real mail server on this machine (needs root and Dovecot) |
+| `node mail-tool/test/servers.mjs` | Which mailbox a typed mail server belongs to, and that no password goes anywhere else |
+| `node mail-tool/test/pretend.mjs` | Long conversations and long lists, with a pretend mail server that answers like Gmail |
 | `node mail-tool/test/quotes.mjs` | What is new in a mail that answers another one |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
 | `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |
 | `node tests/apk-web-test.mjs` | The Android build's web layer with a fake Android bridge |
-| `node tests/pkg-test.mjs` | The app run from the unzipped package |
+| `node tests/pkg-test.mjs` | The app run from the unzipped package. It stops a release when a value is wrong |
+| `PWSH=<pwsh> tests/t43-windows.sh` | The Windows installer and uninstaller, with PowerShell 7 on Linux and made-up folders |
 
 `t21 real` needs `tests/mock-real.js`, which holds real tracker data and is
 never committed. The `t31` tests take `LIVE=<export file>` for a pass over real

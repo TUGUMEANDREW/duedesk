@@ -187,7 +187,7 @@ def windows(c):
                            'Clearing your normal browser history does not touch it.'),
         ('To update', 'Run the installer from a newer zip. It replaces the app and keeps your data. If an earlier version is installed under its old name (Cairn 2.1 or 2.2, or Docket 2.0), '
                       'its tasks and settings are brought across and its old shortcut is removed.'),
-        ('To remove', 'Double-click <b>Uninstall DueDesk from Windows</b>. It removes the app and asks before deleting your data: type DELETE to remove it, or press Enter to keep it.'),
+        ('To remove', 'Choose <b>Uninstall DueDesk</b> in the Start menu. It removes the app and asks before deleting your data, with the spare copies of earlier versions: type DELETE to remove it, or press Enter to keep it.'),
     ]
     hh = max(ph(b, cw3 - 4, 'cap') for _, b in facts) + 22
     for i, (t, b) in enumerate(facts):
@@ -299,7 +299,7 @@ def link_phone(c):
     y = min(y, y0 - hh - 24) - 8
     half = (CW - 24) / 2; x2 = M + half + 24
     yl = P(c, '<b>How they meet.</b> In one Google Sheet that the app makes in your own Google Drive. Google lets the app open that file and nothing else of yours. Do not change it by hand.', M, y, half, 'cell')
-    yl = P(c, '<b>Stop following Claude</b>, under <b>Settings</b>, <b>Accounts</b>, ends it. The phone keeps a copy, and nothing in Claude changes.', M, yl - 6, half, 'cell')
+    yl = P(c, '<b>Stop following Claude</b>, under <b>Settings</b>, <b>Accounts</b>, ends it. The phone keeps a copy, and no task in Claude changes. Another phone or tablet that follows Claude stops too.', M, yl - 6, half, 'cell')
     yr = P(c, '<b>Tasks already on the phone?</b> They are put aside, not deleted. After connecting, <b>Settings</b>, <b>Accounts</b> offers <b>Add them</b>. Nothing is doubled.', x2, y, half, 'cell')
     yr = P(c, '<b>iPhone and iPad.</b> Open the address of your DueDesk in Safari (%s).' % pg('android'), x2, yr - 6, half, 'cell')
     y = min(yl, yr) - 20

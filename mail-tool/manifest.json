@@ -76,7 +76,7 @@
     "password1": {
       "type": "string",
       "title": "Its password",
-      "description": "Your normal password for this mailbox: the one you type when you open your work mail. Only a Gmail, Yahoo or iCloud address needs an \"app password\" here instead; the DueDesk guide shows how. It is kept in this computer's password store.",
+      "description": "Your normal password for this mailbox: the one you type when you open your work mail. Only a Gmail, Yahoo, iCloud, AOL or Yandex address needs an \"app password\" here instead; the DueDesk guide shows how. It is kept in this computer's password store.",
       "sensitive": true,
       "required": true
     },

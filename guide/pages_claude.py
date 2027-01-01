@@ -192,7 +192,7 @@ def company_help(c):
     caps(c, 'If something is in the way', M, y, color=TEAL); y -= 6
     y = table(c, M, y, [190, CW - 190], [
         ['What you see', 'Do this'],
-        ['Nothing opens when you double-click', 'In the Claude app open <b>Settings</b>, then <b>Extensions</b>. (Some versions: <b>Settings</b>, <b>Desktop app</b>, <b>Manage</b> next to Extensions.) Drag the file DueDesk Mail onto that page and press <b>Install</b>. Or press <b>Advanced settings</b>, <b>Install Extension</b>, and pick the file.'],
+        ['Nothing opens when you double-click', 'In the Claude app open <b>Settings</b>, <b>Desktop app</b>, then <b>Manage</b> next to Extensions. (Older versions: <b>Settings</b>, <b>Extensions</b>.) Drag the file DueDesk Mail onto that page and press <b>Install</b>. Or press <b>Advanced settings</b>, <b>Install Extension</b>, and pick the file.'],
         ['Claude says it does not find DueDesk Mail', 'It is still switched off. In the same place, open DueDesk Mail and set the switch to <b>Enabled</b>. Then start a <b>new chat</b>.'],
         ['The password is not accepted, or you changed it at work', 'Open DueDesk Mail in the same place, type the password again and press <b>Save</b>. Then quit the Claude app (right-click its icon near the clock, <b>Quit</b>) and open it again.'],
         ['Claude says it is a Google or Microsoft mailbox', 'Connect it the easy way instead, with your normal password (%s, way A). Then empty its boxes in DueDesk Mail.' % pg('mail')],
@@ -201,8 +201,8 @@ def company_help(c):
         ['A second work mailbox, or a new computer', 'Use the boxes for the second mailbox and press Save. On a new computer, do the three steps on %s again.' % pg('pcmail')],
     ], color=TEAL)
     y -= 20
-    caps(c, 'App password: only for Yahoo, iCloud, and Gmail that your school does not let Claude connect to', M, y, color=TEAL); rule(c, M, y - 7, CW, TEAL, 1.1)
-    y = P(c, 'It is a second password of 16 letters that you make once, for DueDesk only. Your normal password stays as it is. Type the 16 letters in the form of DueDesk Mail, where it asks for the password.', M, y - 13, CW, 'cell') - 8
+    caps(c, 'App password: for Yahoo, iCloud, and Gmail that your school does not let Claude connect to', M, y, color=TEAL); rule(c, M, y - 7, CW, TEAL, 1.1)
+    y = P(c, 'It is a second password of 16 letters that you make once, for DueDesk only. Your normal password stays as it is. Type the 16 letters in the form of DueDesk Mail, where it asks for the password. AOL and Yandex want one too: Claude tells you where to make it.', M, y - 13, CW, 'cell') - 8
     mono = lambda t: '<font name="MonoM" size="6.7" color="#0F766E">%s</font>' % t
     apps = [('Yahoo', mono('login.yahoo.com/account/security') + '<br/>Press <b>Create app password</b>, type DueDesk, press <b>Generate password</b>.'),
             ('iCloud', mono('account.apple.com') + '<br/>Open <b>Sign-In and Security</b>, then <b>App-Specific Passwords</b>, and make one called DueDesk.'),

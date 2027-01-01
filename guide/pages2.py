@@ -285,7 +285,7 @@ def settings_page(c):
             ('Holidays', 'They shade the calendar, move routines, and do not break a run of days.'),
         ]),
         ('Data and help', [
-            ('Data and backup', 'Back up, import, sample data, storage used, erase everything.'),
+            ('Data and backup', 'Back up, import, storage used, erase everything. Sample data too, while there are no tasks of your own.'),
             ('Install', 'What this device can do: Windows, Android, iPhone and iPad.'),
             ('Shortcuts', 'Every key, in one list.'),
             ('About', 'Version, typefaces, privacy.'),
