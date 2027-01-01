@@ -182,6 +182,9 @@ function writeOut(out, writes, ver, base) {
 }
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+/* a double from before this run stops nothing, but it is said */
+const twice = (data) => { const L = M.doubles(data); return L.length ? 'Twice in DueDesk already, which stops nothing: ' + L.slice(0, 10).map((x) => x.join(' and ')).join('; ') + (L.length > 10 ? ' and ' + (L.length - 10) + ' more' : '') + '. Name them in your report, so that the owner can remove one of each.' : ''; };
+
 function plan(db, up, out, k, where) {
   const { data, bad } = tidy(up, db.base, k, where), P = M.plan(db.base, data, { kind: 'run', now: k.now, exported: k.now, tz: k.tz }); let writes = P.writes;
   /* a deadline whose work is closed, or whose day went by with no open task, is over */
@@ -197,6 +200,7 @@ function plan(db, up, out, k, where) {
   console.log('New: ' + ls(s.added) + (rt.length ? ', and ' + plural(rt.length, 'routine task') + ' opened' : '') + (over.length ? '\nDeadlines that are over, now resolved: ' + over.join(', ') : '') + '\nUpdated: ' + ls(s.updated) + '\nAlready there and the same: ' + s.same);
   const ids = writes.filter((w) => w.path.indexOf('tasks/') === 0 && !db.base.tasks[w.path.slice(6)]).map((w) => w.path.slice(6) + ' "' + w.data.title + '"' + (w.data.due ? ' due ' + w.data.due : '')); if (ids.length) console.log('New tasks:\n  ' + ids.join('\n  '));
   if (s.joined.length) console.log('Joined to what was there: ' + s.joined.join('; ')); if (s.kept.length) console.log('Kept as the owner set it: ' + s.kept.slice(0, 40).join(', ')); if (s.deleted.length) console.log('Left out, the owner deleted it: ' + s.deleted.join(', ')); if (s.skipped.length) console.log('Left out: ' + s.skipped.join('; '));
+  const two = twice(after); if (two) console.log(two);
   if (bad.length) console.log('\nPROBLEMS in update.json (' + bad.length + '). The fields named were left out. Correct them and run plan again:\n  ' + bad.slice(0, 40).join('\n  '));
   console.log('\nTo write, in order: ' + (files.join(', ') || 'nothing') + (kill.length ? ', then the deletes in ' + path.join(out, 'deletes.json') : ''));
 }
@@ -218,7 +222,7 @@ if (whereArg && !['cloud', 'computer'].includes(whereArg)) die('--where is cloud
 const whereOf = (dir) => { const f = path.join(dir, 'run.where'); if (whereArg) { fs.writeFileSync(f, whereArg); return whereArg; } return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''; };
 if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks', 'events', 'mail', 'inbox', 'config', 'meta', 'alerts', 'series']); console.log(brief(db, clock(db.base, nowArg), whereOf(rest[0]))); }
 else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg), whereOf(rest[0])); }
-else if (cmd === 'check' && rest[1]) { const a = readDb(rest[0]), b = readDb(rest[1]); need(b, ['tasks', 'events', 'alerts', 'series', 'meta']); const lost = M.verify(a.base, b.base); if (lost.length) { console.log('LOOK AT THESE:\n- ' + lost.join('\n- ')); process.exitCode = 1; } else console.log('Checked ' + plural(Object.keys(b.base.tasks).length, 'task') + ', ' + plural(Object.keys(b.base.events).length, 'event') + ' and ' + plural(Object.keys(b.base.mail).length, 'mail day') + '. Nothing of the owner\'s was lost, and no routine task is there twice.'); }
+else if (cmd === 'check' && rest[1]) { const a = readDb(rest[0]), b = readDb(rest[1]); need(b, ['tasks', 'events', 'alerts', 'series', 'meta']); const lost = M.verify(a.base, b.base); if (lost.length) { console.log('LOOK AT THESE:\n- ' + lost.join('\n- ')); process.exitCode = 1; } else console.log('Checked ' + plural(Object.keys(b.base.tasks).length, 'task') + ', ' + plural(Object.keys(b.base.events).length, 'event') + ' and ' + plural(Object.keys(b.base.mail).length, 'mail day') + '. Nothing of the owner\'s was lost, and no routine task was made twice.' + (twice(b.base) ? '\n' + twice(b.base) : '')); }
 else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg), link, more);
 else if (cmd === 'phone' && rest[0]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => !['stats', 'news'].includes(c))); phone(db, rest[1], rest[2] || 'out-phone', clock(db.base, nowArg)); }
 else if (cmd === 'sheet' && rest[2]) { const db = readDb(rest[0]); need(db, ['tasks', 'mail', 'events', 'alerts', 'series', 'config', 'meta']); sheet(db, rest[1], rest[2], clock(db.base, nowArg || db.read)); } /* the time of the lists: of two collections at once, the later lists hold all that the other one wrote */

@@ -360,8 +360,11 @@
     for (const id of Object.keys(R)) { const r = R[id], isNew = FRESH.test(id); if (!isObj(r)) continue; if (FRESH.test(str(r.key))) delete r.key; serMap[id] = live.series[id] && !isNew ? id : Object.keys(live.series).find((k) => { const x = live.series[k]; return (str(r.key) && (x.key === r.key || k === r.key)) || (!isNew && x.key === id) || (norm(x.title) && norm(x.title) === norm(r.title)); }) || (!isNew ? id : takenS.has(slug(r.title)) ? freeId(slug(r.title), takenS, 'S') : slug(r.title)); takenS.add(serMap[id]); if (isNew && !live.series[serMap[id]] && !str(r.key)) r.key = serMap[id]; }
     for (const id of ids) if (FRESH.test(str(T[id].series)) && serMap[T[id].series]) T[id].series = serMap[T[id].series];
     const deadSeries = (t) => { const s = str(t.series); if (!s) return ''; if (Object.keys(live.series).some((k) => k === s || live.series[k].key === s)) return ''; return gone('series/' + s) ? del.ids['series/' + s] : ''; };
-    const alertMap = {}, L = I('alerts'), takenA = new Set(Object.keys(live.alerts).concat(Object.keys(L), buried('alerts')));
-    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (live.alerts[id] && !FRESH.test(id) && !clash(id, live.alerts[id], a)) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => { const x = live.alerts[k]; return (str(x.mail) && str(x.mail) === str(a.mail) && x.type === a.type) || (norm(x.title) && norm(x.title) === norm(a.title) && x.date === a.date); }); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
+    /* A last day has one alert, however often a reminder comes: the same task, or the same words or mail, and the same day. On a task with an open alert a new day moves it. */
+    const sameAlert = (x, a) => { const words = !!norm(x.title) && norm(x.title) === norm(a.title); if ((str(x.mail) && str(x.mail) === str(a.mail) && x.type === a.type) || (words && x.date === a.date)) return true; if (x.type !== 'deadline' || a.type !== 'deadline' || (x.due === a.due && apartBy(x.title, a.title))) return false;
+      const task = str(a.task) && str(x.task) === (taskMap[str(a.task)] || str(a.task)), day = !!str(a.due) && x.due === a.due; return day ? !!task || words : !!task && x.status !== 'resolved' && !!str(a.due); };
+    const alertMap = {}, usedA = new Set(), L = I('alerts'), takenA = new Set(Object.keys(live.alerts).concat(Object.keys(L), buried('alerts')));
+    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (live.alerts[id] && !FRESH.test(id) && !clash(id, live.alerts[id], a)) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => !usedA.has(k) && sameAlert(live.alerts[k], a)); if (m) usedA.add(m); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
 
     /* links follow the final ids; a link to something the owner deleted is dropped */
     const toTask = (x) => { const k = str(x); if (!k) return x; const n = taskMap[k] || k; return gone('tasks/' + n) && !live.tasks[n] ? '' : n; }, toEvent = (x) => eventMap[x] || x;
@@ -424,6 +427,13 @@
   /* config/app fields that belong to one tracker: a file never changes them */
   M.APP_OWN = ['trigger_id', 'cron', 'schedule', 'work_trigger_id', 'work_cron', 'work_schedule', 'work_now', 'work_missed', 'left_on', 'connectors', 'chat_url', 'link', 'procedure', 'names', 'helper', 'sync'];
 
+  /* two tasks for one routine and one period, as [id, id] */
+  M.doubles = function (data) {
+    const T = (data && data.tasks) || {}, R = (data && data.series) || {}, name = {}, seen = {}, out = []; for (const k in R) { name[k] = k; if (R[k] && str(R[k].key)) name[str(R[k].key)] = k; } const canon = (x) => name[x] || x;
+    for (const id of Object.keys(T).sort()) { const t = Object.assign({}, T[id], { id }), p = M.periodOf(t); if (!routineish(t) || !p || !str(t.series)) continue; const k = canon(str(t.series)) + '|' + p, list = seen[k] = seen[k] || [], x = list.find((y) => !twoOfOne(y, t, [canon(str(t.series)), str(t.series), str(y.series)])); if (x) out.push([id, x.id]); else list.push(t); }
+    return out;
+  };
+
   /* ---------- after a write: was anything of the owner's lost? Returns plain sentences, empty when all is well. ---------- */
   M.verify = function (before, after) {
     const out = [], B = (c) => (before && before[c]) || {}, A = (c) => (after && after[c]) || {}, del = A('meta').deleted;
@@ -436,7 +446,8 @@
     }
     /* what the owner told Claude to do in every run, and the rules: only checked when the settings were listed again */
     if (Object.keys(A('config')).length) { const words = (d) => norm(d && d.text), b = B('config').additions, a = A('config').additions; if (words(b) && words(a).indexOf(words(b)) !== 0) out.push('config/additions: the owner\'s own instructions changed or are gone'); const have = new Set(arr((A('config').rules || {}).items).map((x) => norm(x && x.text))); for (const r of arr((B('config').rules || {}).items)) if (r && str(r.text) && !have.has(norm(r.text)) && !M.isGone(del, 'rules/' + norm(r.text))) out.push('config/rules lost "' + str(r.text).slice(0, 60) + '"'); }
-    const seen = {}; for (const id in A('tasks')) { const t = A('tasks')[id], p = M.periodOf(Object.assign({}, t, { id })); if (!routineish(t) || !p || !str(t.series)) continue; const k = (Object.keys(A('series')).find((x) => x === t.series || A('series')[x].key === t.series) || str(t.series)) + '|' + p; if (seen[k]) out.push('tasks/' + id + ' and tasks/' + seen[k] + ' are the same routine and period'); else seen[k] = id; }
+    /* a double that was there before this write is not this write's doing, so it stops nothing; whoever shows the result names it (M.doubles) */
+    const was = new Set(M.doubles(before).map((x) => x.join('|'))); for (const x of M.doubles(after)) if (!was.has(x.join('|'))) out.push('tasks/' + x[0] + ' and tasks/' + x[1] + ' are the same routine and period');
     return out;
   };
   /* mail summaries older than 30 days and newsletters older than 7 go, except mail an open task still points at. The messages themselves stay in the mailbox. */
