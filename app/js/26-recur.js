@@ -63,10 +63,13 @@
   /* ---------- tasks from routines ----------
      The page opens them. In Claude the daily collection opens the same ones when the page is not open. Where a tracker has
      its own procedure, that opens the old kinds (weekly, monthly), so the page leaves those alone. */
+  /* what decides which tasks open: the routines that are on, and the working days and holidays */
+  const rules = () => JSON.stringify([S.ws.workdays, D.weekStartsOn, S.holidays.map((x) => x && x.date), S.series.filter((r) => r.active).map((r) => ['id', 'cadence', 'rule', 'since', 'until', 'lead', 'leadWorking', 'shift', 'weekend', 'covers', 'open_dow', 'due_dow', 'open_day', 'due_day'].map((k) => r[k]))]);
+  let ran = '';
   D.runRoutines = async function () {
     if (D.synced && D.synced()) return 0; /* the DueDesk inside Claude opens them, once for both */
     if (!S.ws.setupDone && S.mode === 'local') return 0; if (S.mode === 'claude' && (S.canWrite === false || !S.ready || !S.loaded || !S.loaded.tasks || !S.loaded.series || !S.loaded['config/app'])) return 0;
-    const T = D.TODAY, writes = [], inClaude = S.mode === 'claude', own = inClaude && D.ownProcedure(); let made = 0;
+    const T = D.TODAY, writes = [], inClaude = S.mode === 'claude', own = inClaude && D.ownProcedure(); let made = 0; ran = rules();
     for (const r of S.series) {
       const custom = r.cadence === 'custom'; if (!r.active || (own && !custom)) continue; const sk = r.key || r.id;
       /* the coming dates are written down too: a helper of 3.8 or older opens tasks only from these */
@@ -79,6 +82,8 @@
     if (made) D.toast(plural(made, 'routine task') + ' opened.');
     return made;
   };
+  /* Inside Claude a routine that was just saved shows up in the data a moment later, after the save has ended. So the data itself says when to look again, wherever the routine was saved */
+  D.onData(() => { if (ran && S.mode === 'claude' && rules() !== ran) D.runRoutines(); });
 
   /* ---------- work that already repeats, spotted in your own tasks and mail ---------- */
   const DROP = new RegExp('\\b(' + D.MONL.concat(D.MON, D.DOWL, D.DOW).map(D.lc).join('|') + '|re|fw|fwd|week|weekly|month|monthly|daily|of|the|for|to|and|a|an|in|on|from|q[1-4]|wk|ending|dated|no)\\b', 'g');
