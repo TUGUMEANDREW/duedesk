@@ -50,7 +50,7 @@
       const paste = () => { let t = ''; try { t = String(H().clip() || ''); } catch (e) { t = ''; } if (!t.trim()) { D.toast('Nothing to paste. Copy the link first.', null, true); return; } inp.value = t.trim().slice(0, 2000); check(); };
       box.append(h('div', { class: 'dlg-h' }, h('h2', { text: was ? 'Change the link' : 'Link this phone to your DueDesk in Claude' }), X(close)),
         h('div', { class: 'dlg-b' },
-          h('ol', { class: 'acc-steps' }, h('li', { text: 'Open your DueDesk in Claude, on your computer or in the browser of this phone.' }), h('li', { text: 'There, open Settings, then Install, and press Copy the link. Or copy the address at the top of the browser. It starts with https://claude.ai/' }), h('li', { text: 'Paste it here.' })),
+          h('ol', { class: 'acc-steps' }, h('li', { text: 'Open your DueDesk in Claude in a browser, on your computer or on this phone.' }), h('li', { text: 'Copy the address at the top of the browser. It starts with https://claude.ai/' }), h('li', { text: 'Paste it here.' })),
           h('div', { class: 'say' }, inp, typeof H().clip === 'function' ? D.btn('Paste', paste, { icon: 'copy', id: 'link-paste' }) : null), msg),
         h('div', { class: 'dlg-f' }, D.btn('Cancel', close), go));
       check();
@@ -71,7 +71,7 @@
       h('p', { text: sync ? 'This app can now show your Claude tasks in its own screens, also without internet. A tick here is a tick there.' : 'Your tasks are kept in Claude. This app opens them, so you see the same tasks here and on your computer.' }),
       sync ? D.btn('Use my Claude tasks', () => D.syncDialogGo(), { cls: 'pr big', icon: 'check', id: 'link-sync' }) : null,
       up ? h('div', { class: 'note-c hint', id: 'link-upd' }, h('small', { text: 'A new version of this app is out' }), h('p', { text: 'Version ' + up.version + '. It takes a minute, and your link stays.' }), h('div', { class: 'set-a' }, D.btn('Update', () => D.updDialog(), { cls: 'pr', icon: 'download', id: 'link-upd-go' }), D.btn('Not now', () => { D.savePrefs({ updHide: up.version }); D.linkHome(); }, { cls: 'gh' }))) : null,
-      D.btn(sync ? 'Open it in the browser, as before' : 'Open my DueDesk', () => D.linkOpen(), { cls: sync ? 'big' : 'pr big', icon: 'out', id: 'link-open' }),
+      D.btn(sync ? 'Open my DueDesk in the browser' : 'Open my DueDesk', () => D.linkOpen(), { cls: sync ? 'big' : 'pr big', icon: 'out', id: 'link-open' }),
       h('p', { class: 'set-p3', text: 'It opens in your browser, inside this app, and needs the internet. The first time, sign in to Claude with the account you use on your computer.' }),
       n && !P.linkMoved ? h('div', { class: 'note-c', id: 'link-own' }, h('small', { text: plural(n, 'task') + (n === 1 ? ' is' : ' are') + ' kept on this phone' }), h('p', { text: 'They were here before the link, and stay put aside. Not in your DueDesk in Claude yet? Save them to a file and add it there. Nothing is doubled.' }), h('div', { class: 'set-a' }, D.btn('Save them to a file', () => move(), { icon: 'save', id: 'link-save' }), D.btn('Hide this', () => { D.savePrefs({ linkMoved: 'hidden' }); D.linkHome(); }, { cls: 'gh', id: 'link-hide' }))) : null,
       h('p', { class: 'linkhome-u' }, 'Linked to ', h('span', { class: 'num', title: url, text: short(url) }), ' ', h('button', { type: 'button', class: 'lk', id: 'link-change', text: 'Change the link', on: { click: () => D.linkDialog({ url }) } })),
@@ -80,7 +80,7 @@
     el.scrollTop = at;
   };
   const help = () => D.dialog((box, close) => box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Trouble opening it?' }), X(close)),
-    h('div', { class: 'dlg-b' }, [['It says there is no internet', 'Connect the phone, come back here and press Open my DueDesk.'], ['It asks you to sign in', 'Sign in to Claude with the same account as on your computer. You do this once.'], ['It says the page cannot be found', 'You are signed in to another Claude account, or the link is not the one of your DueDesk. Sign in with the right account, or press Change the link.'], ['Nothing opens', 'This phone has no browser that can open the link. Install Chrome, then try again.'], ['Is it private?', 'Yes. Your tasks are in Claude. This app opens them in your browser and cannot read them.']].map(([t, d]) => h('div', { class: 'link-q' }, h('b', { text: t }), h('p', { text: d })))),
+    h('div', { class: 'dlg-b' }, [['It says there is no internet', 'Connect the phone, come back here and press Open my DueDesk.'], ['It asks you to sign in', 'Sign in to Claude with the same account as on your computer. You do this once.'], ['It says the page cannot be found', 'You are signed in to another Claude account, or the link is not the one of your DueDesk. Sign in with the right account, or press Change the link.'], ['Nothing opens', 'This phone has no browser that can open the link. Install Chrome, then try again.'], ['Is it private?', D.canSync && D.canSync() ? 'Yes. Your tasks are in Claude, and your browser shows them. This app can read them only after you press Use my Claude tasks, through one Google Sheet in your own Google Drive.' : 'Yes. Your tasks are in Claude. This app opens them in your browser and cannot read them.']].map(([t, d]) => h('div', { class: 'link-q' }, h('b', { text: t }), h('p', { text: d })))),
     h('div', { class: 'dlg-f' }, D.btn('Close', close, { cls: 'pr' }))));
 
   /* ---------- the phone's own tasks, as one file for the page ---------- */
@@ -129,7 +129,7 @@
     const inp = h('input', { type: 'text', class: 'in', id: 'link-val', readonly: '', value: url, 'aria-label': 'The link of this DueDesk', on: { focus: (e) => e.target.select() } });
     const copy = () => { const done = () => D.toast('Copied. Paste it in the app on your phone.'), hand = () => { inp.focus(); inp.select(); try { if (document.execCommand('copy')) { done(); return; } } catch (e) { /* by hand */ } D.toast('Select the link and copy it.'); }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, hand); else hand(); };
     const phone = /Android/i.test(navigator.userAgent || '');
-    return h('div', { class: 'set-row stack' }, h('div', null, h('b', { text: 'Android phone' }), h('span', { class: 'd', text: text + 'Then paste this link. The app opens this DueDesk, with the same tasks.' })),
+    return h('div', { class: 'set-row stack' }, h('div', null, h('b', { text: 'Android phone' }), h('span', { class: 'd', text: text + 'Then paste this link. The app opens this DueDesk, with the same tasks. If the app has no such button, open this page in the browser of that phone and press "Link the app on this phone" here.' })),
       h('div', { class: 'ctl' }, h('div', { class: 'say' }, inp, D.btn('Copy the link', copy, { icon: 'copy', id: 'link-copy' })),
         phone ? h('div', { class: 'say-app' }, h('a', { class: 'btn pr', id: 'link-app', href: 'duedesk://link?u=' + encodeURIComponent(url), target: '_blank', rel: 'noopener' }, ic('link', 'sm'), h('span', { text: 'Link the app on this phone' })), h('span', { class: 'fh', text: 'Nothing happens? Copy the link and paste it in the app.' })) : null));
   };
