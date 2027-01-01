@@ -64,6 +64,10 @@ public class MainActivity extends Activity {
     private volatile String pendingLink;
     private volatile String pendingRelease;
     private volatile boolean fresh;
+    /** Android can end the screen while its file window is open. The answer then comes to the next screen, whose page did not ask: it waits here for late(). */
+    private volatile String late = "";
+    private volatile boolean looked;
+    private int asked;
     /** Calls to Google go one after the other, off the screen's thread. Their answers wait here until the page takes them. */
     private static final ExecutorService LINE = Executors.newSingleThreadExecutor();
     private final Map<Integer, String> answers = new ConcurrentHashMap<Integer, String>();
@@ -85,6 +89,9 @@ public class MainActivity extends Activity {
         }
         fresh = state == null;
         pendingLink = start == null || state != null ? null : start.getStringExtra(LINK);
+        if (fresh) {
+            kept().delete();
+        }
         tidy();
         google = new Google(net(), store(), Keys.ID, Keys.SECRET);
         web = new WebView(this);
@@ -147,6 +154,11 @@ public class MainActivity extends Activity {
         /* a second copy that closed at once never had a page, so the download is not its own */
         if (web != null) {
             next();
+            /* without this the old page goes on behind the new one, with its own clock and its own copy of the tasks */
+            WebView old = web;
+            web = null;
+            ((android.view.ViewGroup) old.getParent()).removeView(old);
+            old.destroy();
         }
         super.onDestroy();
     }
@@ -165,28 +177,57 @@ public class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         Uri uri = (result == RESULT_OK && data != null) ? data.getData() : null;
         if (request == REQ_SAVE) {
-            String text = pendingSave;
+            String text = pendingSave != null ? pendingSave : kept().isFile() ? read(Uri.fromFile(kept())) : "";
             pendingSave = null;
+            kept().delete();
             /* called off counts as not saved: the page waits for this answer before it replaces anything */
-            boolean ok = uri != null && text != null && write(uri, text);
-            js("window.D&&D.hostSaved&&D.hostSaved(" + (ok ? "true" : "false") + ")");
+            boolean ok = uri != null && text.length() > 0 && write(uri, text);
+            answer(request, "saved", ok ? 1 : 0, "window.D&&D.hostSaved&&D.hostSaved(" + (ok ? "true" : "false") + ")");
         } else if (request == REQ_OPEN) {
             if (uri == null) {
                 return;
             }
             pendingImport = read(uri);
-            js("window.D&&D.hostImport&&D.hostImport(" + readWhy + ")");
+            answer(request, "import", readWhy, "window.D&&D.hostImport&&D.hostImport(" + readWhy + ")");
         } else if (request == REQ_IMAGE) {
             if (uri == null) {
                 return;
             }
             pendingImage = readImage(uri);
-            js("window.D&&D.hostImage&&D.hostImage()");
+            answer(request, "image", 1, "window.D&&D.hostImage&&D.hostImage()");
         } else if (request == REQ_ALLOW) {
             tell("allow", mayInstall() ? 1 : 0, 0);
         } else if (request == REQ_INSTALL) {
             /* a finished update ends this app, so coming back here means that it did not go in */
             tell("back", 0, 0);
+        }
+    }
+
+    /** The page that asked hears it at once. A page that started after it was asked takes it with late(). */
+    private synchronized void answer(int request, String what, int n, String code) {
+        if (!fresh && !looked && asked != request) {
+            late = "{\"" + what + "\":" + n + "}";
+        } else {
+            js(code);
+        }
+    }
+
+    /** A file that is being saved, in the app's private cache until Android's window has given it a place. */
+    private File kept() {
+        return new File(getCacheDir(), "save.txt");
+    }
+
+    private void keep(String text) {
+        try {
+            OutputStream out = new java.io.FileOutputStream(kept());
+            try {
+                out.write(text.getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+        } catch (Exception e) {
+            /* no room: then it is only in memory, as before */
+            kept().delete();
         }
     }
 
@@ -516,6 +557,7 @@ public class MainActivity extends Activity {
     private final class Host {
         @JavascriptInterface
         public void save(final String name, final String text) {
+            keep(text == null ? "" : text);
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -526,9 +568,11 @@ public class MainActivity extends Activity {
                         String file = name == null || name.length() == 0 ? "duedesk-backup.json" : name;
                         i.setType(file.toLowerCase().endsWith(".csv") ? "text/csv" : "application/json");
                         i.putExtra(Intent.EXTRA_TITLE, file);
+                        asked = REQ_SAVE;
                         startActivityForResult(i, REQ_SAVE);
                     } catch (Exception e) {
                         pendingSave = null;
+                        kept().delete();
                         js("window.D&&D.hostSaved&&D.hostSaved(false)");
                     }
                 }
@@ -545,7 +589,8 @@ public class MainActivity extends Activity {
                         barColor = android.graphics.Color.parseColor(status);
                         android.view.Window w = getWindow();
                         android.view.Window.class.getMethod("setStatusBarColor", int.class).invoke(w, android.graphics.Color.parseColor(status));
-                        android.view.Window.class.getMethod("setNavigationBarColor", int.class).invoke(w, android.graphics.Color.parseColor(nav));
+                        /* before Android 8 the buttons at the bottom are always white */
+                        android.view.Window.class.getMethod("setNavigationBarColor", int.class).invoke(w, lightNav && Build.VERSION.SDK_INT < 26 ? 0xFF000000 : android.graphics.Color.parseColor(nav));
                         android.view.View v = w.getDecorView();
                         int flags = v.getSystemUiVisibility();
                         flags = lightStatus ? (flags | 0x2000) : (flags & ~0x2000);   // dark icons on a light status bar
@@ -567,6 +612,7 @@ public class MainActivity extends Activity {
                         Intent i = new Intent("android.intent.action.OPEN_DOCUMENT");
                         i.addCategory(Intent.CATEGORY_OPENABLE);
                         i.setType("*/*");
+                        asked = REQ_OPEN;
                         startActivityForResult(i, REQ_OPEN);
                     } catch (Exception e) {
                         pendingImport = null;
@@ -593,6 +639,7 @@ public class MainActivity extends Activity {
                         Intent i = new Intent("android.intent.action.OPEN_DOCUMENT");
                         i.addCategory(Intent.CATEGORY_OPENABLE);
                         i.setType("image/*");
+                        asked = REQ_IMAGE;
                         startActivityForResult(i, REQ_IMAGE);
                     } catch (Exception e) {
                         pendingImage = null;
@@ -684,6 +731,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean fresh() {
             return fresh;
+        }
+
+        /** What the file window answered to a page that Android ended meanwhile, once: {"saved":1}, {"import":0} or {"image":1}, with the numbers of D.hostSaved and D.hostImport. */
+        @JavascriptInterface
+        public String late() {
+            synchronized (MainActivity.this) {
+                looked = true;
+                String t = late;
+                late = "";
+                return t;
+            }
         }
 
         /** The link that came from outside, once. */

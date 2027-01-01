@@ -105,9 +105,12 @@
     const r = D.linkFind(t); if (!r.url) { D.toast('That is not the link of a DueDesk in Claude.', null, true); return false; }
     if (r.url === D.linked()) { D.linkOpen(); return true; } D.linkDialog({ url: r.url, first: !D.linked() && !S.ws.setupDone && !S.tasks.length }); return true; };
   D.hostLink = () => { if (S.ready && S.mode === 'local') outside(); };
+  /* Android can end this app while its own file window is open. What was chosen there then waits for the page that starts afterwards */
+  const late = () => { let t = {}; try { t = JSON.parse(H().late() || '{}'); } catch (e) { return false; }
+    if ('saved' in t) D.hostSaved(!!t.saved); else if ('image' in t) D.hostImage(); else if ('import' in t) { D.hostImport(t.import); return true; } return false; };
   D.linkBoot = function () {
     const url = D.linked(); if (url) D.linkHome(); if (D.updBoot) D.updBoot();
-    if (outside()) return;
+    if (late() || outside()) return;
     if (!url) { if (!P.sync && !S.ws.setupDone && !S.tasks.length) setTimeout(D.onboard, 0); return; }
     /* Android sometimes ends this app while its tab is open, and starts it again when the tab is closed: then the tab must not open again by itself */
     let fresh = true; try { fresh = typeof H().fresh !== 'function' || !!H().fresh(); } catch (e) { fresh = true; }

@@ -2,6 +2,7 @@
 <resources>
     <color name="ic_launcher_background">#183DAA</color>
     <color name="status_bar">#183DAA</color>
-    <color name="nav_bar">#F6F8FE</color>
+    <!-- before Android 8.1 the buttons at the bottom are white while the app starts, so they get a dark bar. values-v27 has the light one -->
+    <color name="nav_bar">#000000</color>
     <color name="window_bg">#EDF1FC</color>
 </resources>
