@@ -173,11 +173,12 @@ function tidy(up, base, k, where) {
   return { data, bad };
 }
 
-/* ---------- batches in the form db_write_files takes ---------- */
-function writeOut(out, writes, ver, base) {
-  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(path.join(out, 'docs'), { recursive: true }); const batches = [[]]; let size = 0;
+/* ---------- batches in the form db_write_files takes ----------
+   A call is refused as a whole. So where two collections fill one tracker, what the other one may have written in the same minute (the review, the routine tasks) goes last and by itself. last: is this write one of those? */
+function writeOut(out, writes, ver, base, last) {
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(path.join(out, 'docs'), { recursive: true }); const batches = [[]]; let size = 0, cut = null; if (last) { const end = writes.filter(last); cut = end[0]; writes = writes.filter((w) => !end.includes(w)).concat(end); }
   writes.forEach((w, i) => { const f = path.resolve(out, 'docs', String(i + 1).padStart(4, '0') + '.json'), text = JSON.stringify(w.data), n = Buffer.byteLength(text); if (n > 250000) die(w.path + ' is larger than one document may be (' + Math.round(n / 1024) + ' KB)'); fs.writeFileSync(f, text);
-    if (batches[batches.length - 1].length >= 40 || size + n > 800000) { batches.push([]); size = 0; } size += n; const c = w.path.slice(0, w.path.indexOf('/')), id = w.path.slice(c.length + 1), was = base[c] && base[c][id], e = { op: was ? (w.op === 'set' ? 'set' : 'merge') : 'set', path: w.path, file_path: f }; if (was) { if (!ver[w.path]) die(w.path + ' has no version in the listing. List ' + c + ' again with db_list.'); e.ifVersion = ver[w.path]; } batches[batches.length - 1].push(e); });
+    if (batches[batches.length - 1].length >= 40 || size + n > 800000 || w === cut) { batches.push([]); size = 0; } size += n; const c = w.path.slice(0, w.path.indexOf('/')), id = w.path.slice(c.length + 1), was = base[c] && base[c][id], e = { op: was ? (w.op === 'set' ? 'set' : 'merge') : 'set', path: w.path, file_path: f }; if (was) { if (!ver[w.path]) die(w.path + ' has no version in the listing. List ' + c + ' again with db_list.'); e.ifVersion = ver[w.path]; } batches[batches.length - 1].push(e); });
   const names = batches.filter((b) => b.length).map((b, i) => { const f = path.join(out, 'batch-' + String(i + 1).padStart(2, '0') + '.json'); fs.writeFileSync(f, JSON.stringify(b, null, 1)); return f; }); return names;
 }
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -185,8 +186,12 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 /* a double from before this run stops nothing, but it is said */
 const twice = (data) => { const L = M.doubles(data); return L.length ? 'Twice in DueDesk already, which stops nothing: ' + L.slice(0, 10).map((x) => x.join(' and ')).join('; ') + (L.length > 10 ? ' and ' + (L.length - 10) + ' more' : '') + '. Name them in your report, so that the owner can remove one of each.' : ''; };
 
-function plan(db, up, out, k, where) {
-  const { data, bad } = tidy(up, db.base, k, where), P = M.plan(db.base, data, { kind: 'run', now: k.now, exported: k.now, tz: k.tz }); let writes = P.writes;
+/* Two collections can run at once. What the other one said after this one read its brief (seen: the time of the review that the brief showed) has not been read by this Claude, so it stays, after its own words */
+const both = (a, b) => { const x = str(a), y = str(b), n = norm(x), m = norm(y); return !n || (' ' + m + ' ').includes(' ' + n + ' ') ? y || x : !m || (' ' + n + ' ').includes(' ' + m + ' ') ? x : x.replace(/([^.!?])$/, '$1.') + ' ' + y; };
+
+function plan(db, up, out, k, where, seen) {
+  const { data, bad } = tidy(up, db.base, k, where), mine = data.meta && data.meta.review, old = db.base.meta.review, met = !!mine && !!old && seen !== null && str(old.at) !== seen; if (met) { for (const f of ['headline', 'recap']) mine[f] = both(mine[f], old[f]); if (ms(old.at) > ms(mine.at)) mine.at = old.at; }
+  const P = M.plan(db.base, data, { kind: 'run', now: k.now, exported: k.now, tz: k.tz }); let writes = P.writes;
   /* a deadline whose work is closed, or whose day went by with no open task, is over */
   const over = Object.keys(P.data.alerts).filter((id) => M.alertOver(P.data.alerts[id], P.data.tasks, k.today)); for (const id of over) { const p = { status: 'resolved', resolved_at: k.now, claude_at: k.now }, w = writes.find((x) => x.path === 'alerts/' + id); if (w) Object.assign(w.data, p); else writes.push({ path: 'alerts/' + id, op: 'merge', data: p }); P.data.alerts[id] = Object.assign({}, P.data.alerts[id], p); }
   const rt = M.openRoutines(P.data, k.today); writes = writes.concat(rt);
@@ -194,12 +199,15 @@ function plan(db, up, out, k, where) {
   if (lost.length) { lost.slice(0, 20).forEach((x) => console.log('- ' + x)); die('this would undo something of the owner\'s. Nothing was written. Correct update.json and run plan again.'); }
   const s = P.stats;
   if (s.maybe.length) { fs.rmSync(out, { recursive: true, force: true }); console.log('ONE PIECE OF WORK OR TWO? Nothing is ready to write until each of these is decided in update.json:\n  ' + s.maybe.map((x) => x.id + ' "' + x.title + '": ' + x.why).join('\n  ') + '\nThe same work: give the change under the id that exists, not under a new one. Two pieces of work: keep it, and add "not_same": ["' + s.maybe[0].like + '"] with the id it was compared to. Then run plan again.'); if (bad.length) console.log('\nPROBLEMS in update.json (' + bad.length + '). Correct them too:\n  ' + bad.slice(0, 40).join('\n  ')); process.exitCode = 2; return; }
-  const files = writeOut(out, writes, db.ver, db.base), olds = M.stale(after, k.today).filter((p) => db.ver[p]), ans = Object.keys(db.base.inbox).filter((id) => { const m = db.base.inbox[id]; return m.status === 'done' && m.replied_at && ms(k.now) - ms(m.replied_at) > 14 * 864e5; }).map((id) => 'inbox/' + id), kill = olds.concat(ans).filter((p) => !writes.some((w) => w.path === p) && db.ver[p]).map((p) => ({ op: 'delete', path: p, ifVersion: db.ver[p] }));
+  const all = accounts(db.base).filter((a) => a.on !== false), pair = !!where && all.some((a) => a.via === 'computer') && all.some((a) => a.via !== 'computer'), other = pair && where === 'computer';
+  const files = writeOut(out, writes, db.ver, db.base, pair ? (w) => rt.includes(w) || w.path === 'meta/review' : null), olds = other ? [] : M.stale(after, k.today).filter((p) => db.ver[p]) /* the cloud run clears up, when there is one */
+  const ans = other ? [] : Object.keys(db.base.inbox).filter((id) => { const m = db.base.inbox[id]; return m.status === 'done' && m.replied_at && ms(k.now) - ms(m.replied_at) > 14 * 864e5; }).map((id) => 'inbox/' + id), kill = olds.concat(ans).filter((p) => !writes.some((w) => w.path === p) && db.ver[p]).map((p) => ({ op: 'delete', path: p, ifVersion: db.ver[p] }));
   if (kill.length) fs.writeFileSync(path.join(out, 'deletes.json'), JSON.stringify(kill.slice(0, 50), null, 1));
   const ls = (o) => Object.keys(o).map((c) => o[c] + ' in ' + c).join(', ') || 'none';
   console.log('New: ' + ls(s.added) + (rt.length ? ', and ' + plural(rt.length, 'routine task') + ' opened' : '') + (over.length ? '\nDeadlines that are over, now resolved: ' + over.join(', ') : '') + '\nUpdated: ' + ls(s.updated) + '\nAlready there and the same: ' + s.same);
   const ids = writes.filter((w) => w.path.indexOf('tasks/') === 0 && !db.base.tasks[w.path.slice(6)]).map((w) => w.path.slice(6) + ' "' + w.data.title + '"' + (w.data.due ? ' due ' + w.data.due : '')); if (ids.length) console.log('New tasks:\n  ' + ids.join('\n  '));
   if (s.joined.length) console.log('Joined to what was there: ' + s.joined.join('; ')); if (s.kept.length) console.log('Kept as the owner set it: ' + s.kept.slice(0, 40).join(', ')); if (s.deleted.length) console.log('Left out, the owner deleted it: ' + s.deleted.join(', ')); if (s.skipped.length) console.log('Left out: ' + s.skipped.join('; '));
+  if (met) console.log('The other run finished while you worked, at ' + old.at + '. What it said in the review was put after your own words.');
   const two = twice(after); if (two) console.log(two);
   if (bad.length) console.log('\nPROBLEMS in update.json (' + bad.length + '). The fields named were left out. Correct them and run plan again:\n  ' + bad.slice(0, 40).join('\n  '));
   console.log('\nTo write, in order: ' + (files.join(', ') || 'nothing') + (kill.length ? ', then the deletes in ' + path.join(out, 'deletes.json') : ''));
@@ -220,8 +228,9 @@ const [cmd, ...rest] = process.argv.slice(2), opt = (n) => { const i = rest.inde
 if (whereArg && !['cloud', 'computer'].includes(whereArg)) die('--where is cloud or computer');
 /* brief notes which run this is next to the listing, so that plan knows it too */
 const whereOf = (dir) => { const f = path.join(dir, 'run.where'); if (whereArg) { fs.writeFileSync(f, whereArg); return whereArg; } return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''; };
-if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks', 'events', 'mail', 'inbox', 'config', 'meta', 'alerts', 'series']); console.log(brief(db, clock(db.base, nowArg), whereOf(rest[0]))); }
-else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg), whereOf(rest[0])); }
+const seenOf = (dir) => { const f = path.join(dir, 'run.seen'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : null; };
+if (cmd === 'brief' && rest[0]) { const db = readDb(rest[0]); need(db, ['tasks', 'events', 'mail', 'inbox', 'config', 'meta', 'alerts', 'series']); console.log(brief(db, clock(db.base, nowArg), whereOf(rest[0]))); fs.writeFileSync(path.join(rest[0], 'run.seen'), str(db.base.meta.review && db.base.meta.review.at)); }
+else if (cmd === 'plan' && rest[2]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => c !== 'stats')); plan(db, json(rest[1]), rest[2], clock(db.base, nowArg), whereOf(rest[0]), seenOf(rest[0])); }
 else if (cmd === 'check' && rest[1]) { const a = readDb(rest[0]), b = readDb(rest[1]); need(b, ['tasks', 'events', 'alerts', 'series', 'meta']); const lost = M.verify(a.base, b.base); if (lost.length) { console.log('LOOK AT THESE:\n- ' + lost.join('\n- ')); process.exitCode = 1; } else console.log('Checked ' + plural(Object.keys(b.base.tasks).length, 'task') + ', ' + plural(Object.keys(b.base.events).length, 'event') + ' and ' + plural(Object.keys(b.base.mail).length, 'mail day') + '. Nothing of the owner\'s was lost, and no routine task was made twice.' + (twice(b.base) ? '\n' + twice(b.base) : '')); }
 else if (cmd === 'seed' && rest[1]) seed(rest[0], rest[1], backup, clock({}, nowArg), link, more);
 else if (cmd === 'phone' && rest[0]) { const db = readDb(rest[0]); need(db, M.COLLS.filter((c) => !['stats', 'news'].includes(c))); phone(db, rest[1], rest[2] || 'out-phone', clock(db.base, nowArg)); }

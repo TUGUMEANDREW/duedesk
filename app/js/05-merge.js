@@ -381,7 +381,10 @@
     };
     for (const id of ids) { const t = T[id], to = taskMap[id] || id; if (!live.tasks[to]) { const dead = deadSeries(t); if (dead && ms(t.opens || t.opened || opt.now) >= ms(String(dead).slice(0, 10))) { stats.deleted.push('tasks/' + id); continue; } if (!str(t.title)) { stats.skipped.push('tasks/' + id + ': no title'); continue; } } bring('tasks', id, to, t); }
     for (const id of Object.keys(eventMap)) { if (!live.events[eventMap[id]] && arr(E[id].gids).some((g) => gone('gid/' + g))) { stats.deleted.push('events/' + id); continue; } bring('events', id, eventMap[id], E[id]); } /* a calendar entry the owner removed stays out, whatever number it comes with */
-    for (const id of Object.keys(serMap)) { if (R[id].key && gone('series/' + R[id].key) && !live.series[serMap[id]]) { stats.deleted.push('series/' + id); continue; } bring('series', id, serMap[id], R[id]); }
+    for (const id of Object.keys(serMap)) { if (R[id].key && gone('series/' + R[id].key) && !live.series[serMap[id]]) { stats.deleted.push('series/' + id); continue; } 
+      /* a proposal of a routine that is here already is no news about it: it never switches the owner's routine off or gives it another rhythm. And no file but a backup switches a routine */
+      const x = live.series[serMap[id]]; if (x && opt.kind !== 'backup') { if (R[id].suggested && !(x.suggested && !x.active)) for (const f of ['suggested', 'cadence', 'rule', 'open_dow', 'due_dow', 'open_day', 'due_day', 'lead', 'leadWorking', 'shift', 'weekend', 'covers', 'until']) delete R[id][f]; delete R[id].active; }
+      bring('series', id, serMap[id], R[id]); }
     for (const id of Object.keys(alertMap)) bring('alerts', id, alertMap[id], L[id]);
     for (const id of Object.keys(dayMap)) { const d = I('mail')[id], to = dayMap[id]; if (live.mail[to]) change('mail', to, mergeMail(live.mail[to], d, o)); else add('mail', to, d); }
 
