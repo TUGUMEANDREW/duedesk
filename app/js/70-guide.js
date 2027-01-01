@@ -11,8 +11,8 @@
   const SHOW = {
     add: () => D.tour([{ sel: '.add', title: 'Add a task in one line', body: 'Click here and type it the way you would say it, for example "Send the report fri !high". Press Enter and it joins the list.', before: tasksOpen }]),
     slice: () => D.tour([{ sel: '#slicers', title: 'Slice the list', body: 'Each button is a filter with the number of tasks behind it. Click one to see only those tasks. Click it again to clear.', before: tasksOpen }]),
-    open: () => D.tour([{ sel: '#pane .row .row-b', title: 'Open a task', body: 'Click anywhere on the words of a row. A window opens with every detail, a checklist and your notes.', before: tasksOpen }]),
-    done: () => D.tour([{ sel: '#pane .row .ck', title: 'Mark it done', body: 'Click the circle. The task moves to Done, and Undo appears at the bottom for a few seconds in case you slipped.', before: tasksOpen }]),
+    open: () => D.tour([{ sel: '#pane .row .row-b', title: 'Open a task', body: 'Click anywhere on the words of a row. A window opens with every detail, a checklist and your notes.', bodyN: 'There is no task in this list yet. When there is one, click anywhere on its words: a window opens with every detail, a checklist and your notes.', before: tasksOpen }]),
+    done: () => D.tour([{ sel: '#pane .row .ck', title: 'Mark it done', body: 'Click the circle. The task moves to Done, and Undo appears at the bottom for a few seconds in case you slipped.', bodyN: 'There is no task in this list yet. When there is one, click the circle at the start of its row. It moves to Done, and Undo appears at the bottom for a few seconds.', before: tasksOpen }]),
     look: () => { D.openSetting('type'); },
   };
   D.startCard = function () {
@@ -30,9 +30,9 @@
     { sel: '.scr', title: 'Your score', body: 'One number from 0 to 100 that rises when you close work. Under it is the one thing to start with, and "Clear the backlog", which shows late tasks one at a time.' },
     { sel: '.add', title: 'Add a task in one line', body: 'Type it the way you would say it: "Send the report fri !high". The date and the priority are picked out for you. Press Enter.', before: tasksOpen },
     { sel: '#slicers', title: 'Slice the list', body: 'Each button is a filter with its count. Click one to see only those tasks, click it again to clear. Slicers work together.' },
-    { sel: '#pane .row', title: 'Read a task at a glance', body: 'Priority, category and start date sit under the title. The due date is on the right. Click the row to open it, or the circle to mark it done.' },
+    { sel: '#pane .row', title: 'Read a task at a glance', body: 'Priority, category and start date sit under the title. The due date is on the right. Click the row to open it, or the circle to mark it done.', bodyN: 'Your tasks will stand here. Each row shows the title, with priority, category and start date under it, and the due date on the right. Click a row to open it, or its circle to mark it done.' },
     { sel: '#btn-custom', selM: '#mtop', title: 'Change anything, and see it change', bodyM: 'Open the menu, then Settings. A section opens over the lower part of the screen, so you see each change as you make it. Hold Compare to see how it looked before.', body: 'This button opens the settings for the screen you are on, beside the app. Hold Compare to see how it looked before.' },
-    { sel: '.jump', selM: '#mtop', title: 'Find anything', body: 'Search finds tasks, mail, events and commands. On a keyboard, press Ctrl K from anywhere. The Guide in the sidebar explains everything again.' },
+    { sel: '.jump', selM: '#mtop', title: 'Find anything', bodyM: 'The magnifying glass at the top right finds tasks, mail, events and commands. The Guide, in the menu on the left, explains everything again.', body: 'Search finds tasks, mail, events and commands. On a keyboard, press Ctrl K from anywhere. The Guide in the sidebar explains everything again.' },
   ];
   let tourAt = 0; /* a second start takes the place of the first, also in the moment before its window shows */
   D.endTour = function (finished) { clearTimeout(tourAt); D.$$('.tour').forEach((e) => e.remove()); ui.tour = null; if (finished) D.guideDone('tour'); };
@@ -49,7 +49,7 @@
       const hole = h('div', { class: 'tour-hole' });
       if (r) { const pad = 6; hole.style.left = Math.max(4, r.left - pad) + 'px'; hole.style.top = Math.max(4, r.top - pad) + 'px'; hole.style.width = Math.min(window.innerWidth - 8, r.width + pad * 2) + 'px'; hole.style.height = Math.min(window.innerHeight - 8, Math.min(r.height, 260) + pad * 2) + 'px'; } else hole.hidden = true;
       const next = D.btn(last ? (steps.length > 1 ? 'Done' : 'Got it') : 'Next', () => (last ? D.endTour(steps === D.TOUR) : D.tour(steps, i + 1)), { cls: 'sm pr' });
-      const card = h('div', { class: 'tour-card' }, steps.length > 1 ? h('div', { class: 'tour-n num', text: (i + 1) + ' of ' + steps.length }) : null, h('h3', { text: st.title }), h('p', { text: (small && st.bodyM) || st.body }),
+      const card = h('div', { class: 'tour-card' }, steps.length > 1 ? h('div', { class: 'tour-n num', text: (i + 1) + ' of ' + steps.length }) : null, h('h3', { text: st.title }), h('p', { text: (!target && st.bodyN) || (small && st.bodyM) || st.body }),
         h('div', { class: 'tour-f' }, steps.length > 1 && !last ? h('button', { type: 'button', class: 'lk', text: 'Skip the tour', on: { click: () => D.endTour() } }) : null, h('span', { class: 'sp' }), i ? D.btn('Back', () => D.tour(steps, i - 1), { cls: 'sm' }) : null, next));
       ov.append(hole, card); document.body.append(ov); ui.tour = ov;
       const cw = card.offsetWidth, ch = card.offsetHeight, vw = window.innerWidth, vh = window.innerHeight; let x, y;

@@ -375,7 +375,7 @@ def backup(c):
     caps(c, 'Save a backup', M, y, color=TEAL); rule(c, M, y - 7, lw, TEAL, 1.1)
     y -= 22
     y = step(c, 1, 'Open Settings, then Data and backup', None, M, y, lw, TEAL, 9)
-    y = step(c, 2, 'Click Save a backup', 'You get one file named <font name="Mono" size="8.6">duedesk-backup-2026-12-30.json</font> with every task, event, routine and setting.', M, y, lw, TEAL, 9)
+    y = step(c, 2, 'Click Save a backup', 'You get one file named <font name="Mono" size="8.6">duedesk-backup-2026-12-30.json</font> with every task, event and routine, and your accounts and rules. Colours and fonts stay on this device.', M, y, lw, TEAL, 9)
     y = step(c, 3, 'Keep it somewhere else', 'A cloud drive, a USB stick or an email to yourself. Once a week is a good habit.', M, y, lw, TEAL, 26)
     caps(c, 'Restore, or move to a new device', M, y, color=TEAL); rule(c, M, y - 7, lw, TEAL, 1.1)
     y -= 22
