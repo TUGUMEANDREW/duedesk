@@ -13,7 +13,7 @@
   const X = (close) => h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'));
   const row = (t, d, c, cls) => h('div', { class: 'set-row' + (cls ? ' ' + cls : '') }, h('div', null, h('b', { text: t }), h('span', { class: 'd', text: d })), h('div', { class: 'ctl' }, c));
   const note = (small, text, ...btns) => h('div', { class: 'note-c hint' }, h('small', { text: small }), text ? h('p', { text }) : null, btns.length ? h('div', { class: 'set-a' }, btns) : null);
-  const KEY = 'cairn.sync', OWN = 'cairn.own', EVERY = 60000, SOON = 2500, PART = 60, page = () => S.mode === 'claude', role = () => (page() ? 'page' : 'phone');
+  const KEY = 'cairn.sync', OWN = 'cairn.own', EVERY = 60000, SOON = 2500, QUIET = 120000, PART = 60, page = () => S.mode === 'claude', role = () => (page() ? 'page' : 'phone');
   const err = (why, more) => Object.assign(new Error('sync: ' + why + (more ? ' (' + more + ')' : '')), { why }), cell = Y.cell;
 
   /* ---------- the phone's side of the line: CairnHost.g() starts a call, D.hostG(id) says that the answer is there ---------- */
@@ -37,11 +37,11 @@
   });
 
   /* ---------- what this side remembers ----------
-     seen: path -> the check sum both had when they last agreed ("-" in front: settled, and not here); was: the checklist at that moment; stamp: the cells of "info".
+     seen: path -> the check sum both had when they last agreed ("-" in front: settled, and not here; "!": too long for a row); was: the checklist at that moment; stamp: the cells of "info".
      run: the last collection the phone took in; old: rows that were older than it, by their sum; via: mail summaries that came with it and have no row yet */
-  const fresh = (id) => ({ id, stamp: '', seen: {}, was: {}, bin: [], at: '', ready: false, moved: '', run: '', old: {}, via: {} });
-  let st = fresh(''), state = { k: '', n: 0, left: 0 }, busy = false, again = false, tm = 0, on = false, fails = 0; const wrote = {}, sums = {};
-  const loadSt = (id) => { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (isObj(x) && x.id === id) { st = Object.assign(fresh(id), x); return; } } catch (e) { /* storage off */ } st = fresh(id); };
+  const fresh = (id) => ({ id, stamp: '', seen: {}, was: {}, at: '', ready: false, moved: '', run: '', old: {}, via: {} });
+  let st = fresh(''), state = { k: '', n: 0, left: 0 }, busy = false, again = false, tm = 0, on = false, fails = 0, filling = '', hush = { k: '', at: 0 }; const wrote = {}, sums = {};
+  const loadSt = (id) => { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (isObj(x) && x.id === id) { st = Object.assign(fresh(id), x); delete st.bin; /* up to 3.8 */ return; } } catch (e) { /* storage off */ } st = fresh(id); };
   const saveSt = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* it is worked out again */ } };
   const link = () => (page() ? (S.app && S.app.sync && S.app.sync.id) || '' : P.sync), mailOn = () => !page() || !(S.app && S.app.sync && S.app.sync.mail === false);
   const docs = () => D.db.raw(), split = (p) => { const i = p.indexOf('/'); return [p.slice(0, i), p.slice(i + 1)]; }, docOf = (p) => { const [c, id] = split(p); return (docs()[c] || {})[id] || null; };
@@ -52,12 +52,16 @@
   const settle = (p, d, s) => { st.seen[p] = s; const L = d && arr(d.subs).filter((x) => isObj(x) && clean(x.t)); if (L && L.length) st.was[p] = L; else delete st.was[p]; };
   const down = (p) => !page() && Y.DOWN.includes(p);
   /* something here the sheet does not have yet */
-  const dirty = () => { const G = goneOf(); let n = 0; for (const p of mine()) if (!down(p) && st.seen[p] !== sumOf(p, docOf(p))) n++; for (const p of Object.keys(st.seen)) if (st.seen[p][0] !== '-' && !docOf(p) && (G[p] || page())) n++; return n; };
+  const dirty = () => { const G = goneOf(); let n = 0; for (const p of mine()) if (!down(p) && st.seen[p] !== sumOf(p, docOf(p))) n++; for (const p of Object.keys(st.seen)) if (st.seen[p][0] !== '-' && !docOf(p) && (G[p] || page()) && Y.travels(p, { mail: mailOn() })) n++; return n; };
+  const had = (p) => /^[^-!]/.test(st.seen[p] || ''), often = (p) => (wrote[p] = arr(wrote[p]).filter((t) => t > Date.now() - 600000)).length >= 12;
+  /* The page only. What it shows can be behind the database: the computer just woke up, or the line was cut. So before anything is taken away for what is not on screen,
+     here or in the sheet, the database itself is asked. Returns path -> is it there, and under "gone" what the owner deleted */
+  const askDb = async (ps) => { const out = { gone: {} }; if (!ps.length) return out; const d = await D.db.get('meta/deleted'); if (isObj(d) && isObj(d.ids)) out.gone = d.ids; await Promise.all(ps.map(async (p) => { out[p] = !!(await D.db.get(p)); })); return out; };
 
   /* ---------- one round ---------- */
   /* what a step asks for here, gathered so that it is written in one go */
   const gather = () => ({ list: [], bury: {}, back: [] }), store = async (E) => { const del = Object.keys(E.bury).map((t) => [E.bury[t], t]); if (E.list.length || del.length || E.back.length) await D.db.take(E.list, del, E.back); };
-  const jot = (E, p, out, L, R, now) => { if (out.drop) { E.list.push([p, null]); st.bin = arr(st.bin).concat([{ p, at: now, d: L }]).slice(-60); } else if (out.set) E.list.push([p, out.set]); if (out.bury) E.bury[out.bury] = (E.bury[out.bury] || []).concat(Y.names(p, L)); if (out.unbury) E.back.push(...Y.names(p, R && R.doc)); };
+  const jot = (E, p, out, L, R) => { if (out.drop) E.list.push([p, null]); else if (out.set) E.list.push([p, out.set]); if (out.bury) E.bury[out.bury] = (E.bury[out.bury] || []).concat(Y.names(p, L)); if (out.unbury) E.back.push(...Y.names(p, R && R.doc)); };
   /* The phone only. A collection cannot reach every row of "docs", so it leaves what it found in a tab of its own, named "run", with its time in A5 of "info".
      The phone takes that in as the word of Claude, and brings the rows of "docs" up to date by the usual round. Has the page written since, then its settings are newer */
   const fromRun = async (C, head, ix) => {
@@ -65,7 +69,7 @@
     try { V = arr((await C.read(['run!A1:' + Y.LAST]))[0]); } catch (e) { if (e.code !== 400) throw e; /* the tab is gone: nothing to take */ }
     if (V[0] && V[0][0] === head[4]) for (const r of V.slice(1)) {
       const p = cell(r[0]), X = p.indexOf('/') > 0 && Y.COLLS.includes(split(p)[0]) && Y.travels(p) ? Y.read(cell(r[1]), arr(r).slice(3)) : null, row = ix.at[p], L = docOf(p); if (!X || !X.doc || (later && (down(p) || !row))) continue;
-      const out = Y.step(p, L, X, { role: 'phone', gone: G[p], was: st.was[p], now }); jot(E, p, out, L, X, now); if (down(p) && row) st.old[p] = row.sum; if (mail(p) && !row) st.via[p] = 1;
+      const out = Y.step(p, L, X, { role: 'phone', gone: G[p], was: st.was[p], now }); jot(E, p, out, L, X); if (down(p) && row) st.old[p] = row.sum; if (mail(p) && !row) st.via[p] = 1;
     }
     await store(E); st.run = head[4]; return E.list.length;
   };
@@ -74,34 +78,43 @@
   const round = async (force) => {
     const id = link(), C = page() ? pageLine(id) : phoneLine(), head = (await C.read(['info!A1:A6']))[0].map((r) => (r && r[0]) || '');
     if (head[0] !== Y.FORMAT) throw err(/stopped/.test(head[0]) ? 'stopped' : 'format', head[0]); if (page() && !new RegExp('^page ' + S.app.sync.page + '( |$)').test(cell(head[5]))) throw err('other');
-    const ready = / ready /.test(cell(head[5]) + ' '), stamp = JSON.stringify(head.slice(2)); if (ready) st.ready = true;
+    const ready = / ready /.test(cell(head[5]) + ' '), stamp = JSON.stringify(head.slice(2)); if (ready) { st.ready = true; filling = ''; }
+    /* The copy of the page where "Connect" was pressed fills the sheet. Any other one waits, or both would add every row. Two minutes without a word mean that the first one
+       was closed, and this one goes on. The clock of another computer can be wrong, so the silence is measured here as well */
+    if (page() && !ready && filling !== id) { const at = (c, i) => Date.parse(cell(c).split(' ')[i]) || 0, t = Math.max(at(head[2], 1), at(head[5], 2)), k = head[2] + head[5]; if (hush.k !== k) hush = { k, at: Date.now() }; if (!(t && Date.now() - t > QUIET) && Date.now() - hush.at < QUIET) return 0; }
     if (!force && st.stamp === stamp && !dirty()) return 0;
-    const who = role() + ' ' + D.nowISO(), ix = Y.index((await C.read(['docs!A1:C']))[0]); let n = 0, guess = 0; if (!page() && ready && head[4] && st.run !== head[4]) { n = await fromRun(C, head, ix); state.n += n; }
+    const who = role() + ' ' + D.nowISO(), ix = Y.index((await C.read(['docs!A1:C']))[0]); let n = 0; if (!page() && ready && head[4] && st.run !== head[4]) { n = await fromRun(C, head, ix); state.n += n; }
     const G = goneOf(), here = mine(), todo = [], off = [];
     const twice = {}; for (const x of ix.twice) (twice[x.path] = twice[x.path] || []).push(x);
     for (const p of new Set(here.concat(Object.keys(ix.at)))) {
-      const r = ix.at[p], L = docOf(p), s = L ? sumOf(p, L) : ''; if (!Y.travels(p, { mail: mailOn() })) { if (page() && r && !r.gone && Y.travels(p)) off.push(p); continue; } /* mail was switched off for the phone */
+      const r = ix.at[p], L = docOf(p), s = L ? sumOf(p, L) : ''; if (!Y.travels(p, { mail: mailOn() })) { if (page() ? r && !r.gone && (Y.travels(p) || Y.sample(p)) : L && Y.sample(p)) off.push(p); continue; } /* mail was switched off for the phone, or sample tasks went there up to 3.8 */
       if (r && st.old[p]) { if (st.old[p] === r.sum) continue; delete st.old[p]; } /* the collection knew better than this row */ if (r) delete st.via[p];
       if (twice[p]) { todo.push(p); continue; } if (r && L && r.sum === s) { settle(p, L, s); continue; } if (r && !L && st.seen[p] === '-' + r.sum) continue; if (r && r.gone && !L && page()) { if (Y.DOWN.includes(p) || /^(mail|news)\//.test(p)) { settle(p, null, '-' + r.sum); continue; } } if (!r && (!L || down(p) || st.seen[p] === '!' + s)) continue; todo.push(p);
     }
     todo.sort((a, b) => order(a) - order(b) || (a < b ? -1 : 1)); state.left = todo.length;
+    /* what this copy had and does not have any more, without a word about it in "deleted": Claude took it away, or it was lost */
+    const lost = new Set(!page() ? [] : todo.filter((p) => { const r = ix.at[p]; return r && !r.gone && r.page && had(p) && !docOf(p) && !G[p] && !Y.DOWN.includes(p) && !/^(mail|news)\//.test(p); }));
     for (let i = 0; i < todo.length || (i === 0 && off.length); i += PART * 2) {
       const part = todo.slice(i, i + PART * 2), need = []; for (const p of part) { if (ix.at[p]) need.push(ix.at[p].n); for (const x of twice[p] || []) need.push(x.n); }
       /* the rows, each with its own sum: it may have been written again since the short columns were read */
       const sp = spans(need, 3), got = {}; if (sp.length) { const V = page() || sp.length < 40 ? await C.read(sp.map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b)) : (await C.read(sp.slice(0, 40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))).concat(await C.read(sp.slice(40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))); sp.forEach(([a], k) => arr(V[k]).forEach((r, j) => { got[a + j] = arr(r); })); }
+      const whos = (p) => [ix.at[p]].concat(twice[p] || []).filter(Boolean).map((x) => cell((got[x.n] || [])[2])), byPage = (p) => whos(p).length > 0 && whos(p).every((w) => /^(page|run)/.test(w)), asks = (p, L, R) => page() && !!R && (L ? !!R.gone && byPage(p) : !!R.doc && (byPage(p) || Y.DOWN.includes(p) || /^(mail|news)\//.test(p)));
+      const live = await askDb(!page() ? [] : part.filter((p) => { const r = ix.at[p], w = whos(p); return r && asks(p, docOf(p), w.every((x) => / gone$/.test(x)) ? { gone: 1 } : docOf(p) ? null : { doc: 1 }); }));
       /* from here to the end of this block nothing waits: what is on screen now is what is joined */
       const E = gather(), list = E.list, put = [], add = [], now = D.nowISO(), take = (p, x) => { const r = got[x.n] || []; if (cell(r[0]) !== p) return undefined; return Y.read(cell(r[1]), r.slice(3)); };
-      const send = (p, x) => { const r = Y.row(p, x, who), L = (wrote[p] = arr(wrote[p]).filter((t) => t > Date.now() - 600000)); if (!r) { if (x.doc) st.seen[p] = '!' + Y.sumOf(p, x); return; } if (L.length >= 12) return; L.push(Date.now()); if (ix.at[p]) put.push([ix.at[p].n, r]); else add.push(r); };
+      const send = (p, x) => { const r = Y.row(p, x, who), many = often(p); if (!r) { if (x.doc) st.seen[p] = '!' + Y.sumOf(p, x); return; } if (many) return; wrote[p].push(Date.now()); if (ix.at[p]) put.push([ix.at[p].n, r]); else add.push(r); };
       for (const p of part) {
         const L = docOf(p), r = ix.at[p]; let R = r ? take(p, r) : null; if (R === undefined) { again = true; continue; } const broken = r && !R;
         for (const x of twice[p] || []) { const R2 = take(p, x); if (R2 === undefined) { again = true; continue; } R = Y.both(p, R, R2, now); put.push([x.n, Y.EMPTY]); }
         if (broken && !R) { if (L && !down(p)) send(p, { doc: L }); else { put.push([r.n, ['~' + p, '~?', '~' + who]]); st.seen[p] = '-?'; } continue; } /* changed by hand: a side that has a good copy writes it again, and one that has none says so in the sum */
-        const out = Y.step(p, L, R, { role: role(), gone: G[p], was: st.was[p], now, known: !!r && r.page, run: !!st.via[p] });
-        if (out.guess && !/^(mail|news)\//.test(p) && ++guess > 10) continue; /* so many at once were hardly taken away on purpose */
-        jot(E, p, out, L, R, now);
+        /* written by a page, or belongs to Claude alone: what this page shows and what the database says must be the same, else this page is behind and waits */
+        const ask = asks(p, L, R), gone = ask ? live.gone[p] : G[p]; if (ask) { if (live[p] === undefined) { again = true; continue; } if (live[p] !== !!L) continue; if (lost.size > 10 && lost.has(p) && !L && !gone) { st.seen[p] = '-' + r.sum; continue; } /* so many at once were hardly taken away on purpose: they stay on the phone */ }
+        const out = Y.step(p, L, R, { role: role(), gone, was: st.was[p], now, known: L ? byPage(p) : had(p) && byPage(p), run: !!st.via[p] });
+        if (out.behind) { if (often(p)) continue; /* written again, with a time after that row: a phone may have believed it */ const d = Object.assign({}, L, { me_at: D.isoOf(Math.max(Date.parse(now), Date.parse(R.gone)) + 1000), mine: isObj(L.mine) ? L.mine : {} }); list.push([p, d]); E.back.push(...Y.names(p, L)); send(p, { doc: d }); continue; }
+        jot(E, p, out, L, R);
         if (out.push) send(p, out.push); else if (twice[p]) send(p, out.set ? { doc: out.set } : R); if (!out.push && !out.set && !out.drop && !L && r) st.seen[p] = '-' + r.sum; if (out.drop && r) st.seen[p] = '-' + r.sum;
       }
-      if (i === 0) for (const p of off) send(p, { gone: now });
+      if (i === 0) for (const p of off) if (page()) send(p, { gone: now }); else list.push([p, null]);
       await store(E);
       if (put.length || add.length) {
         put.sort((a, b) => a[0] - b[0]); const W = []; for (const [k, r] of put) { const l = W[W.length - 1]; if (l && l.b === k - 1 && l.v.length < PART) { l.v.push(r); l.b = k; } else W.push({ a: k, b: k, v: [r] }); }
@@ -217,7 +230,7 @@
   const connect = async (typed) => {
     let L = typed ? [typed] : arr((await tool(GD, 'search_files', { query: "title contains 'DueDesk sync' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", orderBy: 'modifiedTime desc', pageSize: 10, excludeContentSnippets: true })).files).map((f) => f && f.id).filter(Boolean), other = 0; const pid = (S.app && S.app.sync && S.app.sync.page) || D.uid('d');
     for (const id of L) { let v = null; try { v = (await pageLine(id).read(['info!A1:A6']))[0].map((r) => (r && r[0]) || ''); } catch (e) { if (e.why !== 'lost' && e.why !== 'busy') throw e; continue; } if (v[0] !== Y.FORMAT) continue; const has = /^page (\S+)/.exec(cell(v[5])); if (has && has[1] !== pid && !typed) { other++; continue; }
-      await pageLine(id).write([['info!A6', [['~page ' + pid]]]]); await putApp({ id, page: pid, mail: !(S.app && S.app.sync && S.app.sync.mail === false), at: D.nowISO() }); on = false; D.syncStart(); st.ready = false; for (let i = 0; i < 6 && (i === 0 || (!state.k && !st.ready)); i++) await D.syncNow(); return id; }
+      filling = id; await pageLine(id).write([['info!A6', [['~page ' + pid + ' ' + D.nowISO()]]]]); await putApp({ id, page: pid, mail: !(S.app && S.app.sync && S.app.sync.mail === false), at: D.nowISO() }); on = false; D.syncStart(); st.ready = false; for (let i = 0; i < 6 && (i === 0 || (!state.k && !st.ready)); i++) await D.syncNow(); return id; }
     throw err(typed ? 'notsheet' : other ? 'taken' : 'none');
   };
   D.phoneDialog = function () {
