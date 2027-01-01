@@ -216,7 +216,7 @@
      One engine for the page and for the helper Claude runs, so a routine keeps opening for somebody who uses only the phone for months: the helper counts the dates itself.
      x is what it has to know of the place it runs in: today(), workdays(), workday(y), weekStart() and short(y), a day as it is written there. */
   const utc = (y) => new Date(y + 'T12:00:00Z'), iso = (d) => d.toISOString().slice(0, 10), pad2 = (n) => String(n).padStart(2, '0'), isDay = (y) => typeof y === 'string' && YMD.test(y), DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const addDays = (y, n) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + n); return iso(d); }, addMonths = (y, n) => { const d = utc(y.slice(0, 7) + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); }, monthEnd = (y) => addDays(addMonths(y, 1), -1), diff = (a, b) => Math.round((utc(b) - utc(a)) / 864e5), dow = (y) => utc(y).getUTCDay();
+  const addDays = (y, n) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + n); return iso(d); }, addMonths = (y, n) => { const d = utc(y.slice(0, 7) + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); }, monthEnd = (y) => addDays(addMonths(y, 1), -1), diff = (a, b) => Math.round((utc(b) - utc(a)) / 864e5), dow = (y) => utc(y).getUTCDay(), monthName = (y) => MONL[Number(y.slice(5, 7)) - 1] + ' ' + y.slice(0, 4);
   /* the name of a week, as D.weekKey has it (00-util.js says why it counts one more in 2027) */
   const weekKey = (y) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); const yr = d.getUTCFullYear(); return yr + '-W' + pad2(Math.ceil(((d - Date.UTC(yr, 0, 1)) / 864e5 + 1) / 7)); };
   const num = (v, d) => (isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d), uniq = (a) => Array.from(new Set(a)).sort((p, q) => p - q);
@@ -255,8 +255,13 @@
     /* the dates that follow from a routine */
     const moved = (y, s) => (s === 'prior' ? workBack(y) : s === 'next' ? workNext(y) : y);
     const back = (y, n, work) => { if (!work) return addDays(y, -n); let d = y; for (let i = 0; i < n; i++) d = workBack(addDays(d, -1)); return d; };
+    /* how many months one time of a routine is about: 12 once a year, 3 every quarter. Anything without an even step is about a month */
+    E.spanOf = (r) => { const m = r.months || [], n = r.unit === 'month' ? r.every : r.unit === 'year' ? 12 / m.length : 1; return Number.isInteger(n) && 12 % n === 0 && m.every((v, i) => v === m[0] + i * n) ? n : 1; };
     const label = function (r, y, covers) {
-      if (r.unit === 'month' || r.unit === 'year') { const ym = covers === 'closed' ? addMonths(y, r.unit === 'month' ? -r.every : -1) : y; if (r.unit === 'year' && r.months.length === 1 && covers !== 'closed') return y.slice(0, 4); return MONL[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4); }
+      if (r.unit === 'month' || r.unit === 'year') {
+        const n = E.spanOf(r), yr = Number(y.slice(0, 4)); if (covers !== 'closed') return n === 12 ? String(yr) : monthName(y); if (n === 12) return String(yr - 1); if (n === 1) return monthName(addMonths(y, -1));
+        const a = addMonths(y.slice(0, 5) + '01-01', (Math.ceil(Number(y.slice(5, 7)) / n) - 2) * n), z = addMonths(a, n - 1); return MONL[Number(a.slice(5, 7)) - 1] + ' to ' + monthName(z); /* the quarter before the one it is due in */
+      }
       if (r.unit === 'week' && r.days.length === 1) { const ws = addDays(y, -((dow(y) - x.weekStart() + 7) % 7)); return 'Week of ' + x.short(covers === 'closed' ? addDays(ws, -7) : ws); }
       return pretty(y);
     };
@@ -267,12 +272,12 @@
       for (let y = a, i = 0; y <= b && i < 2400; y = addDays(y, 1), i++) { if (s.until && y > s.until) break; if (!E.occursOn(r, y)) continue; const due = moved(y, sh); out.push({ key: occKey(r, y), on: y, due, opens: back(due, n, s.leadWorking), label: label(r, y, s.covers) }); }
       return out;
     };
-    /* the old schedules, day by day: the period(s) open on day T */
+    /* the old schedules, day by day: the period(s) open on day T. The name of a period follows the day it is due, its key the day it opens: tasks are stored under that key */
     E.periodsFor = function (r, T) {
       const out = [], fix = (due) => (r.weekend === 'keep' ? due : workBack(due)), mk = (key, lab, opens, due) => { due = fix(due); out.push({ key, label: lab, opens: opens > due ? due : opens, due }); };
       if (r.cadence === 'daily') { if (x.workday(T)) mk(T, pretty(T), T, T); }
-      else if (r.cadence === 'weekly') { const ws = addDays(T, -((dow(T) + 6) % 7)), od = (num(r.open_dow, 1) + 6) % 7, dd = (num(r.due_dow, 5) + 6) % 7; let opens = addDays(ws, od); if (opens > T) opens = addDays(opens, -7); const base = addDays(opens, -od); let due = addDays(base, dd); if (due < opens) due = addDays(due, 7); const cov = r.covers === 'closed' ? addDays(base, -7) : base; mk(weekKey(cov), 'Week of ' + x.short(cov), opens, due); }
-      else if (r.cadence === 'monthly') { const dayIn = (ym, n) => ym + '-' + pad2(Math.min(num(n, 1), len(ym + '-01'))); let ym = T.slice(0, 7), opens = dayIn(ym, r.open_day); if (opens > T) { ym = addMonths(ym + '-01', -1).slice(0, 7); opens = dayIn(ym, r.open_day); } let due = dayIn(ym, r.due_day); if (due < opens) due = dayIn(addMonths(ym + '-01', 1).slice(0, 7), r.due_day); const cov = r.covers === 'closed' ? addMonths(ym + '-01', -1).slice(0, 7) : ym; mk(cov, MONL[Number(cov.slice(5)) - 1] + ' ' + cov.slice(0, 4), opens, due); }
+      else if (r.cadence === 'weekly') { const ws = addDays(T, -((dow(T) + 6) % 7)), od = (num(r.open_dow, 1) + 6) % 7, dd = (num(r.due_dow, 5) + 6) % 7; let opens = addDays(ws, od); if (opens > T) opens = addDays(opens, -7); const base = addDays(opens, -od); let due = addDays(base, dd); if (due < opens) due = addDays(due, 7); const cl = r.covers === 'closed' ? 7 : 0; mk(weekKey(addDays(base, -cl)), 'Week of ' + x.short(addDays(due, -dd - cl)), opens, due); }
+      else if (r.cadence === 'monthly') { const dayIn = (ym, n) => ym + '-' + pad2(Math.min(num(n, 1), len(ym + '-01'))); let ym = T.slice(0, 7), opens = dayIn(ym, r.open_day); if (opens > T) { ym = addMonths(ym + '-01', -1).slice(0, 7); opens = dayIn(ym, r.open_day); } let due = dayIn(ym, r.due_day); if (due < opens) due = dayIn(addMonths(ym + '-01', 1).slice(0, 7), r.due_day); const cl = r.covers === 'closed' ? 1 : 0; mk(addMonths(ym + '-01', -cl).slice(0, 7), monthName(addMonths(due, -cl)), opens, due); }
       return out;
     };
     /* the next n due dates of any routine, from day T on */
@@ -289,17 +294,17 @@
     };
     return E;
   };
-  /* the same engine for data that was read from files: the days come from its own settings */
+  /* the same engine for data that was read from files: the days come from its own settings. Whether its owner writes 26 Dec or Dec 26 shows in the coming dates the page wrote down */
   M.datesOf = function (data, today) {
-    const C = (data && data.config) || {}, ws = isObj(C.workspace) ? C.workspace : {}, wd = uniq(arr(ws.workdays).map(Number).filter((n) => n >= 0 && n <= 6)), days = wd.length ? wd : [1, 2, 3, 4, 5], off = new Set(arr(C.holidays && C.holidays.items).map((h) => h && h.date));
-    return M.dates({ today: () => today, workdays: () => days, workday: (y) => days.includes(dow(y)) && !off.has(y), weekStart: () => ([0, 1, 6].includes(ws.weekStart) ? ws.weekStart : 1), short: (y) => Number(y.slice(8)) + ' ' + MONL[Number(y.slice(5, 7)) - 1].slice(0, 3) });
+    const C = (data && data.config) || {}, ws = isObj(C.workspace) ? C.workspace : {}, wd = uniq(arr(ws.workdays).map(Number).filter((n) => n >= 0 && n <= 6)), days = wd.length ? wd : [1, 2, 3, 4, 5], off = new Set(arr(C.holidays && C.holidays.items).map((h) => h && h.date)), us = Object.values((data && data.series) || {}).some((r) => arr(r && r.next).some((p) => / [A-Z][a-z]{2} \d{1,2}$/.test(str(p && p.label))));
+    return M.dates({ today: () => today, workdays: () => days, workday: (y) => days.includes(dow(y)) && !off.has(y), weekStart: () => ([0, 1, 6].includes(ws.weekStart) ? ws.weekStart : 1), short: (y) => { const m = MONL[Number(y.slice(5, 7)) - 1].slice(0, 3), d = Number(y.slice(8)); return us ? m + ' ' + d : d + ' ' + m; } });
   };
-  /* Routines due by today. It gives the same tasks as the page, so whichever comes first wins and the other finds them. A date the page wrote down in "next" keeps the page's way of writing it. */
+  /* Routines due by today. It gives the same tasks as the page, so whichever comes first wins and the other finds them. */
   M.openRoutines = function (data, today) {
     const T = (data && data.tasks) || {}, R = (data && data.series) || {}, del = data && data.meta && data.meta.deleted, list = Object.keys(T).map((id) => Object.assign({}, T[id], { id })), out = [], E = M.datesOf(data, today);
     for (const rid of Object.keys(R)) {
-      const r = Object.assign({}, R[rid], { id: rid }); if (!r.active) continue; const sk = r.key || rid, said = arr(r.next).filter((p) => isObj(p) && p.key);
-      for (let p of E.openOn(r, today)) { const id = 'R-' + sk + '-' + p.key, n = said.find((q) => q.key === p.key); if (n && n.label) p = Object.assign({}, p, { label: n.label }); if (T[id] || M.isGone(del, 'tasks/' + id) || list.some((t) => M.isPeriod(t, r, p))) continue; out.push({ path: 'tasks/' + id, op: 'set', data: M.routineTask(r, p) }); }
+      const r = Object.assign({}, R[rid], { id: rid }); if (!r.active) continue; const sk = r.key || rid;
+      for (const p of E.openOn(r, today)) { const id = 'R-' + sk + '-' + p.key; if (T[id] || M.isGone(del, 'tasks/' + id) || list.some((t) => M.isPeriod(t, r, p))) continue; out.push({ path: 'tasks/' + id, op: 'set', data: M.routineTask(r, p) }); }
     }
     return out;
   };

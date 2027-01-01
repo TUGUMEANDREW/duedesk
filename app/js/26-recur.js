@@ -13,7 +13,7 @@
   /* ---------- the dates ----------
      Which days a rule names and what follows from them stands in 05-merge.js, because the helper Claude runs counts the same dates. */
   const E = D.merge.dates({ today: () => D.TODAY, workdays: () => S.ws.workdays, workday: (y) => D.workday(y), weekStart: () => D.weekStartsOn, short: (y) => D.shortD(y) }), len = (y) => Number(D.monthEnd(y).slice(8));
-  for (const k of ['workBack', 'workNext', 'occursOn', 'cleanRule', 'shiftFor', 'occurrences', 'periodsFor', 'nextDue']) D[k] = E[k];
+  for (const k of ['workBack', 'workNext', 'occursOn', 'cleanRule', 'shiftFor', 'spanOf', 'occurrences', 'periodsFor', 'nextDue']) D[k] = E[k];
 
   /* ---------- in words ---------- */
   const inMonthText = (r) => (r.by === 'weekday' ? 'the ' + ORD[r.nth] + ' ' + D.DOWL[r.wd] : r.by === 'workday' ? 'the ' + (r.nwd === -1 ? 'last' : nth(r.nwd)) + ' working day' : 'the ' + list(r.dates.filter((x) => x !== -1).map(nth).concat(r.dates.includes(-1) ? ['last day'] : [])));
@@ -26,6 +26,8 @@
     if (r.months.length === 1) return y + ' on ' + (r.by === 'date' && r.dates.length === 1 && r.dates[0] !== -1 ? r.dates[0] + ' ' + ms[0] : inMonthText(r) + ' of ' + ms[0]);
     return (r.months.length === 4 && r.months.every((m, i) => m === r.months[0] + i * 3) ? 'Every quarter' : y) + ' on ' + inMonthText(r) + ' of ' + list(r.months.map((m) => D.MON[m - 1]));
   };
+  /* what the task is about, in the words of the editor: the same period that the task then names */
+  D.coverText = (r) => { const n = r.unit === 'week' ? 0 : D.spanOf(r), w = n === 0 ? 'week' : n === 12 ? 'year' : 'month'; return [['current', 'The ' + w + ' it is due in'], ['closed', n === 3 ? 'The quarter before' : n > 1 && n < 12 ? 'The ' + n + ' months before' : 'The ' + w + ' before']]; };
   D.cadence = function (r) {
     if (r.cadence === 'daily') return 'Every working day';
     if (r.cadence === 'weekly') return 'Every ' + D.DOWL[num(r.due_dow, 5)] + (num(r.open_dow, 1) === num(r.due_dow, 5) ? '' : ', appears ' + D.DOWL[num(r.open_dow, 1)]);
