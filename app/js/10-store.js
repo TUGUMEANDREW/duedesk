@@ -133,7 +133,7 @@
   const emit = () => { if (emitQ) return; emitQ = true; Promise.resolve().then(() => { emitQ = false; derive(); for (const f of subs) { try { f(); } catch (e) { console.error(e); } } }); };
 
   /* a date is a day. One that came with a time, for example from an update file, is that day in the owner's time zone (exactly midnight UTC is how some programs write a plain day); anything else counts as no date */
-  const dayIn = (v) => { const s = clean(v == null ? '' : v); if (!s || D.isYMD(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(s); return !m ? '' : /(Z|[+-]\d{2}:?\d{2})$/.test(s) && !/T00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/.test(s) && isFinite(Date.parse(s)) ? D.dayOf(s) : m[1]; };
+  const dayIn = (v) => { const s = clean(v == null ? '' : v); if (!s || D.isYMD(s)) return s; const m = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(s); return !m || !D.isYMD(m[1]) ? '' : /(Z|[+-]\d{2}:?\d{2})$/.test(s) && !/T00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/.test(s) && isFinite(Date.parse(s)) ? D.dayOf(s) : m[1]; };
   const DAYS = ['opens', 'due', 'deadline', 'opened', 'closed', 'snooze', 'due0'], days = (d) => { const o = {}; for (const k of DAYS) if (d[k] !== undefined) o[k] = dayIn(d[k]); return o; }, lines = (x) => arr(x).filter((l) => l && typeof l === 'object');
   const normTask = (id, d) => Object.assign({ title: '', source: 'mine', area: '', kind: 'action', status: 'open', priority: 'Normal', opens: '', due: '', deadline: '', period: '', series: '', key: '', who: '', next: '', opened: '', closed: '', closed_by: '', snooze: '', hint: '', cat: '', quad: '', bin: '', event: '', via: '', link: '', due0: '', pin: false, me_at: '', claude_at: '' },
     d, days(d), { id, log: lines(d.log), mail: arr(d.mail), subs: arr(d.subs).filter((x) => x && typeof x === 'object' && clean(x.t)), priority: D.PR[d.priority] != null ? d.priority : 'Normal', status: d.status === 'done' || d.status === 'dropped' ? d.status : 'open' });
@@ -461,7 +461,15 @@
   /* ---------- backup, import, a file for Claude ---------- */
   const isDocs = (x) => !!x && typeof x === 'object' && !Array.isArray(x), NOT_DATA = /^(procedure|helper)/;
   const dataOf = (obj) => (isDocs(obj) && isDocs(obj.data) ? obj.data : isDocs(obj) ? obj : null);
-  /* o.noDemo leaves the sample data out: a phone's own tasks on their way to the DueDesk inside Claude */
+  /* A file of DueDesk holds at least one document in a place that DueDesk has. "config" is in the files of many programs, so there the name of the document counts too */
+  D.isFile = (obj) => { const d = dataOf(obj), docs = (c) => (d && isDocs(d[c]) ? Object.keys(d[c]).filter((k) => isDocs(d[c][k])) : []); return !!d && ((obj.app === 'duedesk' && COLLS.some((c) => isDocs(d[c]))) || ['tasks', 'events', 'series', 'mail', 'news', 'alerts', 'inbox'].some((c) => docs(c).length) || docs('config').some((k) => ['workspace', 'categories', 'rules', 'holidays', 'additions'].includes(k))); };
+  /* What of a file can come in. An id is part of a path, so it holds no slash, and a few words belong to the language of this page itself. A day that does not exist is left out and its item comes in without it; an event is nothing without its day. left says what stayed out */
+  const usable = function (obj) {
+    const src = dataOf(obj) || {}, data = {}, left = [], note = (d, id, v) => left.push((v ? v + ' in ' : '') + '"' + (clean(d && d.title) || id).slice(0, 60) + '"');
+    for (const c of COLLS) { if (!isDocs(src[c])) continue; data[c] = {}; for (const id of Object.keys(src[c])) { const d = src[c][id]; if (!isDocs(d)) continue; if (id.includes('/') || id in {}) { note(d, id); continue; }
+      const x = (data[c][id] = JSON.parse(JSON.stringify(d))); for (const k of c === 'tasks' ? DAYS : c === 'events' || c === 'alerts' ? ['date', 'due'] : []) { const v = clean(x[k]); if (!v || dayIn(v)) continue; note(d, id, v.slice(0, 30)); delete x[k]; if (c === 'events' && !dayIn(x.start)) { delete data[c][id]; break; } } } }
+    return { data, left };
+  };
   D.exportAll = async function (o) { let data = JSON.parse(JSON.stringify(await D.db.all())); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k];
     if (o && o.noDemo) {
       data = M.withoutSample(data); if (data.config && data.config.workspace) data.config.workspace.demo = false;
@@ -471,20 +479,20 @@
   D.fileKind = (obj) => { const d = dataOf(obj); if (!d) return ''; if (obj.kind === 'backup' || obj.kind === 'update') return obj.kind; if (obj.kind) return 'update'; return isDocs(d.config) && isDocs(d.config.workspace) ? 'backup' : 'update'; };
   /* what an import would do, without doing it */
   D.planImport = async function (obj) {
-    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file');
+    if (!D.isFile(obj)) throw new Error('Not a DueDesk file'); const { data, left } = usable(obj);
     const base = await D.db.all(), P = M.plan(base, data, { kind: D.fileKind(obj), now: D.nowISO(), exported: String((obj && obj.exported) || ''), tz: D.tz }), sum = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
     let writes = P.writes; if (S.mode === 'local') { const old = new Set(M.stale(P.data, D.TODAY)); writes = writes.filter((w) => !old.has(w.path)); }
     const isNew = (w) => w.op === 'set' && !(base[w.path.split('/')[0]] || {})[w.path.slice(w.path.indexOf('/') + 1)], added = writes.filter(isNew);
-    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
+    return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), left, all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
   };
   D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '') + (r.maybe && r.maybe.length ? ' ' + plural(r.maybe.length, 'new task') + (r.maybe.length === 1 ? ' looks' : ' look') + ' like one you had, so both are here.' : '');
   /* mode "replace" puts a backup in the place of everything here (this device only); any other mode merges, and a merge never removes anything */
   D.importAll = async function (obj, mode) {
-    const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file'); if (D.synced() && mode !== 'own') { D.toast('This phone follows your DueDesk in Claude. Import the file there.', null, true); throw new Error('This phone follows DueDesk in Claude'); }
+    if (!D.isFile(obj)) throw new Error('Not a DueDesk file'); if (D.synced() && mode !== 'own') { D.toast('This phone follows your DueDesk in Claude. Import the file there.', null, true); throw new Error('This phone follows DueDesk in Claude'); }
     const was = S.mode === 'local' ? Object.assign({}, local.data) : null, undo = was ? async () => { local.write(COLLS, (d) => { for (const c of COLLS) d[c] = was[c] || {}; }); } : null;
     if (mode === 'replace' && S.mode === 'local') {
       if (D.fileKind(obj) !== 'backup') throw new Error('Only a backup can replace what is here');
-      let n = 0; const next = {}; for (const c of COLLS) { next[c] = {}; if (isDocs(data[c])) for (const id of Object.keys(data[c])) if (isDocs(data[c][id]) && !(c === 'config' && NOT_DATA.test(id))) { next[c][id] = JSON.parse(JSON.stringify(data[c][id])); n++; } }
+      let n = 0; const next = {}, { data } = usable(obj); for (const c of COLLS) { next[c] = {}; for (const id of Object.keys(data[c] || {})) if (!(c === 'config' && NOT_DATA.test(id))) { next[c][id] = data[c][id]; n++; } }
       local.write(COLLS, (d) => { for (const c of COLLS) d[c] = next[c]; });
       return { n, added: n, updated: 0, gone: 0, kept: 0, replaced: true, undo };
     }
@@ -503,7 +511,7 @@
     return { app: 'duedesk', kind: 'for-claude', version: 3, exported: D.nowISO(), read_me_first: D.BY_HAND || '', data };
   };
   /* the way out when the device is full: mail summaries older than a week, except those an open task needs */
-  D.freeSpace = function () { const old = M.stale(local.data, D.addDays(D.TODAY, 23)); try { if (old.length && D.synced()) D.syncLet(old); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
+  D.freeSpace = function () { const old = M.stale(local.data, D.TODAY, 7); try { if (old.length && D.synced()) D.syncLet(old); if (old.length) local.write(['mail', 'news'], (d) => { for (const p of old) { const [c, id] = local.split(p); delete d[c][id]; } }); D.toast(old.length ? plural(old.length, 'day') + ' of older summaries removed.' : 'There is nothing older than a week to remove.'); } catch (e) { failed(e); } };
   D.wipeLocal = function () { for (const c of COLLS) { local.data[c] = {}; try { localStorage.removeItem(LS + c); } catch (e) { /* ignore */ } } pull(); };
   D.WS_D = WS_D; D.CATS_D = CATS_D;
   derive();

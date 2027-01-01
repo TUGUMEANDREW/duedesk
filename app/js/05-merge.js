@@ -215,7 +215,7 @@
   /* ---------- the dates of a routine ----------
      One engine for the page and for the helper Claude runs, so a routine keeps opening for somebody who uses only the phone for months: the helper counts the dates itself.
      x is what it has to know of the place it runs in: today(), workdays(), workday(y), weekStart() and short(y), a day as it is written there. */
-  const utc = (y) => new Date(y + 'T12:00:00Z'), iso = (d) => d.toISOString().slice(0, 10), pad2 = (n) => String(n).padStart(2, '0'), isDay = (y) => typeof y === 'string' && YMD.test(y), DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const utc = (y) => new Date(y + 'T12:00:00Z'), iso = (d) => d.toISOString().slice(0, 10), pad2 = (n) => String(n).padStart(2, '0'), isDay = (y) => typeof y === 'string' && YMD.test(y) && utc(y).getUTCDate() === Number(y.slice(8)), DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const addDays = (y, n) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + n); return iso(d); }, addMonths = (y, n) => { const d = utc(y.slice(0, 7) + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); }, monthEnd = (y) => addDays(addMonths(y, 1), -1), diff = (a, b) => Math.round((utc(b) - utc(a)) / 864e5), dow = (y) => utc(y).getUTCDay(), monthName = (y) => MONL[Number(y.slice(5, 7)) - 1] + ' ' + y.slice(0, 4);
   /* the name of a week, as D.weekKey has it (00-util.js says why it counts one more in 2027) */
   const weekKey = (y) => { const d = utc(y); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); const yr = d.getUTCFullYear(); return yr + '-W' + pad2(Math.ceil(((d - Date.UTC(yr, 0, 1)) / 864e5 + 1) / 7)); };
@@ -558,11 +558,11 @@
     const was = new Set(M.doubles(before).map((x) => x.join('|'))); for (const x of M.doubles(after)) if (!was.has(x.join('|'))) out.push('tasks/' + x[0] + ' and tasks/' + x[1] + ' are the same routine and period');
     return out;
   };
-  /* mail summaries older than 30 days and newsletters older than 7 go, except mail an open task still points at. The messages themselves stay in the mailbox. */
-  M.stale = function (data, today) {
+  /* mail summaries older than 30 days (or than keep days) and newsletters older than 7 go, except mail an open task still points at. The messages themselves stay in the mailbox. */
+  M.stale = function (data, today, keep) {
     const age = (d) => (YMD.test(str(d)) ? (ms(today) - ms(d)) / 864e5 : 0), need = new Set(), D = (c) => (data && data[c]) || {}; for (const t of Object.values(D('tasks'))) if (t && (t.status === 'open' || !t.status)) for (const r of arr(t.mail)) need.add(String(r));
     const open = new Set(Object.keys(D('tasks')).filter((id) => D('tasks')[id] && (D('tasks')[id].status === 'open' || !D('tasks')[id].status)));
-    return Object.keys(D('mail')).filter((id) => age(D('mail')[id].date) > 30 && !arr(D('mail')[id].rows).some((r) => r && (need.has(String(r.id)) || open.has(r.task)))).map((id) => 'mail/' + id).concat(Object.keys(D('news')).filter((id) => age(D('news')[id].date || id) > 7).map((id) => 'news/' + id));
+    return Object.keys(D('mail')).filter((id) => age(D('mail')[id].date) > (keep || 30) && !arr(D('mail')[id].rows).some((r) => r && (need.has(String(r.id)) || open.has(r.task)))).map((id) => 'mail/' + id).concat(Object.keys(D('news')).filter((id) => age(D('news')[id].date || id) > 7).map((id) => 'news/' + id));
   };
   /* writes onto data, for a home that keeps everything in one object */
   M.apply = function (data, writes) { for (const w of writes) { const i = w.path.indexOf('/'), c = w.path.slice(0, i), id = w.path.slice(i + 1); data[c] = data[c] || {}; data[c][id] = w.op === 'set' ? copy(w.data) : Object.assign({}, data[c][id], copy(w.data)); } return data; };
