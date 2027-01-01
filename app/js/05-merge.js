@@ -268,7 +268,7 @@
     /* key = the date the rule names, before any move, so a holiday added later can never open the same task twice */
     const occKey = (r, y) => (r.by === 'workday' && r.unit !== 'week' && r.unit !== 'day' ? y.slice(0, 7) + '-w' + (r.nwd === -1 ? 'last' : r.nwd) : y);
     E.occurrences = function (s, a, b) {
-      const r = E.cleanRule(s.rule), sh = ['prior', 'next', 'keep'].includes(s.shift) ? s.shift : E.shiftFor(r), n = Math.max(0, Math.min(90, num(s.lead, 0))), out = [];
+      const r = E.cleanRule(isObj(s.rule) && !isDay(s.rule.from) && isDay(s.since) ? Object.assign({}, s.rule, { from: s.since }) : s.rule), sh = /* "every 2 weeks" has to count from a day that stays the same */ ['prior', 'next', 'keep'].includes(s.shift) ? s.shift : E.shiftFor(r), n = Math.max(0, Math.min(90, num(s.lead, 0))), out = [];
       for (let y = a, i = 0; y <= b && i < 2400; y = addDays(y, 1), i++) { if (s.until && y > s.until) break; if (!E.occursOn(r, y)) continue; const due = moved(y, sh); out.push({ key: occKey(r, y), on: y, due, opens: back(due, n, s.leadWorking), label: label(r, y, s.covers) }); }
       return out;
     };
@@ -277,7 +277,7 @@
       const out = [], fix = (due) => (r.weekend === 'keep' ? due : workBack(due)), mk = (key, lab, opens, due) => { due = fix(due); out.push({ key, label: lab, opens: opens > due ? due : opens, due }); };
       if (r.cadence === 'daily') { if (x.workday(T)) mk(T, pretty(T), T, T); }
       else if (r.cadence === 'weekly') { const ws = addDays(T, -((dow(T) + 6) % 7)), od = (num(r.open_dow, 1) + 6) % 7, dd = (num(r.due_dow, 5) + 6) % 7; let opens = addDays(ws, od); if (opens > T) opens = addDays(opens, -7); const base = addDays(opens, -od); let due = addDays(base, dd); if (due < opens) due = addDays(due, 7); const cl = r.covers === 'closed' ? 7 : 0; mk(weekKey(addDays(base, -cl)), 'Week of ' + x.short(addDays(due, -dd - cl)), opens, due); }
-      else if (r.cadence === 'monthly') { const dayIn = (ym, n) => ym + '-' + pad2(Math.min(num(n, 1), len(ym + '-01'))); let ym = T.slice(0, 7), opens = dayIn(ym, r.open_day); if (opens > T) { ym = addMonths(ym + '-01', -1).slice(0, 7); opens = dayIn(ym, r.open_day); } let due = dayIn(ym, r.due_day); if (due < opens) due = dayIn(addMonths(ym + '-01', 1).slice(0, 7), r.due_day); const cl = r.covers === 'closed' ? 1 : 0; mk(addMonths(ym + '-01', -cl).slice(0, 7), monthName(addMonths(due, -cl)), opens, due); }
+      else if (r.cadence === 'monthly') { const dayIn = (ym, n) => { const L = len(ym + '-01'), v = Math.round(num(n, 1)); return ym + '-' + pad2(v < 1 || v > L ? L : v); }; let ym = T.slice(0, 7), opens = dayIn(ym, r.open_day); if (opens > T) { ym = addMonths(ym + '-01', -1).slice(0, 7); opens = dayIn(ym, r.open_day); } let due = dayIn(ym, r.due_day); if (due < opens) due = dayIn(addMonths(ym + '-01', 1).slice(0, 7), r.due_day); const cl = r.covers === 'closed' ? 1 : 0; mk(addMonths(ym + '-01', -cl).slice(0, 7), monthName(addMonths(due, -cl)), opens, due); }
       return out;
     };
     /* the next n due dates of any routine, from day T on */
