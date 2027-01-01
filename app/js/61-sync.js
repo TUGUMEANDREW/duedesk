@@ -153,12 +153,12 @@
   };
 
   /* ---------- the phone: sign in, make the sheet, show the last step ---------- */
-  const ownN = () => S.tasks.filter((t) => t.id.indexOf('demo-') !== 0 && String(t.series || '').indexOf('demo-') !== 0 && t.status === 'open').length;
+  const ownN = () => S.tasks.filter((t) => !D.isDemo('tasks', t) && t.status === 'open').length;
   /* What was typed on this phone before is kept aside, once for each time it was set up. What came from Claude the last time and was not touched since is not the phone's own */
   const LAST = 'cairn.sync.last', readJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const own = () => { const L = arr(readJ(OWN)).filter((x) => isObj(x) && isObj(x.data)); return L.length ? { L, n: L.reduce((a, x) => a + (x.n || 0), 0) } : null; };
   const keepOwn = () => {
-    const seen = readJ(LAST) || {}, all = docs(), data = {}; let k = 0, n = 0; for (const c of Object.keys(all)) { data[c] = {}; for (const id of Object.keys(all[c] || {})) { const p = c + '/' + id, d = all[c][id]; if (seen[p] && seen[p] === sumOf(p, d)) continue; if (id.indexOf('demo-') === 0 || String((d && d.series) || '').indexOf('demo-') === 0) continue; data[c][id] = d; if (['tasks', 'events', 'series'].includes(c)) k++; if (c === 'tasks' && (!d.status || d.status === 'open')) n++; } }
+    const seen = readJ(LAST) || {}, all = docs(), data = {}; let k = 0, n = 0; for (const c of Object.keys(all)) { data[c] = {}; for (const id of Object.keys(all[c] || {})) { const p = c + '/' + id, d = all[c][id]; if (seen[p] && seen[p] === sumOf(p, d)) continue; if (D.isDemo(c, Object.assign({}, d, { id }))) continue; data[c][id] = d; if (['tasks', 'events', 'series'].includes(c)) k++; if (c === 'tasks' && (!d.status || d.status === 'open')) n++; } }
     if (k) localStorage.setItem(OWN, JSON.stringify((own() || { L: [] }).L.concat([{ at: D.TODAY, n, data }])));
   };
   const begin = async (sheet) => { if (P.sync !== sheet) { try { keepOwn(); } catch (e) { throw err('full'); } D.wipeLocal(); D.savePrefs({ sync: sheet }); on = false; } if (D.linkHome) D.linkHome(); D.syncStart(); D.render(); };

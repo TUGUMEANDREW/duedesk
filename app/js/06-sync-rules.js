@@ -16,7 +16,7 @@
     Y.DOWN = ['config/workspace', 'config/categories', 'config/rules', 'config/holidays', 'config/logo', 'meta/review', 'meta/weather', 'stats/weeks']; Y.COLLS = BOTH.concat(MAIL, ['config', 'meta', 'stats']);
     const coll = (p) => p.slice(0, p.indexOf('/')), down = (p) => Y.DOWN.includes(p);
     /* sample data never travels; mail summaries only when the owner wants them there */
-    Y.travels = (path, o) => { const c = coll(path); return path.indexOf('/demo-') < 0 && (BOTH.includes(c) || down(path) || (MAIL.includes(c) && !(o && o.mail === false))); };
+    Y.travels = (path, o) => { const c = coll(path); return !M.samplePath(path) && (BOTH.includes(c) || down(path) || (MAIL.includes(c) && !(o && o.mail === false))); };
 
     /* ---------- one text for one content ---------- */
     const order = (x) => (Array.isArray(x) ? x.map(order) : isObj(x) ? Object.keys(x).sort().reduce((o, k) => { if (x[k] !== undefined) o[k] = order(x[k]); return o; }, {}) : x);

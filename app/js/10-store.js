@@ -332,7 +332,11 @@
   /* What the owner deletes or renames is remembered in meta/deleted, so neither a refresh nor an old file brings it back. */
   const readDel = async () => { if (S.mode === 'claude') { try { const s = await cdb.doc('meta/deleted').get(); return s.exists ? s.data() : {}; } catch (e) { if (!S.loaded['meta/deleted']) throw e; return S.deleted || {}; } } return (local.data.meta || {}).deleted || {}; };
   const editDel = async (fn) => { const cur = await readDel(), next = fn(cur); if (!M.util.same(cur, next)) await D.db.set('meta/deleted', next); };
-  const bury = (paths) => { const L = paths.filter((p) => p.indexOf('/demo-') < 0); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
+  /* is this item of the store sample data? And is there anything here that is not? */
+  const serOf = (s) => S.series.find((r) => r.id === s || r.key === s), COLL_OF = { tasks: 'tasks', events: 'events', series: 'series', mail: 'mailDocs', news: 'news', alerts: 'alerts' };
+  D.isDemo = (c, x) => !!x && M.isSample(c, x.id, x, serOf);
+  D.hasOwn = () => Object.keys(COLL_OF).some((c) => S[COLL_OF[c]].some((x) => !D.isDemo(c, x))) || !!(S.review && !S.review.demo);
+  const bury = (paths) => { const L = paths.filter((p) => { const i = p.indexOf('/'), c = p.slice(0, i), id = p.slice(i + 1); return !M.isSample(c, id, (S[COLL_OF[c]] || []).find((x) => x.id === id), serOf); }); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
   const unbury = (paths) => editDel((d) => M.unbury(d, paths));
   /* brought back after a deletion: while two copies are in step it needs a time after that deletion, else the other copy deletes it again */
   const again = (doc) => (D.syncOn() ? Object.assign({}, doc, { me_at: D.isoOf ? D.isoOf(Date.now() + 1000) : D.nowISO() }) : doc), drop = async (path) => { if (D.syncOn()) await bury([path]); await D.db.del(path); };
@@ -398,7 +402,7 @@
   };
   A.unpatchMailRow = (row, was, wrote, msg) => { const doc = S.mailDocs.find((d) => d.id === row.docId), live = doc && arr(doc.rows).find((r) => r.id === row.id), p = live && back(was, Array.isArray(wrote) ? Object.fromEntries(wrote.map((k) => [k, live[k]])) : wrote, live); if (!doc) return Promise.resolve(false); if (!p) { D.toast(LATER); return Promise.resolve(false); } delete p.me_at; for (const k of Object.keys(p.mine)) if (!p.mine[k]) delete p.mine[k]; return save(() => D.db.update('mail/' + doc.id, { rows: arr(doc.rows).map((r) => (r.id === row.id ? Object.assign({}, r, p) : r)) }), msg); };
   A.patchSeries = (r, patch, msg) => save(() => D.db.update('series/' + r.id, stamp(r, patch)), msg);
-  A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || uid('s'); const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(Object.assign({ active: true }, f)))), 'Routine added'); };
+  A.addSeries = (f) => { const id = D.lc(f.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').replace(/^demo-/, 'my-demo-').slice(0, 40) || uid('s'); /* an id that begins with demo- is sample data to 3.8.2 */ const sid = S.series.some((x) => x.id === id) || M.isGone(S.deleted, 'series/' + id) ? id + '-' + Date.now().toString(36) : id; return save(() => D.db.set('series/' + sid, Object.assign({ key: sid, active: true, suggested: false, last_done: '', cadence: 'weekly', open_dow: 1, due_dow: 5, open_day: 1, due_day: 5, covers: 'closed', weekend: 'prior', area: '', cat: '', priority: 'Normal', who: '', note: '', match: '' }, f, own(Object.assign({ active: true }, f)))), 'Routine added'); };
   A.delSeries = (r) => { const was = bare(r), path = 'series/' + r.id, all = r.key && r.key !== r.id ? [path, 'series/' + r.key] : [path]; return save(async () => { await bury(all); await D.db.del(path); }, r.suggested && !r.active ? 'It will not be suggested again' : 'Routine deleted', () => save(async () => { await D.db.set(path, again(was)); await unbury(all); }, 'Routine restored')); };
   const goneNow = (was, now) => ({ out: was.filter((x) => x && !now.includes(x)), back: now.filter((x) => x && !was.includes(x)) });
   /* a list in the settings: the screen follows at once, so the next change starts from this one, and goes back when it could not be stored */
@@ -458,10 +462,9 @@
   const isDocs = (x) => !!x && typeof x === 'object' && !Array.isArray(x), NOT_DATA = /^(procedure|helper)/;
   const dataOf = (obj) => (isDocs(obj) && isDocs(obj.data) ? obj.data : isDocs(obj) ? obj : null);
   /* o.noDemo leaves the sample data out: a phone's own tasks on their way to the DueDesk inside Claude */
-  D.exportAll = async function (o) { const data = JSON.parse(JSON.stringify(await D.db.all())); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k];
+  D.exportAll = async function (o) { let data = JSON.parse(JSON.stringify(await D.db.all())); for (const k of Object.keys(data.config || {})) if (NOT_DATA.test(k)) delete data.config[k];
     if (o && o.noDemo) {
-      for (const c of Object.keys(data)) for (const id of Object.keys(data[c] || {})) if (id.indexOf('demo-') === 0 || (c === 'tasks' && String(data[c][id].series).indexOf('demo-') === 0) || (c !== 'config' && data[c][id] && data[c][id].demo)) delete data[c][id];
-      const cfg = data.config || {}; for (const k of ['rules', 'holidays']) if (cfg[k] && Array.isArray(cfg[k].items)) cfg[k].items = cfg[k].items.filter((x) => !x || !x.demo); if (cfg.workspace) cfg.workspace.demo = false;
+      data = M.withoutSample(data); if (data.config && data.config.workspace) data.config.workspace.demo = false;
     }
     return { app: 'duedesk', kind: 'backup', version: 3, exported: D.nowISO(), data }; };
   /* A backup holds a whole DueDesk; an update from Claude holds only what a review found. Files from before 3.1 do not say which, but only a backup has the workspace in it. */
@@ -474,7 +477,7 @@
     const isNew = (w) => w.op === 'set' && !(base[w.path.split('/')[0]] || {})[w.path.slice(w.path.indexOf('/') + 1)], added = writes.filter(isNew);
     return { writes, n: writes.length, added: added.length, updated: writes.length - added.length, tasks: added.filter((w) => w.path.indexOf('tasks/') === 0).length, same: P.stats.same, kept: P.stats.kept.length, gone: P.stats.deleted.length, joined: P.stats.joined.length, maybe: P.stats.maybe.map((x) => x.title), all: sum(P.stats.added) + sum(P.stats.updated) + P.stats.same };
   };
-  D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '');
+  D.importSays = (r) => (r.replaced ? plural(r.n, 'item') + ' loaded from the backup.' : r.n ? [r.added ? r.added + ' added' : '', r.updated ? r.updated + ' updated' : ''].filter(Boolean).join(', ') + '.' : 'Nothing new. Everything in this file is already here.') + (r.gone ? ' ' + plural(r.gone, 'item') + ' you deleted stayed out.' : '') + (r.kept ? ' Your own changes were kept.' : '') + (r.maybe && r.maybe.length ? ' ' + plural(r.maybe.length, 'new task') + (r.maybe.length === 1 ? ' looks' : ' look') + ' like one you had, so both are here.' : '');
   /* mode "replace" puts a backup in the place of everything here (this device only); any other mode merges, and a merge never removes anything */
   D.importAll = async function (obj, mode) {
     const data = dataOf(obj); if (!data) throw new Error('Not a DueDesk file'); if (D.synced() && mode !== 'own') { D.toast('This phone follows your DueDesk in Claude. Import the file there.', null, true); throw new Error('This phone follows DueDesk in Claude'); }
@@ -492,11 +495,11 @@
   /* The installed copy cannot be reached by Claude, so it hands over one file: what is open, what was closed lately, 30 days of mail,
      the owner's rules and messages, and the instructions Claude follows (14-procedure). The answer comes back as an update file. */
   D.fileForClaude = async function () {
-    const all = await D.db.all(), T = D.TODAY, day = (x) => String(x || '').slice(0, 10), pick = (c, f) => { const o = {}; for (const id of Object.keys(all[c] || {})) if (f(all[c][id], id)) o[id] = all[c][id]; return o; }, ws = Object.assign({}, (all.config || {}).workspace);
+    const all = M.withoutSample(await D.db.all()), T = D.TODAY, day = (x) => String(x || '').slice(0, 10), pick = (c, f) => { const o = {}; for (const id of Object.keys(all[c] || {})) if (f(all[c][id], id)) o[id] = all[c][id]; return o; }, ws = Object.assign({}, (all.config || {}).workspace);
     const cfg = {}; for (const k of ['rules', 'categories', 'holidays', 'additions']) if ((all.config || {})[k]) cfg[k] = all.config[k];
     cfg.workspace = { name: ws.name, owner: ws.owner, tz: D.tz, spaces: S.ws.spaces, accounts: S.ws.accounts, workdays: S.ws.workdays };
     if (!cfg.categories) cfg.categories = { items: S.catNames.map((n) => ({ name: n, about: S.catAbout[n] || '' })) };
-    const data = { tasks: pick('tasks', (t, id) => id.indexOf('demo-') !== 0 && (!t.status || t.status === 'open' || day(t.closed) >= D.addDays(T, -60))), events: pick('events', (e) => day(e.date || e.start) >= D.addDays(T, -7)), series: all.series || {}, mail: pick('mail', (m) => day(m.date) >= D.addDays(T, -30)), alerts: pick('alerts', (a) => a.status !== 'resolved' || day(a.date) >= D.addDays(T, -30)), inbox: all.inbox || {}, config: cfg, meta: { review: (all.meta || {}).review || {}, deleted: (all.meta || {}).deleted || {} } };
+    const data = { tasks: pick('tasks', (t) => (!t.status || t.status === 'open' || day(t.closed) >= D.addDays(T, -60))), events: pick('events', (e) => day(e.date || e.start) >= D.addDays(T, -7)), series: all.series || {}, mail: pick('mail', (m) => day(m.date) >= D.addDays(T, -30)), alerts: pick('alerts', (a) => a.status !== 'resolved' || day(a.date) >= D.addDays(T, -30)), inbox: all.inbox || {}, config: cfg, meta: { review: (all.meta || {}).review || {}, deleted: (all.meta || {}).deleted || {} } };
     return { app: 'duedesk', kind: 'for-claude', version: 3, exported: D.nowISO(), read_me_first: D.BY_HAND || '', data };
   };
   /* the way out when the device is full: mail summaries older than a week, except those an open task needs */

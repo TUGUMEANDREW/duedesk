@@ -84,6 +84,25 @@
     return mine;
   };
 
+  /* ---------- sample data ----------
+     The sample carries a mark of its own, demo: true. Up to 3.8.2 only its ids told: they begin with "demo-". A routine gets its id from its title, so there
+     "Demo for the client" looked like sample too: an old routine is sample only under one of these four ids, and not when its own title makes that id. */
+  const SAMPLE = { 'demo-weekly-report': 'Weekly sales report', 'demo-monthly-statement': 'Monthly statement to Accounts', 'demo-timesheet': 'Submit the timesheet', 'demo-backup-check': 'Check that the weekly backup ran' };
+  const slug = (t) => str(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'routine';
+  /* ser(name): the routine of that name, for a task that one opened */
+  M.isSample = function (c, id, d, ser) {
+    if (isObj(d) && d.demo) return true; const k = str(id); if (c === 'series') return !!SAMPLE[k] && slug(d && d.title) !== k; if (/^(tasks|events|mail|news|alerts)$/.test(c) && k.indexOf('demo-') === 0) return true;
+    const s = c === 'tasks' && isObj(d) ? str(d.series) : '', r = s && ser ? ser(s) : null; return !!SAMPLE[s] && (r ? M.isSample('series', s, r) : str(d.title) === SAMPLE[s]);
+  };
+  /* the same by the path alone */
+  M.samplePath = (p) => { const m = /^(\w+)\/(.+)$/.exec(str(p)); if (!m) return false; const r = /^R-(demo-.+)$/.exec(m[2]); return m[1] === 'series' ? !!SAMPLE[m[2]] : /^(tasks|events|mail|news|alerts)$/.test(m[1]) && (m[2].indexOf('demo-') === 0 || (!!r && Object.keys(SAMPLE).some((k) => r[1].indexOf(k + '-') === 0))); };
+  /* the data as if the sample were not there. The sample of 3.8.2 also left New Year's Day behind, as the only holiday */
+  M.withoutSample = function (data) {
+    const out = {}, R = (data && data.series) || {}, ser = (s) => R[s] || Object.keys(R).map((k) => R[k]).find((r) => isObj(r) && r.key === s); for (const c of Object.keys(data || {})) { out[c] = {}; for (const id of Object.keys(data[c] || {})) { const d = data[c][id]; if (c !== 'config' && M.isSample(c, id, d, ser)) continue; out[c][id] = d; } }
+    const C = out.config || {}, h = C.holidays, only = h && arr(h.items).length === 1 ? h.items[0] : null; if (only && str(only.name) === 'New Year\'s Day' && !str(h.source) && /-01-01$/.test(str(only.date))) delete C.holidays; for (const k of ['rules', 'holidays']) if (C[k] && arr(C[k].items).some((x) => x && x.demo)) C[k] = Object.assign({}, C[k], { items: C[k].items.filter((x) => !(x && x.demo)) });
+    return out;
+  };
+
   /* ---------- notes and history ---------- */
   const lineKey = (l) => (isObj(l) ? str(l.d) + '|' + str(l.by || '') + '|' + norm(l.t) : '|' + norm(l));
   M.lineKey = lineKey;
@@ -192,7 +211,7 @@
     if (t) return shut(t); if (!YMD.test(str(a.due)) || a.due >= today) return false; return !(arr(a.mail).length && Object.keys(T).some((k) => isObj(T[k]) && !shut(T[k]) && hit(T[k].mail, a.mail)));
   };
   /* the task a routine opens for one period; the page and the helper make the same one */
-  M.routineTask = (r, p) => { const sk = r.key || r.id; return { title: r.title, source: 'routine', area: r.area || '', kind: 'action', status: 'open', priority: r.priority || 'Normal', opens: p.opens, due: p.due, deadline: '', period: p.label || '', series: sk, key: sk + '-' + p.key, who: r.who || '', next: M.routineNote(r), log: [], mail: [], opened: p.opens, closed: '', closed_by: '', snooze: '', hint: '', cat: r.cat || '', quad: '', bin: '', event: '', me_at: '', claude_at: '' }; };
+  M.routineTask = (r, p) => { const sk = r.key || r.id; return Object.assign(r.demo ? { demo: true } : {}, { title: r.title, source: 'routine', area: r.area || '', kind: 'action', status: 'open', priority: r.priority || 'Normal', opens: p.opens, due: p.due, deadline: '', period: p.label || '', series: sk, key: sk + '-' + p.key, who: r.who || '', next: M.routineNote(r), log: [], mail: [], opened: p.opens, closed: '', closed_by: '', snooze: '', hint: '', cat: r.cat || '', quad: '', bin: '', event: '', me_at: '', claude_at: '' }); };
   /* Routines due by today, from the dates the page left in "next". It gives the same tasks as the page, so whichever comes first wins and the other finds them. */
   M.openRoutines = function (data, today) {
     const T = (data && data.tasks) || {}, R = (data && data.series) || {}, del = data && data.meta && data.meta.deleted, list = Object.keys(T).map((id) => Object.assign({}, T[id], { id })), out = [];
@@ -289,6 +308,7 @@
     const del = isObj(B('meta').deleted) ? B('meta').deleted : {}, alias = isObj(del.alias) ? del.alias : {}, gone = (p) => M.isGone(del, p), o = { exported: opt.exported };
     const live = {}; /* what each collection will hold, so two incoming documents are checked against each other too */
     for (const c of M.COLLS) live[c] = Object.assign({}, B(c));
+    const sample = (c, id, d) => M.isSample(c, id, d, (s) => live.series[s] || I('series')[s]); /* sample data meets nothing but itself: it is not joined to real work, in either direction */
     const add = (c, id, d) => { const doc = copy(d); delete doc.id; for (const k of Object.keys(doc)) if (doc[k] === null) doc[k] = ''; writes.push({ path: c + '/' + id, op: 'set', data: doc }); wrote.set(c + '/' + id, writes[writes.length - 1]); live[c][id] = doc; bump(stats.added, c); };
     const change = (c, id, patch) => { if (!Object.keys(patch).length) { stats.same++; return; } const w = wrote.get(c + '/' + id); if (w) Object.assign(w.data, patch); else { writes.push({ path: c + '/' + id, op: 'merge', data: patch }); wrote.set(c + '/' + id, writes[writes.length - 1]); bump(stats.updated, c); } live[c][id] = Object.assign({}, live[c][id], patch); };
 
@@ -299,7 +319,7 @@
     const rowMap = {}, dayMap = {};
     for (const id of Object.keys(I('mail'))) {
       const d = I('mail')[id]; if (!isObj(d)) continue; let to = id;
-      if (!live.mail[id] && d.box && d.date) { const hitId = Object.keys(live.mail).find((k) => live.mail[k].box === d.box && live.mail[k].date === d.date); if (hitId) to = hitId; else if (FRESH.test(id)) to = d.date + '_' + d.box; }
+      if (!live.mail[id] && d.box && d.date && !sample('mail', id, d)) { const hitId = Object.keys(live.mail).find((k) => live.mail[k].box === d.box && live.mail[k].date === d.date && !sample('mail', k, live.mail[k])); if (hitId) to = hitId; else if (FRESH.test(id)) to = d.date + '_' + d.box; }
       dayMap[id] = to; const have = arr(live.mail[to] && live.mail[to].rows), ids = new Set(have.map((r) => String(r.id)));
       d.rows = arr(d.rows).filter(isObj).map((r, n) => { const rid = str(r.id) || to + '#' + (n + 1), old = have.find((x) => String(x.id) === rid); let nid = rid;
         if (!old || rowClash(old, r)) { const twin = have.find((x) => sameRow(x, r)); if (twin) nid = String(twin.id); else if (old) { for (let i = 2; ids.has(nid); i++) nid = rid + '-' + i; stats.renumbered.push(rid + ' is now ' + nid); } }
@@ -314,10 +334,10 @@
     for (const k in live.tasks) for (const r of arr(live.tasks[k].mail)) if (!rowTask[r] || !live.tasks[rowTask[r]]) rowTask[r] = k;
     /* a new task without the day it was found: a file from Claude is of today. Without it, a new request about work that is closed would count as the closed work */
     if (opt.kind === 'update') { const day = YMD.test(str(opt.exported).slice(0, 10)) ? str(opt.exported).slice(0, 10) : today; for (const id of ids) if (!live.tasks[id] && !str(T[id].opened) && day) T[id].opened = day; }
-    for (const id of ids) { const t = T[id]; if (t.mail !== undefined) t.mail = refs(t.mail); if (live.tasks[id] && !FRESH.test(id) && !clash(id, live.tasks[id], t)) { taskMap[id] = id; used.add(id); } }
+    for (const id of ids) { const t = T[id]; if (t.mail !== undefined) t.mail = refs(t.mail); if ((sample('tasks', id, t) && !FRESH.test(id)) || (live.tasks[id] && !FRESH.test(id) && !clash(id, live.tasks[id], t))) { taskMap[id] = id; used.add(id); } }
     const named = new Set(used); /* tasks the file calls by their own id: whoever made it knows them, so a new one beside them is meant */
     const serOf = {}; for (const src of [I('series'), live.series]) for (const k of Object.keys(src)) if (isObj(src[k])) { if (str(src[k].key)) serOf[str(src[k].key)] = k; serOf[k] = k; } const canon = (x) => serOf[x] || x;
-    const loose = ids.filter((id) => !taskMap[id]), index = Object.keys(live.tasks).map((k) => withId(k, live.tasks[k])), byId = new Map(index.map((x) => [x.id, x]));
+    const loose = ids.filter((id) => !taskMap[id]), index = Object.keys(live.tasks).filter((k) => !sample('tasks', k, live.tasks[k])).map((k) => withId(k, live.tasks[k])), byId = new Map(index.map((x) => [x.id, x]));
     /* what the mail rows say about a task: its conversations, who wrote, and when */
     const rowOf = {}, rowsOf = {}; for (const src of [live.mail, I('mail')]) for (const m of Object.values(src)) for (const r of arr(m && m.rows)) if (isObj(r)) rowOf[r.id] = Object.assign({}, rowOf[r.id], r, { day: str(m.date) });
     for (const r in rowTask) (rowsOf[rowTask[r]] = rowsOf[rowTask[r]] || []).push(r);
@@ -354,17 +374,17 @@
     /* events, routines, alerts: the same question */
     const eventMap = {}, E = I('events'), usedE = new Set(), takenE = new Set(Object.keys(live.events).concat(Object.keys(E), buried('events')));
     if (opt.kind !== 'backup') for (const id of Object.keys(E)) if (isObj(E[id])) M.placeTimes(E[id], opt.tz, live.events[id] && live.events[id].date);
-    for (const id of Object.keys(E)) { const e = E[id], isNew = FRESH.test(id); if (!isObj(e)) continue; if (live.events[id] && !isNew) { eventMap[id] = id; usedE.add(id); continue; } const m = Object.keys(live.events).find((k) => { const x = live.events[k]; return !usedE.has(k) && (hit(x.gids, e.gids) || (norm(x.title) && norm(x.title) === norm(e.title) && x.date === e.date && (sameStart(x, e) || x.all_day || e.all_day))); }); eventMap[id] = m || (isNew ? freeId(id, takenE, 'E') : id); takenE.add(eventMap[id]); if (m) { usedE.add(m); if (opt.kind !== 'backup' && !str(e.date)) M.placeTimes(e, opt.tz, live.events[m].date); } }
+    for (const id of Object.keys(E)) { const e = E[id], isNew = FRESH.test(id); if (!isObj(e)) continue; if (!isNew && (live.events[id] || sample('events', id, e))) { eventMap[id] = id; usedE.add(id); continue; } const m = Object.keys(live.events).find((k) => { const x = live.events[k]; return !usedE.has(k) && !sample('events', k, x) && (hit(x.gids, e.gids) || (norm(x.title) && norm(x.title) === norm(e.title) && x.date === e.date && (sameStart(x, e) || x.all_day || e.all_day))); }); eventMap[id] = m || (isNew ? freeId(id, takenE, 'E') : id); takenE.add(eventMap[id]); if (m) { usedE.add(m); if (opt.kind !== 'backup' && !str(e.date)) M.placeTimes(e, opt.tz, live.events[m].date); } }
     /* "new-1" is the first new thing of one file, not a name: a routine proposed under it is found by its title, and gets an id made of its title */
-    const R = I('series'), serMap = {}, takenS = new Set(Object.keys(live.series).concat(Object.keys(R))), slug = (t) => str(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'routine';
-    for (const id of Object.keys(R)) { const r = R[id], isNew = FRESH.test(id); if (!isObj(r)) continue; if (FRESH.test(str(r.key))) delete r.key; serMap[id] = live.series[id] && !isNew ? id : Object.keys(live.series).find((k) => { const x = live.series[k]; return (str(r.key) && (x.key === r.key || k === r.key)) || (!isNew && x.key === id) || (norm(x.title) && norm(x.title) === norm(r.title)); }) || (!isNew ? id : takenS.has(slug(r.title)) ? freeId(slug(r.title), takenS, 'S') : slug(r.title)); takenS.add(serMap[id]); if (isNew && !live.series[serMap[id]] && !str(r.key)) r.key = serMap[id]; }
+    const R = I('series'), serMap = {}, takenS = new Set(Object.keys(live.series).concat(Object.keys(R))), name = (t) => slug(t).replace(/^demo-/, 'my-demo-');
+    for (const id of Object.keys(R)) { const r = R[id], isNew = FRESH.test(id); if (!isObj(r)) continue; if (FRESH.test(str(r.key))) delete r.key; serMap[id] = !isNew && (live.series[id] || sample('series', id, r)) ? id : Object.keys(live.series).find((k) => { const x = live.series[k]; return !sample('series', k, x) && ((str(r.key) && (x.key === r.key || k === r.key)) || (!isNew && x.key === id) || (norm(x.title) && norm(x.title) === norm(r.title))); }) || (!isNew ? id : takenS.has(name(r.title)) ? freeId(name(r.title), takenS, 'S') : name(r.title)); takenS.add(serMap[id]); if (isNew && !live.series[serMap[id]] && !str(r.key)) r.key = serMap[id]; }
     for (const id of ids) if (FRESH.test(str(T[id].series)) && serMap[T[id].series]) T[id].series = serMap[T[id].series];
     const deadSeries = (t) => { const s = str(t.series); if (!s) return ''; if (Object.keys(live.series).some((k) => k === s || live.series[k].key === s)) return ''; return gone('series/' + s) ? del.ids['series/' + s] : ''; };
     /* A last day has one alert, however often a reminder comes: the same task, or the same words or mail, and the same day. On a task with an open alert a new day moves it. */
     const sameAlert = (x, a) => { const words = !!norm(x.title) && norm(x.title) === norm(a.title); if ((str(x.mail) && str(x.mail) === str(a.mail) && x.type === a.type) || (words && x.date === a.date)) return true; if (x.type !== 'deadline' || a.type !== 'deadline' || (x.due === a.due && apartBy(x.title, a.title))) return false;
       const task = str(a.task) && str(x.task) === (taskMap[str(a.task)] || str(a.task)), day = !!str(a.due) && x.due === a.due; return day ? !!task || words : !!task && x.status !== 'resolved' && !!str(a.due); };
     const alertMap = {}, usedA = new Set(), L = I('alerts'), takenA = new Set(Object.keys(live.alerts).concat(Object.keys(L), buried('alerts')));
-    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (live.alerts[id] && !FRESH.test(id) && !clash(id, live.alerts[id], a)) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => !usedA.has(k) && sameAlert(live.alerts[k], a)); if (m) usedA.add(m); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
+    for (const id of Object.keys(L)) { const a = L[id]; if (!isObj(a)) continue; if (a.mail !== undefined) a.mail = Array.isArray(a.mail) ? refs(a.mail) : rowMap[a.mail] || a.mail; if (!FRESH.test(id) && (sample('alerts', id, a) || (live.alerts[id] && !clash(id, live.alerts[id], a)))) { alertMap[id] = id; continue; } const m = Object.keys(live.alerts).find((k) => !usedA.has(k) && !sample('alerts', k, live.alerts[k]) && sameAlert(live.alerts[k], a)); if (m) usedA.add(m); const n = m || (live.alerts[id] || FRESH.test(id) ? freeId(id, takenA, 'A') : id); alertMap[id] = n; takenA.add(n); }
 
     /* links follow the final ids; a link to something the owner deleted is dropped */
     const toTask = (x) => { const k = str(x); if (!k) return x; const n = taskMap[k] || k; return gone('tasks/' + n) && !live.tasks[n] ? '' : n; }, toEvent = (x) => eventMap[x] || x;
@@ -413,15 +433,15 @@
     for (const id of Object.keys(C)) if (!['rules', 'categories', 'holidays', 'additions', 'app'].includes(id) && !(opt.kind === 'backup' && ['workspace', 'logo'].includes(id))) stats.skipped.push('config/' + id + ': your own settings stay');
 
     /* the last review, the weather and the weekly counts: the newest */
-    const X = I('meta'), newest = (id, f) => { const d = X[id], cur = live.meta[id]; if (!isObj(d)) return; if (!cur) add('meta', id, d); else if (ms(d[f]) >= ms(cur[f]) && !same(cur, d)) { writes.push({ path: 'meta/' + id, op: 'set', data: d }); live.meta[id] = d; bump(stats.updated, 'meta'); } };
+    const X = I('meta'), newest = (id, f) => { const d = X[id], cur = live.meta[id]; if (!isObj(d) || (d.demo && cur && !cur.demo)) return; if (!cur) add('meta', id, d); else if ((ms(d[f]) >= ms(cur[f]) || (cur.demo && !d.demo)) && !same(cur, d)) { writes.push({ path: 'meta/' + id, op: 'set', data: d }); live.meta[id] = d; bump(stats.updated, 'meta'); } };
     /* two collections can fill one tracker, one in the cloud and one on a computer. Each speaks for the accounts it read:
        what the other one read, and how far, stays */
-    if (isObj(X.review)) { const cur = live.meta.review, was = (cur && isObj(cur.sources) && cur.sources) || {}, now = isObj(X.review.sources) ? X.review.sources : {}, all = Object.assign({}, was); for (const id in now) all[id] = M.source(was[id], now[id]); X.review = Object.assign({}, X.review, { sources: all });
+    if (isObj(X.review) && !X.review.demo) { const cur = live.meta.review && !live.meta.review.demo ? live.meta.review : null, was = (cur && isObj(cur.sources) && cur.sources) || {}, now = isObj(X.review.sources) ? X.review.sources : {}, all = Object.assign({}, was); for (const id in now) all[id] = M.source(was[id], now[id]); X.review = Object.assign({}, X.review, { sources: all });
       /* the same for what was left out or not reached: { account, what, why }, or only the account's id */
       for (const f of ['skipped', 'unreachable']) { const old = arr(cur && cur[f]).filter((x) => { const a = isObj(x) ? str(x.account) : str(x); return !!was[a] && !now[a]; }); if (old.length || X.review[f] !== undefined) X.review[f] = union(X.review[f], old); } if (cur && ms(X.review.at) < ms(cur.at) && !same(all, was)) change('meta', 'review', { sources: all }); }
     newest('review', 'at'); newest('weather', 'date'); if (opt.kind === 'run') newest('refresh', 'finished_at');
     if (isObj(X.deleted) && isObj(X.deleted.ids)) { const add2 = Object.keys(X.deleted.ids).filter((p) => { const [c, k] = [p.slice(0, p.indexOf('/')), p.slice(p.indexOf('/') + 1)]; return !(live[c] && live[c][k]) && !gone(p); }); if (add2.length) { const next = Object.assign({}, del, { ids: Object.assign({}, del.ids, add2.reduce((a, p) => { a[p] = X.deleted.ids[p]; return a; }, {})) }); if (live.meta.deleted) change('meta', 'deleted', { ids: next.ids }); else add('meta', 'deleted', next); } }
-    const wk = I('stats').weeks; if (isObj(wk) && isObj(wk.weeks)) { const cur = live.stats.weeks; if (!cur) add('stats', 'weeks', wk); else { const w = Object.assign({}, cur.weeks); for (const k in wk.weeks) w[k] = Object.assign({}, w[k], wk.weeks[k]); change('stats', 'weeks', same(w, cur.weeks) ? {} : { weeks: w }); } }
+    const wk = I('stats').weeks; if (isObj(wk) && isObj(wk.weeks)) { const cur = live.stats.weeks; if (!cur || (cur.demo && !wk.demo)) add('stats', 'weeks', wk); else if (!wk.demo || cur.demo) { const w = Object.assign({}, cur.weeks); for (const k in wk.weeks) w[k] = Object.assign({}, w[k], wk.weeks[k]); change('stats', 'weeks', same(w, cur.weeks) ? {} : { weeks: w }); } }
     stats.writes = writes.length;
     return { writes, stats, data: live };
   };
