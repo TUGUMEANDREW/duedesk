@@ -8,4 +8,5 @@ packed = [i.filename for i in z.infolist() if i.compress_type != zipfile.ZIP_STO
 m = json.loads(z.read('manifest.json')); code = z.read('server/index.js').decode()
 assert json.loads(z.read('package.json'))['version'] == m['version'], 'two versions'
 assert re.search(r'title:"DueDesk Mail",version:"%s"' % re.escape(m['version']), code), 'the server reports another version'
+licences = z.read('LICENSES.txt').decode(); assert all(x in licences for x in ('LICENSE_PDFJS', 'Isaac Z. Schlueter')), 'a licence text is missing'
 print('DueDesk Mail %s: whole, not compressed, %d tools' % (m['version'], len(m['tools'])))
