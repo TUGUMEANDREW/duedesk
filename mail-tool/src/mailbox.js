@@ -49,7 +49,9 @@ function outline(root) {
   const had = new Map(); for (const f of files) { const n = f.name, k = n.toLowerCase(), c = (had.get(k) || 0) + 1; had.set(k, c); if (c > 1) { const dot = n.lastIndexOf('.'); f.name = dot > 0 ? n.slice(0, dot) + ' (' + c + ')' + n.slice(dot) : n + ' (' + c + ')'; } }
   return { texts, files };
 }
-const show = (b, charset) => { try { return new TextDecoder(String(charset || 'utf-8').toLowerCase()).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); } };
+/* an old way to write letters in plain marks: caf+AOk- is café */
+const utf7 = (b) => b.toString('latin1').replace(/\+([A-Za-z0-9+/]*)-?/g, (m, x) => { if (!x) return '+'; const d = Buffer.from(x, 'base64'); return new TextDecoder('utf-16be').decode(d.subarray(0, d.length & ~1)); });
+const show = (b, charset) => { if (/^(unicode-1-1-)?utf-?7$/i.test(charset || '')) return utf7(b); try { return new TextDecoder(String(charset || 'utf-8').toLowerCase()).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); } };
 /* the lines a mail program or a mailing list puts under everything */
 const END = /^(--|_{3,}|-{3,}|sent from my\b|get outlook for\b|envoyé de|you received this message because|to unsubscribe|\[?(image|cid):)/i;
 /* where the mail being answered begins, at or after a line; -1 if there is none */
