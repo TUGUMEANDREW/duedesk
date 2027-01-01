@@ -30,10 +30,17 @@ final class Google {
     static final class Answer {
         final int code;
         final String body;
+        /** How far the clock of Google was ahead of this phone's, in milliseconds. Null when Google did not say. */
+        final Long ahead;
 
         Answer(int code, String body) {
+            this(code, body, null);
+        }
+
+        Answer(int code, String body, Long ahead) {
             this.code = code;
             this.body = body == null ? "" : body;
+            this.ahead = ahead;
         }
 
         @Override
@@ -82,6 +89,8 @@ final class Google {
                     c.getOutputStream().close();
                 }
                 int code = c.getResponseCode();
+                /* read before the body, which can take long */
+                Long ahead = c.getDate() > 0 ? Long.valueOf(c.getDate() - System.currentTimeMillis()) : null;
                 InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 if (in != null) {
@@ -95,7 +104,7 @@ final class Google {
                     }
                     in.close();
                 }
-                return new Answer(code, out.toString("UTF-8"));
+                return new Answer(code, out.toString("UTF-8"), ahead);
             } finally {
                 c.disconnect();
             }
@@ -108,12 +117,27 @@ final class Google {
     private final String secret;
     private String key;
     private long until;
+    private volatile Long ahead;
 
     Google(Net net, Store store, String id, String secret) {
         this.net = net;
         this.store = store;
         this.id = id;
         this.secret = secret;
+    }
+
+    private Answer call(String method, String url, String type, String key, String body) throws IOException {
+        Answer r = net.call(method, url, type, key, body);
+        if (r.ahead != null) {
+            ahead = r.ahead;
+        }
+        return r;
+    }
+
+    /** What the page has to know about the clock: ,"skew":-86400000 when this phone's clock is a day ahead. Nothing while it is not known. */
+    String clock() {
+        Long a = ahead;
+        return a == null ? "" : ",\"skew\":" + a;
     }
 
     /** False in an app that was built without its number at Google. */
@@ -189,7 +213,7 @@ final class Google {
     /* ---------- signing in, with a code for Google's own page ---------- */
 
     private Answer start() throws IOException {
-        Answer r = net.call("POST", AUTH + "device/code", FORM, null, "client_id=" + enc(id) + "&scope=" + enc(SCOPE));
+        Answer r = call("POST", AUTH + "device/code", FORM, null, "client_id=" + enc(id) + "&scope=" + enc(SCOPE));
         if (r.code != 200) {
             return r;
         }
@@ -227,7 +251,7 @@ final class Google {
             forget();
             return new Answer(200, "{\"state\":\"expired\"}");
         }
-        Answer r = net.call("POST", AUTH + "token", FORM, null, "client_id=" + enc(id) + "&client_secret=" + enc(secret) + "&device_code=" + enc(device)
+        Answer r = call("POST", AUTH + "token", FORM, null, "client_id=" + enc(id) + "&client_secret=" + enc(secret) + "&device_code=" + enc(device)
                 + "&grant_type=" + enc("urn:ietf:params:oauth:grant-type:device_code"));
         String state = "wait";
         if (r.code == 200) {
@@ -256,7 +280,7 @@ final class Google {
         key = null;
         if (refresh != null) {
             try {
-                net.call("POST", AUTH + "revoke", FORM, null, "token=" + enc(refresh));
+                call("POST", AUTH + "revoke", FORM, null, "token=" + enc(refresh));
             } catch (IOException e) {
                 // it is gone from this phone; the person can also take it back on Google's page
             }
@@ -275,7 +299,7 @@ final class Google {
         if (refresh == null) {
             return 401;
         }
-        Answer r = net.call("POST", AUTH + "token", FORM, null, "client_id=" + enc(id) + "&client_secret=" + enc(secret) + "&refresh_token=" + enc(refresh) + "&grant_type=refresh_token");
+        Answer r = call("POST", AUTH + "token", FORM, null, "client_id=" + enc(id) + "&client_secret=" + enc(secret) + "&refresh_token=" + enc(refresh) + "&grant_type=refresh_token");
         if (r.code == 200 && text(r.body, "access_token").length() > 0) {
             key = text(r.body, "access_token");
             until = System.currentTimeMillis() + (number(r.body, "expires_in", 3600) - 60) * 1000L;
@@ -297,7 +321,7 @@ final class Google {
             if (f != 200) {
                 return new Answer(f, "{}");
             }
-            Answer r = net.call(method, url, JSON, key, body);
+            Answer r = call(method, url, JSON, key, body);
             if (r.code == 401 && i == 0) {
                 key = null;
                 continue;

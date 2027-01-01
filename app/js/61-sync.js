@@ -77,6 +77,8 @@
   const order = (p) => ['config', 'meta', 'tasks', 'events', 'series', 'alerts', 'inbox', 'stats', 'mail', 'news'].indexOf(split(p)[0]);
   const round = async (force) => {
     const id = link(), C = page() ? pageLine(id) : phoneLine(), head = (await C.read(['info!A1:A6']))[0].map((r) => (r && r[0]) || '');
+    /* a phone whose clock is wrong: the times it writes are compared with those of Claude, so they follow the clock of Google. A few seconds do not matter */
+    if (!page()) { const k = Number(signed().skew) || 0, v = Math.abs(k) > 120000 ? k : 0; if (Math.abs(v - D.skew) > 60000) D.skew = v; }
     if (head[0] !== Y.FORMAT) throw err(/stopped/.test(head[0]) ? 'stopped' : 'format', head[0]); if (page() && !new RegExp('^page ' + S.app.sync.page + '( |$)').test(cell(head[5]))) throw err('other');
     const ready = / ready /.test(cell(head[5]) + ' '), stamp = JSON.stringify(head.slice(2)); if (ready) { st.ready = true; filling = ''; }
     /* The copy of the page where "Connect" was pressed fills the sheet. Any other one waits, or both would add every row. Two minutes without a word mean that the first one
@@ -98,7 +100,7 @@
       const part = todo.slice(i, i + PART * 2), need = []; for (const p of part) { if (ix.at[p]) need.push(ix.at[p].n); for (const x of twice[p] || []) need.push(x.n); }
       /* the rows, each with its own sum: it may have been written again since the short columns were read */
       const sp = spans(need, 3), got = {}; if (sp.length) { const V = page() || sp.length < 40 ? await C.read(sp.map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b)) : (await C.read(sp.slice(0, 40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))).concat(await C.read(sp.slice(40).map(([a, b]) => 'docs!A' + a + ':' + Y.LAST + b))); sp.forEach(([a], k) => arr(V[k]).forEach((r, j) => { got[a + j] = arr(r); })); }
-      const whos = (p) => [ix.at[p]].concat(twice[p] || []).filter(Boolean).map((x) => cell((got[x.n] || [])[2])), byPage = (p) => whos(p).length > 0 && whos(p).every((w) => /^(page|run)/.test(w)), asks = (p, L, R) => page() && !!R && (L ? !!R.gone && byPage(p) : !!R.doc && (byPage(p) || Y.DOWN.includes(p) || /^(mail|news)\//.test(p)));
+      const whos = (p) => [ix.at[p]].concat(twice[p] || []).filter(Boolean).map((x) => cell((got[x.n] || [])[2])), byPage = (p) => whos(p).length > 0 && whos(p).every((w) => /^(page|run)/.test(w)), asks = (p, L, R) => page() && !!R && (L ? !!R.gone && byPage(p) : !!R.doc && (byPage(p) || st.seen[p] === ix.at[p].sum || Y.DOWN.includes(p) || /^(mail|news)\//.test(p)));
       const live = await askDb(!page() ? [] : part.filter((p) => { const r = ix.at[p], w = whos(p); return r && asks(p, docOf(p), w.every((x) => / gone$/.test(x)) ? { gone: 1 } : docOf(p) ? null : { doc: 1 }); }));
       /* from here to the end of this block nothing waits: what is on screen now is what is joined */
       const E = gather(), list = E.list, put = [], add = [], now = D.nowISO(), take = (p, x) => { const r = got[x.n] || []; if (cell(r[0]) !== p) return undefined; return Y.read(cell(r[1]), r.slice(3)); };
@@ -109,7 +111,9 @@
         if (broken && !R) { if (L && !down(p)) send(p, { doc: L }); else { put.push([r.n, ['~' + p, '~?', '~' + who]]); st.seen[p] = '-?'; } continue; } /* changed by hand: a side that has a good copy writes it again, and one that has none says so in the sum */
         /* written by a page, or belongs to Claude alone: what this page shows and what the database says must be the same, else this page is behind and waits */
         const ask = asks(p, L, R), gone = ask ? live.gone[p] : G[p]; if (ask) { if (live[p] === undefined) { again = true; continue; } if (live[p] !== !!L) continue; if (lost.size > 10 && lost.has(p) && !L && !gone) { st.seen[p] = '-' + r.sum; continue; } /* so many at once were hardly taken away on purpose: they stay on the phone */ }
-        const out = Y.step(p, L, R, { role: role(), gone, was: st.was[p], now, known: L ? byPage(p) : had(p) && byPage(p), run: !!st.via[p] });
+        /* deleted here after this very content was seen: that is the later word, even when the content came from a clock that is ahead */
+        const since = !L && R && R.doc && st.seen[p] === r.sum ? Y.last(R.doc) + 1000 : 0, late = (t) => (t && Date.parse(t) < since ? D.isoOf(since) : t);
+        const out = Y.step(p, L, R, { role: role(), gone: late(gone), was: st.was[p], now: late(now), known: L ? byPage(p) : had(p) && byPage(p), run: !!st.via[p] });
         if (out.behind) { if (often(p)) continue; /* written again, with a time after that row: a phone may have believed it */ const d = Object.assign({}, L, { me_at: D.isoOf(Math.max(Date.parse(now), Date.parse(R.gone)) + 1000), mine: isObj(L.mine) ? L.mine : {} }); list.push([p, d]); E.back.push(...Y.names(p, L)); send(p, { doc: d }); continue; }
         jot(E, p, out, L, R);
         if (out.push) send(p, out.push); else if (twice[p]) send(p, out.set ? { doc: out.set } : R); if (!out.push && !out.set && !out.drop && !L && r) st.seen[p] = '-' + r.sum; if (out.drop && r) st.seen[p] = '-' + r.sum;

@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
         /** keys: this app was built with its number at Google. signed: the person signed in on this phone. */
         @JavascriptInterface
         public String gState() {
-            return "{\"keys\":" + google.usable() + ",\"signed\":" + google.signed() + google.waiting() + "}";
+            return "{\"keys\":" + google.usable() + ",\"signed\":" + google.signed() + google.waiting() + google.clock() + "}";
         }
 
         /** Starts one of the few things Google.run knows. D.hostG(id) says when the answer is there, and gTake(id) hands it over once. */

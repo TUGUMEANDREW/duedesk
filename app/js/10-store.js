@@ -310,14 +310,16 @@
     try { await fn(); if (okMsg) D.toast(okMsg, undo || null); return true; } catch (e) { return failed(e); }
   }
   /* Every change made here is the owner's word: the time goes on the document and on each field, and no refresh or import writes over it (05-merge). */
-  const stamp = (doc, p) => { const at = D.nowISO(); return Object.assign({}, p, { me_at: at, mine: M.mark(doc, Object.keys(p), at) }); };
+  /* Two copies in step compare times. A change made on top of another one is the later one, also when that one came from a device whose clock is ahead */
+  const after = (doc) => { const t = D.syncOn() ? M.sync.last(doc || {}) : 0; return t > D.now() ? D.isoOf(t + 1000) : D.nowISO(); };
+  const stamp = (doc, p) => { const at = after(doc); return Object.assign({}, p, { me_at: at, mine: M.mark(doc, Object.keys(p), at) }); };
   /* Undo takes back that one change and nothing newer. was: the document before it; wrote: the fields it set; live: the document now.
      A field that was changed again since then stays, and of the notes only the added one goes. live may still be the document before the
      change, when Undo is pressed before the database has shown it: that counts as not changed again. The mark goes with the value, so a change taken
      back leaves no claim on the field ('' is no claim; the database merges maps, so leaving it out would not remove it). Null when nothing is left to undo. */
   const isEq = (a, b) => M.util.same(a === undefined || a === null ? '' : a, b === undefined || b === null ? '' : b);
   const back = (was, wrote, live) => {
-    const p = {}, sync = D.syncOn(), off = {}, now = D.nowISO(), mine = M.mark(live, [], ''), old = M.mark(was, [], ''); let n = 0;
+    const p = {}, sync = D.syncOn(), off = {}, now = after(live), mine = M.mark(live, [], ''), old = M.mark(was, [], ''); let n = 0;
     for (const k of Object.keys(wrote)) {
       if (k === 'log') { const had = new Set(arr(was.log).map(M.lineKey)), mineNow = new Set(arr(wrote.log).map(M.lineKey).filter((x) => !had.has(x))), log = arr(live.log).filter((l) => !mineNow.has(M.lineKey(l))); if (log.length === arr(live.log).length && !isEq(live.log, was.log)) continue; p.log = log; n++; if (sync) p.cut = arr(live.cut).concat(Array.from(mineNow)).slice(-60); if (isEq(log, was.log)) mine.log = old.log || ''; continue; }
       if (!isEq(live[k], wrote[k]) && !isEq(live[k], was[k])) continue; p[k] = was[k] === undefined ? '' : was[k]; n++; mine[k] = old[k] || ''; if (sync) off[k] = now; /* the other copy has seen the change, so it has to see that it was taken back */
@@ -335,7 +337,7 @@
   const bury = (paths) => { const L = paths.filter((p) => p.indexOf('/demo-') < 0); return L.length ? editDel((d) => M.bury(d, L, D.nowISO())) : Promise.resolve(); };
   const unbury = (paths) => editDel((d) => M.unbury(d, paths));
   /* brought back after a deletion: while two copies are in step it needs a time after that deletion, else the other copy deletes it again */
-  const again = (doc) => (D.syncOn() ? Object.assign({}, doc, { me_at: D.isoOf ? D.isoOf(Date.now() + 1000) : D.nowISO() }) : doc), drop = async (path) => { if (D.syncOn()) await bury([path]); await D.db.del(path); };
+  const again = (doc) => (D.syncOn() ? Object.assign({}, doc, { me_at: D.isoOf(Math.max(D.now() + 1000, M.sync.last(doc) + 2000)) }) : doc), drop = async (path) => { if (D.syncOn()) await bury([path]); await D.db.del(path); };
   const A = (D.act = {});
   /* the first due date is remembered when a date is pushed back, so the score cannot be improved by moving dates */
   const keepDue = (t, patch) => (patch.due !== undefined && t.due && !t.due0 && (!patch.due || patch.due > t.due) ? Object.assign({ due0: t.due }, patch) : patch);
@@ -391,7 +393,7 @@
   A.delEvent = (e) => { const was = bare(e), path = 'events/' + e.id, all = [path].concat(arr(e.gids).map((g) => 'gid/' + g)); return save(async () => { await bury(all); await D.db.del(path); }, 'Event deleted', () => save(async () => { await D.db.set(path, again(was)); await unbury(all); }, 'Event restored')); };
   A.patchAlert = (a, patch, msg) => save(() => D.db.update('alerts/' + a.id, stamp(a, patch)), msg, () => A.putBack('alerts', a, patch, 'Undone'));
   A.patchMailRow = (row, patch, msg) => {
-    const live = () => S.mailDocs.find((d) => d.id === row.docId), doc = live(); if (!doc) return Promise.resolve(false); const at = D.nowISO();
+    const live = () => S.mailDocs.find((d) => d.id === row.docId), doc = live(); if (!doc) return Promise.resolve(false); const at = after(arr(doc.rows).find((r) => r.id === row.id));
     /* a day saved by 3.0 has one time for all its rows: each row gets it, then the changed one gets its own marks */
     const old = !M.util.isObj(doc.mine) && doc.me_at, r0 = arr(doc.rows).find((r) => r.id === row.id) || {}, was = old && !M.util.isObj(r0.mine) ? Object.assign({}, r0, { mine: { '*': old } }) : r0, put = (fn) => { const d = live() || doc; return { me_at: at, mine: M.util.isObj(d.mine) ? d.mine : {}, rows: arr(d.rows).map((r) => { const x = old && !M.util.isObj(r.mine) ? Object.assign({}, r, { mine: { '*': old } }) : r; return x.id === row.id ? fn(x) : x; }) }; };
     return save(() => D.db.update('mail/' + doc.id, put((r) => Object.assign({}, r, patch, { mine: M.mark(r, Object.keys(patch), at) }))), msg, () => A.unpatchMailRow(row, was, patch, 'Undone'));

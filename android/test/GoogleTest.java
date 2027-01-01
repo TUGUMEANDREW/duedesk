@@ -121,6 +121,15 @@ public class GoogleTest {
         s.say(200, "{\"device_code\":\"d\",\"user_code\":\"X\"}").say(403, "{\"error\":\"access_denied\"}");
         g.run("start", "", "");
         ok("Cancel at Google", g.run("poll", "", "").body.contains("denied") && m.get("device") == null && g.run("poll", "", "").body.contains("expired"));
+        /* the clock of the phone against the one of Google: the page needs it only when they are far apart */
+        ok("no clock without a word from Google", g.clock().equals(""));
+        s.next.add(new Google.Answer(200, "{\"device_code\":\"d\",\"user_code\":\"X\"}", -86400000L));
+        g.run("start", "", "");
+        g.run("drop", "", "");
+        g.run("poll", "", "");
+        s.say(500, "{}");
+        g.run("start", "", "");
+        ok("how far the clocks are apart, kept when an answer says nothing", g.clock().equals(",\"skew\":-86400000"));
         /* a code that waits is known to the next start of the app, until it is used, called off or too old */
         ok("no code waits", g.waiting().equals(""));
         s.say(200, "{\"device_code\":\"d\",\"user_code\":\"AB-CD\",\"expires_in\":900}");
