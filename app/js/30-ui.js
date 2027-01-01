@@ -358,7 +358,7 @@
   }
   function peekTask(t) {
     const set = (patch, msg) => D.act.patchTask(t, patch, msg);
-    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title; setTimeout(() => autoGrow(title), 0);
+    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Task title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== t.title) set({ title: v }, 'Title saved'); else ev.target.value = t.title; } } }); title.value = t.title;
     const mails = S.mailRows.filter((r) => r.task === t.id || t.mail.includes(r.id)).slice(0, 12);
     const ev = t.event && S.eventById[t.event];
     const note = h('textarea', { class: 'in', id: 'pk-note', rows: '2', placeholder: S.mode === 'claude' ? 'Add a note. Claude reads it at the next refresh.' : 'Add a note. It is yours and is always kept.', 'aria-label': 'Add a note', on: { keydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const v = e.target.value; e.target.value = ''; D.act.note(t, v); } } } });
@@ -396,7 +396,7 @@
   }
   function peekEvent(e) {
     const set = (patch, msg) => D.act.patchEvent(e, patch, msg), mineEv = e.source === 'mine';
-    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Event title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== e.title) set({ title: v }, 'Title saved'); else ev.target.value = e.title; } } }); title.value = e.title; setTimeout(() => autoGrow(title), 0);
+    const title = h('textarea', { class: 'pk-title', rows: '1', id: 'pk-title', 'data-keep': '1', 'aria-label': 'Event title', on: { input: (ev) => autoGrow(ev.target), keydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } }, change: (ev) => { const v = clean(ev.target.value); if (v && v !== e.title) set({ title: v }, 'Title saved'); else ev.target.value = e.title; } } }); title.value = e.title;
     const t = e.task && S.taskById[e.task];
     return [pkHead(/^https:\/\//.test(e.link || '') ? h('a', { class: 'btn pr', href: e.link, target: '_blank', rel: 'noopener' }, ic('video', 'sm'), 'Join') : null,
       /^https:\/\//.test(e.gcal_link || '') ? h('a', { class: 'btn', href: e.gcal_link, target: '_blank', rel: 'noopener' }, ic('out', 'sm'), 'Open in calendar') : null,
@@ -457,10 +457,10 @@
     D.put(el, s.type === 'task' ? peekTask(x) : s.type === 'event' ? peekEvent(x) : s.type === 'mail' ? peekMail(x) : peekAlert(x));
     { const hd = el.querySelector('.pk-h'), L = hd ? Array.from(hd.querySelectorAll(':scope > .btn:not(.ico)')) : []; /* large text on a small phone: a button shows its sign alone before the X leaves the screen */
       while (L.length && hd.scrollWidth > hd.clientWidth) { const b = L.pop(), t = b.textContent; b.classList.add('tight'); if (t) { b.title = t; b.setAttribute('aria-label', t); } } }
-    if (typed) typed(); el.scrollTop = top;
+    if (typed) typed(); el.querySelectorAll('textarea.pk-title').forEach(autoGrow); if (!fresh) el.scrollTop = top; /* the boxes get their height first, or the place would be counted in a shorter window */
     if (s.focus) { const f = document.getElementById(s.focus); delete s.focus; if (f) setTimeout(() => f.focus(), 0); }
     else if (fresh && mode !== 'dock') { try { el.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } if (mode === 'inline') el.scrollIntoView({ block: 'nearest' }); }
-    if (fresh && D.guideDone) D.guideDone('open');
+    if (fresh && D.guideDone) D.guideDone('open'); return fresh;
   };
 
   /* ---------- navigation ---------- */
@@ -618,6 +618,14 @@
     return () => { if (!L.length) return; const now = F(); for (const [k, v] of L) { const e = now.find((x) => key(x, now) === k); if (e) { e.value = v; e.__typed = true; } } };
   };
 
+  /* ---------- where the smaller lists stand ----------
+     Tabs, chips, the board and the boxes of the matrix scroll by themselves. Those that were moved go back to their place after a drawing. */
+  const moved = new Set(); document.addEventListener('scroll', (ev) => { const e = ev.target; if (e && e.nodeType === 1 && e.id !== 'pane' && e.id !== 'peek' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) moved.add(e); }, { capture: true, passive: true });
+  const keepPlaces = (pane) => {
+    const L = []; for (const e of moved) { const root = pane && pane.contains(e) ? pane : null, c = e.classList[0]; if (root && c && (e.scrollLeft || e.scrollTop)) L.push([c, Array.from(root.getElementsByClassName(c)).indexOf(e), e.scrollLeft, e.scrollTop]); } moved.clear();
+    return () => { for (const [c, i, x, y] of L) { const e = pane.getElementsByClassName(c)[i]; if (e) e.scrollTo({ left: x, top: y, behavior: 'instant' }); } };
+  };
+
   /* ---------- render ---------- */
   /* A drawing replaces every button. Between the press and the click that would lose the press, so it waits until the click has come.
      A drawing that only brings new data (renderData) also waits while a list, a date box or a menu is open and while a word is being typed.
@@ -644,7 +652,7 @@
     const a = document.activeElement, keepId = a && a.id && !(ui.dlg && ui.dlg.contains(a)) && !(ui.pop && ui.pop.contains(a)) ? a.id : '', ss = keepId && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
     const key = ui.tab + '|' + (P.sub[ui.tab] || '') + '|' + ui.view, top = pane.dataset.key === key ? pane.scrollTop : 0;
     app.className = 'app' + (D.railOn() ? ' rail' : '') + (ui.drawer ? ' drawer' : '') + (ui.panel ? ' panel' : ''); if (D.hideTip) D.hideTip(); D.applyBrand();
-    buildSide(); buildMobile();
+    const places = keepPlaces(pane.dataset.key && pane.dataset.key.split('|')[0] === ui.tab ? pane : null); buildSide(); buildMobile();
     { const pk = document.getElementById('peek'), sc = document.getElementById('pscrim'); if (pk && sc && pk.parentNode !== sc.parentNode) sc.parentNode.insertBefore(pk, sc); } /* an item opened under its row goes home before the list is rebuilt */
     const typed = pane.dataset.key === key ? keepTyped(pane) : null, sp = D.$('#spanel'), typed2 = sp ? keepTyped(sp) : null;
     pane.textContent = ''; pane.dataset.key = key;
@@ -659,9 +667,9 @@
     else view(wrap);
     pane.append(wrap); if (typed) typed(); fitWrap(); pane.scrollTop = top;
     { const bar = wrap.querySelector('.bar'); wrap.style.setProperty('--bar-h', (bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0) + 'px'); wrap.classList.toggle('has-jb', !!wrap.querySelector('.jb')); }
-    if (D.buildPanel) D.buildPanel(); if (typed2 && sp.isConnected) typed2(); D.buildPeek(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
+    if (D.buildPanel) D.buildPanel(); if (typed2 && sp.isConnected) typed2(); if (!D.buildPeek() && pane.scrollTop !== top) pane.scrollTop = top; /* an item open under its row makes the list longer */ places(); if (D.bulkBar) D.bulkBar(); if (D.spy) D.spy();
     D.$('#fab').hidden = !!ui.sel || !!ui.panel || !!ui.multi || ui.tab === 'setup' || ui.tab === 'insights' || ui.tab === 'guide';
-    if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) { e.focus(); if (ss && e.setSelectionRange) { try { e.setSelectionRange(ss[0], ss[1]); } catch (er) { /* not a text field */ } } } }
+    if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) { e.focus({ preventScroll: true }); if (ss && e.setSelectionRange) { try { e.setSelectionRange(ss[0], ss[1]); } catch (er) { /* not a text field */ } } } }
     if (ui.kb >= 0) { const rows = D.$$('#pane .row'); if (rows[ui.kb]) rows[ui.kb].classList.add('kb'); }
   };
   /* How wide the page may be, and how many columns it gets, follow the room there really is: the sidebar, the settings panel and a
