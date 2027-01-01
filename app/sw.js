@@ -11,9 +11,12 @@ const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/00
   'fonts/lexend-latin-wght-normal.woff2', 'fonts/manrope-latin-wght-normal.woff2', 'fonts/nunito-sans-latin-wght-normal.woff2', 
   'fonts/onest-latin-wght-normal.woff2', 'fonts/plus-jakarta-sans-latin-wght-normal.woff2', 'fonts/public-sans-latin-wght-normal.woff2', 
   'fonts/source-sans-3-latin-wght-normal.woff2', 'fonts/source-serif-4-latin-wght-normal.woff2'];
-self.addEventListener('install', (ev) => { ev.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
+/* "reload": straight from the server. A copy the browser still had from before would put old files into the new version. One file that fails stops the update, and the version
+   before stays as it is. The new one takes over a few seconds later, so a page that is just opening does not get half of its files from each. */
+self.addEventListener('install', (ev) => { ev.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => new Promise((r) => setTimeout(r, self.registration.active ? 4000 : 0))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (ev) => { ev.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (ev) => {
   const req = ev.request; if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  ev.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => { if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); } return res; }).catch(() => caches.match('index.html'))));
+  /* without a connection an address that is not kept opens the app; a script or a picture that is missing stays missing */
+  ev.respondWith(caches.open(VERSION).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch((e) => { if (req.mode !== 'navigate') throw e; return c.match('index.html'); }))));
 });

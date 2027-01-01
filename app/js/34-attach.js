@@ -5,8 +5,8 @@
   'use strict';
   const D = window.D, S = D.store, ui = D.ui, { h, ic, clean, arr, plural } = D;
 
-  /* names hold commas too, so a line is cut only after something that looks like a file ending */
-  D.splitFiles = (s) => clean(String(s || '')).replace(/(\.[a-z0-9]{2,5})\s*[,;]\s*/gi, '$1\u0001').split('\u0001').map(clean).filter(Boolean);
+  /* names hold commas too, so a line is cut only after something that looks like a file ending. A year is not one: an ending has a letter in it */
+  D.splitFiles = (s) => clean(String(s || '')).replace(/(\.(?=\d*[a-z])[a-z0-9]{2,5})\s*[,;]\s*/gi, '$1\u0001').split('\u0001').map(clean).filter(Boolean);
   const list = (v) => arr(v).map((x) => String(x)).filter(Boolean);
   const one = (a) => { const o = typeof a === 'string' ? { name: a } : a && typeof a === 'object' ? a : {}; return { name: clean(o.name) || 'Unnamed file', type: clean(o.type), read: typeof o.read === 'boolean' ? o.read : null, why: clean(o.why), summary: clean(o.summary), tasks: list(o.tasks), events: list(o.events), people: arr(o.people).map((p) => (typeof p === 'string' ? { name: p } : p)).filter((p) => p && clean(p.name)) }; };
   D.attOf = (r) => r._att || (r._att = arr(r.att).length ? arr(r.att).map(one) : D.splitFiles(r.files).map(one));
@@ -26,7 +26,9 @@
   const ref = (type, x, what) => h('button', { type: 'button', class: 'aref', on: { click: () => D.open(type, x.id) } }, ic(type === 'task' ? 'tasks' : 'calendar', 'sm'), h('span', { text: x.title }), h('small', { text: what }));
   const file = (a, r) => {
     const s = STATE(a), ts = a.tasks.map((id) => S.taskById[id]).filter(Boolean), es = a.events.map((id) => S.eventById[id]).filter(Boolean);
-    const make = () => D.once('file' + r.id + '|' + a.name, () => D.act.addTask({ title: a.summary ? a.summary.split(/\.\s/)[0].slice(0, 140) : 'Read ' + a.name, source: 'mine', area: S.spaces.some((x) => x.id === D.mailArea(r)) ? D.mailArea(r) : r.area || '', mail: [r.id], priority: 'Normal', who: a.people.length ? clean(a.people[0].name) : '' }, 'Task created from this file', () => (arr(r.att).length ? D.act.unpatchMailRow(r, r, ['att'], '') : null)).then((id) => { if (!id) return ''; if (arr(r.att).length) D.act.patchMailRow(r, { att: D.attOf(r).map((x) => { const o = Object.assign({}, x); if (x === a) o.tasks = x.tasks.concat([id]); if (o.read === null) delete o.read; return o; }) }); D.open('task', id); return id; }));
+    const make = () => D.once('file' + r.id + '|' + a.name, () => D.act.addTask({ title: a.summary ? a.summary.split(/\.\s/)[0].slice(0, 140) : 'Read ' + a.name, source: 'mine', area: S.spaces.some((x) => x.id === D.mailArea(r)) ? D.mailArea(r) : r.area || '', mail: [r.id], priority: 'Normal', who: a.people.length ? clean(a.people[0].name) : '' }, 'Task created from this file', () => (arr(r.att).length ? D.act.unpatchMailRow(r, r, ['att'], '') : null)).then((id) => { if (!id) return ''; if (arr(r.att).length) D.act.patchMailRow(r, { att: D.attOf(r).map((x) => { const o = Object.assign({}, x); if (x === a) o.tasks = x.tasks.concat([id]); if (o.read === null) delete o.read; return o; }) }); show(id, 60); return id; }));
+    /* inside Claude the new task is in the data a moment later. The mail stays open until then, and nothing opens when the owner went on to something else */
+    const show = (id, n) => { if (!ui.sel || ui.sel.id !== r.id) return; if (S.taskById[id]) D.open('task', id); else if (n) setTimeout(() => show(id, n - 1), 100); };
     const ask = () => D.tellDialog('Please read the attachment "' + a.name + '" from ' + r.from + ' (' + D.shortD(r.date) + ', "' + r.subject + '") and add the tasks, dates and people in it.');
     return h('div', { class: 'afile' },
       h('div', { class: 'afile-h' }, ic('clip', 'sm'), h('b', { text: a.name }), h('span', { class: 'ast ' + s[0], text: s[1] })),
