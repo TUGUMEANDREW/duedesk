@@ -365,7 +365,7 @@
     const src = D.srcOf(t), okLink = /^https?:\/\//i.test(t.link || '');
     return [pkHead(
       t.status === 'open' ? D.btn('Mark complete', () => D.act.done(t), { cls: 'pr', icon: 'check' }) : D.btn('Reopen', () => D.act.reopen(t), { icon: 'undo' }),
-      t.status === 'open' ? h('button', { type: 'button', class: 'btn', on: { click: (e) => D.snoozePop(e.currentTarget, t) } }, ic('clock', 'sm'), h('span', { class: 'lbl', text: D.snoozed(t) ? 'Until ' + D.shortD(t.snooze) : 'Snooze' })) : null,
+      t.status === 'open' ? h('button', { type: 'button', class: 'btn', 'aria-label': D.snoozed(t) ? 'Snoozed until ' + D.shortD(t.snooze) : 'Snooze', on: { click: (e) => D.snoozePop(e.currentTarget, t) } }, ic('clock', 'sm'), h('span', { class: 'lbl', text: D.snoozed(t) ? 'Until ' + D.shortD(t.snooze) : 'Snooze' })) : null,
       h('button', { type: 'button', class: 'btn gh ico' + (t.pin ? ' on' : ''), title: t.pin ? 'Remove from Focus' : 'Pin to Focus', 'aria-label': t.pin ? 'Remove from Focus' : 'Pin to Focus', 'aria-pressed': String(!!t.pin), on: { click: () => set({ pin: !t.pin }, t.pin ? 'Removed from Focus' : 'Pinned to Focus') } }, ic('pin')),
       h('button', { type: 'button', class: 'btn gh ico', title: 'More actions', 'aria-label': 'More actions', on: { click: (e) => D.taskMenu(e.currentTarget, t) } }, ic('more'))),
     h('div', { class: 'pk-b two' },
@@ -455,6 +455,8 @@
     const fresh = el.dataset.id !== s.type + s.id, top = fresh ? 0 : el.scrollTop;
     const typed = fresh ? null : keepTyped(el); el.hidden = false; el.textContent = ''; el.dataset.id = s.type + s.id; el.setAttribute('aria-label', 'Details'); el.setAttribute('role', mode === 'dock' || mode === 'inline' ? 'region' : 'dialog'); el.tabIndex = -1;
     D.put(el, s.type === 'task' ? peekTask(x) : s.type === 'event' ? peekEvent(x) : s.type === 'mail' ? peekMail(x) : peekAlert(x));
+    { const hd = el.querySelector('.pk-h'), L = hd ? Array.from(hd.querySelectorAll(':scope > .btn:not(.ico)')) : []; /* large text on a small phone: a button shows its sign alone before the X leaves the screen */
+      while (L.length && hd.scrollWidth > hd.clientWidth) { const b = L.pop(), t = b.textContent; b.classList.add('tight'); if (t) { b.title = t; b.setAttribute('aria-label', t); } } }
     if (typed) typed(); el.scrollTop = top;
     if (s.focus) { const f = document.getElementById(s.focus); delete s.focus; if (f) setTimeout(() => f.focus(), 0); }
     else if (fresh && mode !== 'dock') { try { el.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } if (mode === 'inline') el.scrollIntoView({ block: 'nearest' }); }

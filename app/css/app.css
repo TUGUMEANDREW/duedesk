@@ -394,6 +394,7 @@ kbd { font: 500 11px/1 var(--f-ui); padding: 3px 6px; border: 1px solid var(--ru
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
 .pk-h { display: flex; align-items: center; gap: 6px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--raise); z-index: 2; padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
 .pk-h .sp { flex: 1; }
+.pk-h > .btn { flex: none; } .pk-h > .btn.tight { font-size: 0; gap: 0; }
 .pk-nav { display: flex; align-items: center; gap: 2px; color: var(--ink-3); font-size: var(--fs-xs); padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--rule); white-space: nowrap; }
 .pk-nav .btn { width: 30px; min-height: 30px; }
 .pk-b { padding: 18px 20px 28px; display: grid; gap: 18px; align-content: start; }
@@ -472,7 +473,7 @@ kbd { font: 500 11px/1 var(--f-ui); padding: 3px 6px; border: 1px solid var(--ru
 .prog.sm { height: 3px; margin: 0 0 8px; max-width: none; }
 
 /* ---------- overlays ---------- */
-.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 40; display: grid; place-items: start center; padding: 9vh 16px 16px; overflow-y: auto; }
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 48; display: grid; place-items: start center; padding: 9vh 16px 16px; overflow-y: auto; }
 .dlg { width: min(560px, 100%); background: var(--raise); border-radius: var(--r-3); box-shadow: var(--shadow-2); border: 1px solid var(--rule); overflow: hidden; }
 .dlg.lg { width: min(760px, 100%); }
 .dlg-h { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px 22px; }
