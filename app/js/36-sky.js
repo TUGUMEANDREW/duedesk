@@ -18,7 +18,7 @@
     const w = wx(); if (asking || !num(w.lat) || !num(w.lon) || Math.abs(Date.now() - last) < 30 * 60000) return; asking = true; last = Date.now();
     get('https://api.open-meteo.com/v1/forecast?latitude=' + w.lat.toFixed(2) + '&longitude=' + w.lon.toFixed(2) + '&hourly=temperature_2m,weather_code,is_day&timezone=auto&forecast_days=1').then((j) => {
       const H = (j && j.hourly) || {}, hours = arr(H.time).map((t, i) => ({ h: Number(String(t).slice(11, 13)), code: arr(H.weather_code)[i], temp: arr(H.temperature_2m)[i], is_day: arr(H.is_day)[i] })).filter((x) => num(x.h) && num(x.code) && num(x.temp)); if (!hours.length) throw new Error('empty');
-      cache = { date: String(H.time[0]).slice(0, 10), at: Date.now(), place: w.place || '', lat: w.lat, lon: w.lon, off: j.utc_offset_seconds, hours }; try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { void e; } if (ui.tab === 'today') D.render();
+      cache = { date: String(H.time[0]).slice(0, 10), at: Date.now(), place: w.place || '', lat: w.lat, lon: w.lon, off: j.utc_offset_seconds, hours }; try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { void e; } if (ui.tab === 'today') D.renderData();
     }).catch(() => { /* asked again in half an hour */ }).then(() => { asking = false; });
   };
   /* the place can have another day than this device, around midnight: with its offset from UTC each hour of the answer is a moment in time */

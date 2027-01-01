@@ -115,7 +115,7 @@
   };
 
   /* ---------- the rhythm: on opening, on coming back, a moment after a change, and once a minute while it is in view ---------- */
-  const say = () => { D.render(); const w = document.getElementById('sync-win'); if (w && w.__fill) w.__fill(); };
+  const say = () => { D.renderData(); const w = document.getElementById('sync-win'); if (w && w.__fill) w.__fill(); };
   const kick = (ms) => { clearTimeout(tm); if (on) tm = setTimeout(go, ms); };
   const STOP = ['signin', 'lost', 'stopped', 'format', 'other', 'denied', 'update', 'connector'];
   let cur = Promise.resolve(), after = null; const go = (force) => { if (busy) { again = true; return cur; } return (cur = goOn(force)); }; /* the round that runs now */

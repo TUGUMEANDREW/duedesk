@@ -164,7 +164,7 @@
     return box;
   };
   /* only a window that shows how the collection stands; a form that is being filled in stays as it is */
-  D.redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, id = a && a.id; ui.dlgBuild(); if (id) { const e = document.getElementById(id); if (e) e.focus(); } } };
+  const redrawDlg = () => { if (ui.dlgBuild && ui.dlg && ui.dlg.querySelector('.set-sec')) { const a = document.activeElement, id = a && a.id; ui.dlgBuild(); if (id) { const e = document.getElementById(id); if (e) e.focus(); } } };
   D.ask = function (title, body, okLabel, onOk, danger) {
     D.dialog((box, close) => { box.append(h('div', { class: 'dlg-h' }, h('h2', { text: title })), h('div', { class: 'dlg-b' }, h('p', { text: body, style: 'color:var(--ink-2)' })), h('div', { class: 'dlg-f' }, h('button', { type: 'button', class: 'btn', text: 'Cancel', on: { click: close } }), h('button', { type: 'button', class: 'btn ' + (danger ? 'dg' : 'pr'), 'data-focus': '1', text: okLabel, on: { click: () => { close(); onOk(); } } }))); });
   };
@@ -617,8 +617,25 @@
   };
 
   /* ---------- render ---------- */
-  let queued = false;
-  D.render = function () { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; D.renderNow(); }); };
+  /* A drawing replaces every button. Between the press and the click that would lose the press, so it waits until the click has come.
+     A drawing that only brings new data (renderData) also waits while a list, a date box or a menu is open and while a word is being typed.
+     Nothing waits longer than a few seconds, and all that waited becomes one drawing. */
+  const press = { on: false, at: 0, up: 0, gap: 0 }, LISTS = 'select, input[type=date], input[type=time], input[type=color]'; let listEl = null, listAt = 0, typedAt = 0, queued = false, mine = false, dlgToo = false, since = 0, again = 0;
+  const waits = () => { const n = Date.now(); if (press.on && press.up && n - press.up > press.gap) press.on = false; if (press.on && n - press.at < 3000) return true;
+    return !mine && ((!!listEl && listEl.isConnected && n - listAt < 8000) || (n - since < 3000 && (!!ui.pop || n - typedAt < 400))); };
+  const look = () => { if (queued) requestAnimationFrame(draw); }, draw = () => { if (!queued) return; clearTimeout(again); if (waits()) { again = setTimeout(look, 50); return; } const d = dlgToo; queued = mine = dlgToo = false; D.renderNow(); if (d) redrawDlg(); };
+  const ask = () => { if (!queued) { queued = true; since = Date.now(); } look(); };
+  D.render = function () { if (queued && mine) return; mine = true; ask(); };
+  D.renderData = function () { dlgToo = true; if (!queued) ask(); };
+  D.redrawDlg = function () { dlgToo = true; D.render(); };
+  {
+    const on = (t, f) => window.addEventListener(t, f, { capture: true, passive: true }), list = (ev) => { const e = ev.target, l = e && e.closest ? e.closest(LISTS) : null; if (l && !ui.drawing) { listEl = l; listAt = Date.now(); } return l; }, down = (gap) => { press.on = true; press.at = Date.now(); press.up = 0; press.gap = gap; }, free = () => { press.on = false; look(); }, up = () => { if (press.on && !press.up) press.up = Date.now(); };
+    on('pointerdown', (ev) => { down(ev.pointerType === 'mouse' ? 100 : 400); typedAt = 0; if (!list(ev)) listEl = null; }); on('pointerup', up); on('pointercancel', free); on('click', () => { if (!press.on) listEl = null; free(); }); /* a click without a press: a list that closed */ on('blur', (ev) => { if (ev.target === window) free(); });
+    on('pointermove', (ev) => { if (!ev.buttons) up(); }); /* released outside the window */
+    on('keydown', (ev) => { if (ev.key === ' ' && !ev.repeat && ev.target.closest && ev.target.closest('button, summary, input[type=checkbox]')) down(100); list(ev); if (['Enter', 'Escape', 'Tab'].includes(ev.key)) { typedAt = 0; listEl = null; } }); on('keyup', up);
+    on('input', (ev) => { if (ev.target.matches && !ev.target.matches(LISTS)) typedAt = Date.now(); }); on('change', () => { listEl = null; typedAt = 0; }); on('focusout', (ev) => { if (ev.target === listEl) listEl = null; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { listEl = null; typedAt = 0; free(); } });
+  }
   D.renderNow = function () { ui.drawing = true; try { drawAll(); } finally { ui.drawing = false; } };
   const drawAll = function () {
     const app = D.$('#app'), pane = D.$('#pane'); if (!app) return;

@@ -62,7 +62,7 @@
   try { new MutationObserver(() => D.applyLook()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* no observer */ }
   /* every half minute: a new day, or a new part of the day, redraws the page */
   let hour = '';
-  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== D.TODAY; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.render(); hour = hh; };
+  const tick = () => { const now = D.today(), hh = D.nowHM().slice(0, 2), newDay = now !== D.TODAY; if (newDay) { D.TODAY = now; ui.tcat = []; if (!D.linked()) D.runRoutines(); } if (newDay || (hour && hh !== hour && ui.tab === 'today' && !ui.dlg)) D.renderData(); hour = hh; };
   D.tick = tick; tick(); setInterval(tick, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
@@ -93,7 +93,7 @@
     /* inside Claude the routines open their tasks once everything they depend on has loaded */
     if (!opened && S.mode === 'claude' && S.wsLoaded && ['tasks', 'series', 'config/app', 'meta/deleted', 'config/holidays'].every((k) => S.loaded[k])) { opened = true; D.runRoutines(); }
     if (S.ready) desktopBadge();
-    D.render(); D.redrawDlg();
+    D.renderData();
   });
   ui.tab = fromHash() || (TABS.includes(P.startTab) ? P.startTab : 'today');
   D.applyLook();
