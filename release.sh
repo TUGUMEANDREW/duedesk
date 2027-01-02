@@ -42,7 +42,7 @@ done
 python3 "$ROOT/tools/check-release.py" private "$OUT/DueDesk-$V.zip"
 rm -rf "/tmp/unz test" && mkdir -p "/tmp/unz test" && (cd "/tmp/unz test" && unzip -q "$OUT/DueDesk-$V.zip")
 step "The test of the unzipped package" "" env PKG_DIR="/tmp/unz test/DueDesk-$V/files" node "$ROOT/tests/pkg-test.mjs"
-step "The test of the guide's buttons" "" env ZIP_LIST="$OUT/zip-list.txt" node "$ROOT/tests/t24-guide-buttons.mjs"
+step "The test of the guide's buttons" "" env ZIP_LIST="$OUT/zip-list.txt" GUIDE="$ROOT/guide/DueDesk-guide.pdf" node "$ROOT/tests/t24-guide-buttons.mjs"
 python3 "$ROOT/tools/check-mcpb.py" "$P/DueDesk Mail.mcpb"
 # only now that all of it passed: what somebody gets who sends Claude the link of this repo, and the files for the release on GitHub
 python3 "$ROOT/tools/pack.py" for-claude "$C"
