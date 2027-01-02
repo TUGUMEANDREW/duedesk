@@ -221,7 +221,7 @@
   /* ---------- install ---------- */
   D.installSection = function () {
     const out = [h('h2', { text: 'Install' }), h('p', { text: 'Installed, DueDesk opens in its own window with its own icon, like any other app.' })], st = ui.dstate;
-    const row = (t, d, c) => h('div', { class: 'set-row' }, h('div', null, h('b', { text: t }), h('span', { class: 'd', text: d })), h('div', { class: 'ctl' }, c));
+    const row = (t, d, c) => h('div', { class: 'set-row' }, h('div', null, h('b', { text: t }), h('span', { class: 'd' }, D.withLink(d))), h('div', { class: 'ctl' }, c));
     if (S.desktop && S.desktop.install) {
       if (!st && !ui.dask) { /* asked once: an empty answer, or none at all, must not start another drawing that asks again */
         const said = (x) => { ui.dstate = x === 'installed' || x === 'available' ? x : 'unavailable'; if (ui.dstate !== 'unavailable') D.render(); };
@@ -232,10 +232,10 @@
     if (D.host()) out.push(row('This phone', D.synced() ? 'DueDesk is running as the Android app, in step with your DueDesk in Claude.' : 'DueDesk is running as the Android app. Your data stays on this phone.', h('span', { class: 'tag ok', text: 'Installed' })), D.linkRow());
     else if (ui.installEvt) out.push(row('This device', 'Add DueDesk to your home screen or apps list.', D.btn('Install', () => { const e = ui.installEvt; ui.installEvt = null; e['prompt'](); D.render(); }, { cls: 'pr', icon: 'download' })));
     else if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) out.push(row('This device', 'DueDesk is running as an installed app.', h('span', { class: 'tag ok', text: 'Installed' })));
-    out.push(row('Windows', 'Open the DueDesk folder from the zip and double-click "Install DueDesk on Windows.cmd". It adds DueDesk to the Start menu and the desktop, in its own window.', null),
-      S.mode === 'claude' ? D.linkShare() : row('Android phone', 'Copy "DueDesk for Android.apk" from the zip to the phone and open it. The guide in the zip shows each screen.', null),
+    out.push(row('Windows', 'On the PC, download ' + D.fileUrl('DueDesk.zip') + '. Right-click the file and choose Extract All. In the folder that opens, double-click "Install DueDesk on Windows.cmd". It adds DueDesk to the Start menu and the desktop, in its own window.', null),
+      S.mode === 'claude' ? D.linkShare() : row('Android phone', 'On the phone, open ' + D.fileUrl('DueDesk.apk') + ' and open the file it downloads. The same app is in the zip, as "DueDesk for Android.apk". The guide shows each screen.', null),
       row('iPhone and iPad', 'There is no app to install. Use DueDesk inside Claude and open its link in Safari or in the Claude app.', null),
-      h('p', { style: 'color:var(--ink-4);font-size:var(--fs-sm);margin-top:12px', text: 'The illustrated guide in the zip shows each path step by step.' }));
+      h('p', { style: 'color:var(--ink-4);font-size:var(--fs-sm);margin-top:12px', text: 'The illustrated guide shows each way step by step. It is in DueDesk.zip, as "START HERE".' }));
     return out;
   };
 

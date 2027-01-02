@@ -118,6 +118,9 @@
      cannot go online, so it shows what Claude's last collection wrote to meta/release. The screens of the Android app cannot go
      online either; a small part of the app in Java asks for them and also fetches and checks the new app (56-app-update.js). */
   const REPO = 'tugumeandrew/duedesk', REL = 'https://github.com/' + REPO + '/releases/latest', UKEY = 'cairn.upd', UHOURS = 6; D.REPO = REPO;
+  /* Files whose address never changes: every release has them under these names (tools/pack.py). And the two sentences that need no file at all; README.md has the same */
+  D.fileUrl = (name) => 'https://github.com/' + REPO + '/releases/latest/download/' + name;
+  const ASK = ': read the README at https://github.com/' + REPO + ' and do what it says under "For Claude".'; D.SETUP_LINE = 'Set up DueDesk for me and make its scheduled task' + ASK; D.UPDATE_LINE = 'Update my DueDesk' + ASK;
   D.verParts = (v) => String(v || '').trim().replace(/^v/i, '').split(/[^0-9]+/).filter((x) => x !== '').slice(0, 4).map(Number);
   /* 1 when a is newer than b, -1 when older, 0 when the same */
   D.verCmp = (a, b) => { const x = D.verParts(a), y = D.verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
@@ -149,20 +152,20 @@
       .finally(() => { clearTimeout(t); D.render(); });
   };
   /* how an update is put in, in each place */
-  const updSteps = (rel) => S.mode === 'claude' ? ['Download the zip of version ' + rel.version + ' with the button below. Do not unzip it.', 'Open your DueDesk project in Claude, press the + next to Context and choose that zip.', 'In the message box of that project, send the message below. Your tasks and settings stay as they are.']
-    : D.host() ? ['On the release page, download "DueDesk for Android.apk" from the zip, or the .apk itself.', 'Open it on this phone and press Update. It installs over this one, and your tasks stay.']
-    : location.protocol === 'file:' && /\/DueDesk\/app\//i.test(location.pathname) ? [ /* where the Windows installer puts it. Any other copy, also in a browser on Windows, is a folder with files */'On the release page, download the zip of version ' + rel.version + ' and unzip it.', 'Open the DueDesk folder and double-click "Install DueDesk on Windows.cmd". It replaces this version and keeps your tasks.']
-    : ['On the release page, download the zip of version ' + rel.version + '.', 'Put its files where this DueDesk is kept, over the old ones. Your tasks are kept in this browser and stay.'];
+  const updSteps = (rel) => S.mode === 'claude' ? ['Press Copy the message. There is nothing to download.', 'Open your DueDesk project in Claude, paste the message in its message box and send it.', 'When Claude says it is done, open DueDesk again. Your tasks and settings stay as they are.', 'Does Claude say that it cannot fetch DueDesk? Press Download the zip, and do not unzip it. Add it in the Context tab of that project and send: Update my DueDesk from this zip.']
+    : D.host() ? ['On the release page, press DueDesk.apk to download it.', 'Open it on this phone and press Update. It installs over this one, and your tasks stay.']
+    : location.protocol === 'file:' && /\/DueDesk\/app\//i.test(location.pathname) ? [ /* where the Windows installer puts it. Any other copy, also in a browser on Windows, is a folder with files */'On the release page of version ' + rel.version + ', press DueDesk.zip to download it, and unzip it.', 'Open the DueDesk folder and double-click "Install DueDesk on Windows.cmd". It replaces this version and keeps your tasks.']
+    : ['On the release page of version ' + rel.version + ', press DueDesk.zip to download it, and unzip it.', 'Put its files where this DueDesk is kept, over the old ones. Your tasks are kept in this browser and stay.'];
   D.updDialog = function () {
     if (D.updApp()) { D.updAppDialog(); return; }
-    const rel = D.updRelease(); if (!rel) return; const url = safeUrl(rel.url, REL), msg = 'Update my DueDesk from this zip.';
+    const rel = D.updRelease(); if (!rel) return; const url = safeUrl(rel.url, REL), msg = D.UPDATE_LINE;
     D.dialog((box, close) => { const copyMsg = () => { const done = () => D.toast('Copied. Paste it to Claude.'); if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(msg).then(done, () => D.toast('Select the message and copy it.')); else D.toast('Select the message and copy it.'); };
       box.append(h('div', { class: 'dlg-h' }, h('h2', { text: 'Update to ' + D.APP + ' ' + rel.version }), h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'))),
         h('div', { class: 'dlg-b' }, h('p', { style: 'color:var(--ink-2)', text: 'You have ' + D.VERSION + '. ' + (rel.published ? 'Version ' + rel.version + ' came out on ' + D.fullD(D.dayOf(rel.published)) + '.' : '') }),
           h('ol', { class: 'upd-steps' }, updSteps(rel).map((x) => h('li', { text: x }))),
           S.mode === 'claude' ? h('input', { type: 'text', class: 'in', id: 'upd-msg', readonly: '', value: msg, 'aria-label': 'Message for Claude' }) : null),
-        h('div', { class: 'dlg-f' }, S.mode === 'claude' ? D.btn('Copy the message', copyMsg) : null,
-          h('a', { class: 'btn pr', id: 'upd-go', href: S.mode === 'claude' && rel.zip ? safeUrl(rel.zip, url) : url, target: '_blank', rel: 'noopener noreferrer' }, ic('download', 'sm'), h('span', { text: S.mode === 'claude' && rel.zip ? 'Download the zip' : 'Open the release page' })))); });
+        h('div', { class: 'dlg-f' }, S.mode === 'claude' ? D.btn('Copy the message', copyMsg, { cls: 'pr', icon: 'copy', id: 'upd-copy' }) : null,
+          h('a', { class: S.mode === 'claude' ? 'btn' : 'btn pr', id: 'upd-go', href: S.mode === 'claude' ? safeUrl(rel.zip, D.fileUrl('DueDesk.zip')) : url, target: '_blank', rel: 'noopener noreferrer' }, ic('download', 'sm'), h('span', { text: S.mode === 'claude' ? 'Download the zip' : 'Open the release page' })))); });
   };
   D.updRow = function () {
     const rel = D.updRelease(), can = D.updCanAsk() || D.updApp(), newer = rel && D.verCmp(rel.version, D.VERSION) > 0, seen = rel && rel.checked_at ? ' Checked ' + D.pretty(D.dayOf(rel.checked_at)) + (D.hmOf(rel.checked_at) ? ' at ' + D.hmOf(rel.checked_at) : '') + '.' : '', now = can && updBusy ? ' Asking GitHub again.' : can && updErr ? ' ' + updErr : '';

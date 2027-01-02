@@ -8,7 +8,7 @@
   'use strict';
   const D = window.D, S = D.store, P = D.prefs, { h, ic, plural } = D;
   const X = (close) => h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'));
-  const row = (t, d, c) => h('div', { class: 'set-row' }, h('div', null, h('b', { text: t }), h('span', { class: 'd', text: d })), h('div', { class: 'ctl' }, c));
+  const row = (t, d, c) => h('div', { class: 'set-row' }, h('div', null, h('b', { text: t }), h('span', { class: 'd' }, d)), h('div', { class: 'ctl' }, c));
 
   /* ---------- the address ----------
      Takes the first claude.ai address of an artifact out of any text. Everything after the path is dropped: a page needs none of it.
@@ -124,12 +124,12 @@
   /* inside Claude: the link of this page, to carry to the phone. The page cannot see its own address; Claude wrote it into config/app at the setup */
   D.linkShare = function () {
     if (S.mcp && S.own && D.phoneRows) return D.phoneRows();
-    const url = D.linkFind(S.app && S.app.link).url, text = 'Install the DueDesk app from the zip on your phone and press "Link to my DueDesk in Claude" in it. ';
-    if (!url) return row('Android phone', text + 'Then paste the address of this page. Copy it from the top of your browser: it starts with https://claude.ai/', null);
+    const url = D.linkFind(S.app && S.app.link).url, text = 'Get the DueDesk app: on your phone, open ' + D.fileUrl('DueDesk.apk') + ' and open the file it downloads. Press "Link to my DueDesk in Claude" in the app. ';
+    if (!url) return row('Android phone', D.withLink(text + 'Then paste the address of this page. Copy it from the top of your browser: it starts with https://claude.ai/'), null);
     const inp = h('input', { type: 'text', class: 'in', id: 'link-val', readonly: '', value: url, 'aria-label': 'The link of this DueDesk', on: { focus: (e) => e.target.select() } });
     const copy = () => { const done = () => D.toast('Copied. Paste it in the app on your phone.'), hand = () => { inp.focus(); inp.select(); try { if (document.execCommand('copy')) { done(); return; } } catch (e) { /* by hand */ } D.toast('Select the link and copy it.'); }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, hand); else hand(); };
     const phone = /Android/i.test(navigator.userAgent || '');
-    return h('div', { class: 'set-row stack' }, h('div', null, h('b', { text: 'Android phone' }), h('span', { class: 'd', text: text + 'Then paste this link. The app opens this DueDesk, with the same tasks. If the app has no such button, open this page in the browser of that phone and press "Link the app on this phone" here.' })),
+    return h('div', { class: 'set-row stack' }, h('div', null, h('b', { text: 'Android phone' }), h('span', { class: 'd' }, D.withLink(text + 'Then paste this link. The app opens this DueDesk, with the same tasks. If the app has no such button, open this page in the browser of that phone and press "Link the app on this phone" here.'))),
       h('div', { class: 'ctl' }, h('div', { class: 'say' }, inp, D.btn('Copy the link', copy, { icon: 'copy', id: 'link-copy' })),
         phone ? h('div', { class: 'say-app' }, h('a', { class: 'btn pr', id: 'link-app', href: 'duedesk://link?u=' + encodeURIComponent(url), target: '_blank', rel: 'noopener' }, ic('link', 'sm'), h('span', { text: 'Link the app on this phone' })), h('span', { class: 'fh', text: 'Nothing happens? Copy the link and paste it in the app.' })) : null));
   };

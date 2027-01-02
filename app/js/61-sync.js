@@ -11,7 +11,7 @@
   'use strict';
   const D = window.D, S = D.store, P = D.prefs, M = D.merge, Y = M.sync, { h, ic, arr, clean, plural } = D, isObj = M.util.isObj;
   const X = (close) => h('button', { type: 'button', class: 'btn gh ico', 'aria-label': 'Close', on: { click: close } }, ic('x'));
-  const row = (t, d, c, cls) => h('div', { class: 'set-row' + (cls ? ' ' + cls : '') }, h('div', null, h('b', { text: t }), h('span', { class: 'd', text: d })), h('div', { class: 'ctl' }, c));
+  const row = (t, d, c, cls) => h('div', { class: 'set-row' + (cls ? ' ' + cls : '') }, h('div', null, h('b', { text: t }), h('span', { class: 'd' }, d)), h('div', { class: 'ctl' }, c));
   const note = (small, text, ...btns) => h('div', { class: 'note-c hint' }, h('small', { text: small }), text ? h('p', { text }) : null, btns.length ? h('div', { class: 'set-a' }, btns) : null);
   const KEY = 'cairn.sync', OWN = 'cairn.own', EVERY = 60000, SOON = 2500, QUIET = 120000, PART = 60, page = () => S.mode === 'claude', role = () => (page() ? 'page' : 'phone');
   const err = (why, more) => Object.assign(new Error('sync: ' + why + (more ? ' (' + more + ')' : '')), { why }), cell = Y.cell;
@@ -260,7 +260,7 @@
   const mailTo = async (v) => { try { await putApp({ mail: v }); D.toast(v ? 'Mail summaries go to your phone.' : 'Mail summaries are taken off your phone.'); D.syncNow(); } catch (e) { D.toast('That was not saved. Try again.', null, true); } D.render(); };
   D.phoneRows = function () {
     if (!page() || S.own === false) return []; const s = S.app && S.app.sync, has = s && s.id, n = NEED[state.k];
-    if (!has) return [row('Android phone', 'Install the DueDesk app from the zip on your phone. It can show these same tasks in its own screens, also without internet.', D.btn('Connect my phone', () => D.phoneDialog(), { cls: 'pr', icon: 'link', id: 'phone-connect' }))];
+    if (!has) return [row('Android phone', D.withLink('Get the DueDesk app: on your phone, open ' + D.fileUrl('DueDesk.apk') + ' and open the file it downloads. It can show these same tasks in its own screens, also without internet.'), D.btn('Connect my phone', () => D.phoneDialog(), { cls: 'pr', icon: 'link', id: 'phone-connect' }))];
     return [row('Android phone', n ? n[1] : state.k ? 'Google Sheets does not answer now. It tries again by itself.' : state.left ? 'Sending: ' + plural(state.left, 'item') + ' to go.' : 'Connected. ' + (st.at ? 'Last checked at ' + D.hmOf(st.at) + '.' : 'Checking.'), [n ? D.btn('Connect again', () => D.phoneDialog(), { cls: 'pr', id: 'phone-connect' }) : D.btn('Check now', () => D.syncNow().then(() => { D.toast(state.k ? 'Google Sheets did not answer.' : 'Up to date.'); D.render(); }), { icon: 'reset', id: 'phone-check' }), D.btn('Disconnect', () => D.ask('Disconnect the phone?', 'The phone keeps what it has, and gets nothing new. Nothing here is changed.', 'Disconnect', async () => { on = false; clearTimeout(tm); await putApp({ id: '' }); D.render(); }), { cls: 'gh' })]),
       row('Mail summaries on the phone', 'All mail summaries, work mail too. Switched off, only tasks, events, alerts and routines go.', D.toggle(mailOn(), mailTo, 'Mail summaries on the phone'))];
   };
