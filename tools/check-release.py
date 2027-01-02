@@ -1,7 +1,8 @@
 """What must hold before a release goes out. Each check stops release.sh with a sentence that says why.
 python3 tools/check-release.py versions 3.9.0          one number in every place: phones refuse an update whose code is not higher, and a hosted copy keeps its old files while sw.js names the old one
-python3 tools/check-release.py private <zip>           no key, no password and no Google client in the zip"""
-import json, os, re, sys, zipfile
+python3 tools/check-release.py private <zip>           no key, no password and no Google client in the zip
+python3 tools/check-release.py for-claude 3.9.0 <zip> [folder]   somebody who sends Claude the link of this repo gets the same as somebody with the zip: for-claude/ is this release, byte for byte"""
+import hashlib, json, os, re, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 read = lambda f: open(os.path.join(ROOT, f), encoding='utf-8').read()
 bad = []
@@ -26,6 +27,19 @@ def private(path):
         if KEY.search(i.filename): bad.append(i.filename + ' is in the zip, and it is private')
         elif not i.is_dir() and re.search(rb'PRIVATE KEY-----|GOCSPX-[\w-]{10}|"client_secret"\s*:\s*"[^"]', z.read(i)): bad.append(i.filename + ' is in the zip and holds a key')
 
-{'versions': versions, 'private': private}[sys.argv[1]](sys.argv[2])
+def for_claude(v, path, folder=os.path.join(ROOT, 'for-claude')):
+    z = zipfile.ZipFile(path); top = 'DueDesk-%s/Set up with Claude/' % v; want = {i.filename[len(top):]: z.read(i) for i in z.infolist() if i.filename.startswith(top) and not i.is_dir()}
+    have = {os.path.relpath(os.path.join(d, f), folder).replace(os.sep, '/'): open(os.path.join(d, f), 'rb').read() for d, _, fs in os.walk(folder) for f in fs}
+    if not want: bad.append('%s has no folder %s' % (path, top)); return
+    if 'files.txt' not in have: bad.append('for-claude/ has no files.txt. Make it with: python3 tools/pack.py for-claude <the folder "Set up with Claude">'); return
+    lines = have.pop('files.txt').decode('utf-8').splitlines()
+    if not lines or lines[0] != '# DueDesk ' + v: bad.append('for-claude/files.txt is not of version %s. It begins with: %s' % (v, lines[0] if lines else 'nothing'))
+    for f in sorted(set(want) | set(have)):
+        if f not in have: bad.append('for-claude/ has no ' + f)
+        elif f not in want: bad.append('for-claude/%s is not in the zip' % f)
+        elif have[f] != want[f]: bad.append('for-claude/%s is not the same as in the zip' % f)
+    if sorted(x for x in lines if not x.startswith('#')) != sorted(hashlib.sha256(d).hexdigest() + '  ' + f for f, d in want.items()): bad.append('the checksums in for-claude/files.txt are not those of the files in the zip')
+
+{'versions': versions, 'private': private, 'for-claude': for_claude}[sys.argv[1]](*sys.argv[2:])
 for x in bad: print('STOP: ' + x)
 sys.exit(1 if bad else 0)
