@@ -40,7 +40,7 @@ SAY_ZIP = 'Set up DueDesk for me from this zip, and make its scheduled task.'
 UPDATE = 'Update my DueDesk' + ASK
 UPDATE_ZIP = 'Update my DueDesk from this zip.'
 # the addresses that always give the newest file (tools/pack.py gives the files these names)
-ZIP, APP, ADDON = (REPO + '/releases/latest/download/' + n for n in ('DueDesk.zip', 'DueDesk.apk', 'DueDesk-Mail.mcpb'))
+ZIP, APP, ADDON, GUIDE = (REPO + '/releases/latest/download/' + n for n in ('DueDesk.zip', 'DueDesk.apk', 'DueDesk-Mail.mcpb', 'DueDesk-guide.pdf'))
 # the two marks: whether somebody has used a way to install on a phone, a computer or a Claude account of their own
 TRIED, NOT_YET = 'Tried on a real device', 'Not yet tried on a real device'
 PG = {k: i + 2 for i, k in enumerate(('contents', 'start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'fix', 'windows', 'android', 'link', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}

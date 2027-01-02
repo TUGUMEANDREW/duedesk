@@ -39,7 +39,8 @@ def attach(v, pkg, zipped, to):
     """The names with the version are what people and the apps have always found there. The names without it never change,
     so a link to releases/latest/download/<name> is right for every release."""
     fresh(to, 'DueDesk.zip'); apk = os.path.join(pkg, 'DueDesk for Android.apk')
-    for src, name in ((zipped, 'DueDesk-%s.zip' % v), (zipped, 'DueDesk.zip'), (apk, 'DueDesk-%s.apk' % v), (apk, 'DueDesk.apk'), (os.path.join(pkg, 'DueDesk Mail.mcpb'), 'DueDesk-Mail.mcpb')): put(src, os.path.join(to, name))
+    for src, name in ((zipped, 'DueDesk-%s.zip' % v), (zipped, 'DueDesk.zip'), (apk, 'DueDesk-%s.apk' % v), (apk, 'DueDesk.apk'), (os.path.join(pkg, 'DueDesk Mail.mcpb'), 'DueDesk-Mail.mcpb'),
+                      (os.path.join(pkg, 'START HERE - DueDesk guide.pdf'), 'DueDesk-guide.pdf')): put(src, os.path.join(to, name))
     print('%d files to attach in %s' % (len(files(to)), to))
 
 if __name__ == '__main__':

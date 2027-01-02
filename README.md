@@ -19,7 +19,7 @@ every update installs in place and keeps everyone's data.
 
 ## Contents
 
-- [Set it up](#set-it-up): with this link, or [with the zip](#the-second-way-with-the-zip). Also: [an earlier version](#you-have-an-earlier-version), [downloads](#downloads)
+- [Set it up](#set-it-up): with this link, or [with the zip](#the-second-way-with-the-zip). Also: [the guide](#the-guide), [an earlier version](#you-have-an-earlier-version), [downloads](#downloads)
 - [For Claude](#for-claude): what Claude does when somebody sends it this link
 - [What is new in 3.9.1](#what-is-new-in-391), [in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
@@ -57,10 +57,13 @@ For when Claude says that it cannot fetch DueDesk, or when you want the files yo
 3. Send: *Set up DueDesk for me from this zip, and make its scheduled task.* Then go on
    with step 3 above.
 
-The zip also holds the guide, **START HERE - DueDesk guide.pdf**. Its page 3, **Choose your
-way**, puts every way to install side by side: inside Claude, on Windows, on Android, on an
-iPhone, in a browser. For each it says what you need, what it can do, its limits, and whether
-it was tried on a real device. The pages after it show each step with a picture.
+### The guide
+
+[DueDesk-guide.pdf](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-guide.pdf)
+shows each step with a picture. Its page 3, **Choose your way**, puts every way to install
+side by side: inside Claude, on Windows, on Android, on an iPhone, in a browser. For each it
+says what you need, what it can do, its limits, and whether it was tried on a real device.
+The zip holds the same guide, as **START HERE - DueDesk guide.pdf**.
 
 ### You have an earlier version?
 
@@ -84,6 +87,7 @@ These links always give the newest version.
 | Windows, or any browser | [DueDesk.zip](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.zip), with the guide and the installer. For these you do unzip it |
 | An Android phone | [DueDesk.apk](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.apk) |
 | A mailbox on a company's own mail server, or at Yahoo or iCloud | [DueDesk-Mail.mcpb](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-Mail.mcpb), for the computer where you use the Claude app. Claude says when you need it |
+| Each step with a picture, and every way to install side by side | [DueDesk-guide.pdf](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-guide.pdf), the guide by itself |
 
 ## For Claude
 
@@ -145,8 +149,9 @@ tried. No new screens.
 - **Set up from the link.** Somebody new makes a project in Claude and sends one sentence
   with the link of this repository. Claude fetches the rest. There is nothing to download.
   The zip stays as the second way. An update works in the same two ways.
-- **Download addresses that never change**, for the zip, the Android app and DueDesk Mail
-  (see [Downloads](#downloads)). DueDesk Mail no longer has to be taken out of the zip.
+- **Download addresses that never change**, for the zip, the Android app, DueDesk Mail and the
+  guide (see [Downloads](#downloads)). DueDesk Mail and the guide no longer have to be taken
+  out of the zip.
 - **The guide has a new page, Choose your way.** For every way to install and set up, it says
   what you need, what it can do, its limits, and whether it was tried on a real device.
 - **The app says where to get a file.** Its steps sent everybody to the zip, also somebody who
@@ -467,8 +472,8 @@ When all of it passed, two things are ready, and they belong together:
   this repository sets up this version.
 - `dist/attach-to-release/`. Attach every file in it to the release on GitHub:
   `DueDesk-3.9.1.zip`, `DueDesk-3.9.1.apk`, and the same two as `DueDesk.zip` and `DueDesk.apk`,
-  with `DueDesk-Mail.mcpb`. The names without a version never change, so the download links
-  above stay right. They work only when the latest release has these files.
+  with `DueDesk-Mail.mcpb` and `DueDesk-guide.pdf`. The names without a version never change, so
+  the download links above stay right. They work only when the latest release has these files.
 
 Three things are not in this repo and must be put back by hand before building the
 Android app:

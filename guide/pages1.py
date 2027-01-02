@@ -338,16 +338,16 @@ def other_ways(c):
         P(c, body, M + 52, y - 42, CW - 66, 'body')
         y -= hh + 11
     y -= 10
-    caps(c, 'The three files, always the newest', M, y, color=PLUM); rule(c, M, y - 7, CW, PLUM, 1.1)
+    caps(c, 'The four files, always the newest', M, y, color=PLUM); rule(c, M, y - 7, CW, PLUM, 1.1)
     y = P(c, 'Click an address, or type it in a browser. They are also at github.com/tugumeandrew/duedesk, under Downloads. To set DueDesk up inside Claude you need none of them (%s).' % pg('claude'), M, y - 13, CW, 'cell') - 8
     for name, link, what in (('DueDesk.zip', ZIP, 'The whole package: Windows, any browser, this guide, and the second way into Claude.'), ('DueDesk.apk', APP, 'The Android app, to open on the phone (%s).' % pg('android')),
-                             ('DueDesk-Mail.mcpb', ADDON, "The add-on for a company's own mail server, Yahoo or iCloud (%s)." % pg('pcmail'))):
+                             ('DueDesk-Mail.mcpb', ADDON, "The add-on for a company's own mail server, Yahoo or iCloud (%s)." % pg('pcmail')), ('DueDesk-guide.pdf', GUIDE, 'This guide, by itself.')):
         y = address(c, M, y, CW, name, link, PLUM) - 2
         y = P(c, what, M + 10, y, CW - 20, 'cap') - 7
     y -= 9
     caps(c, 'What is in the zip', M, y, color=PLUM); rule(c, M, y - 7, CW, PLUM, 1.1)
     y -= 15
-    rows = [('pdf', 'START HERE - DueDesk guide.pdf', 'This guide.'),
+    rows = [('pdf', 'START HERE - DueDesk guide.pdf', 'The same guide as above.'),
             ('mail', 'DueDesk Mail.mcpb', 'The same add-on as above.'),
             ('apk', 'DueDesk for Android.apk', 'The same Android app as above.'),
             ('cmd', 'Install DueDesk on Windows.cmd', 'One double-click installs the Windows app (%s).' % pg('windows')),
