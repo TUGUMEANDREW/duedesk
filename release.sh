@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds everything that ships, from this folder: the page and helper for Claude, the add-on DueDesk Mail, the Android app, the guide PDF, one zip.
-# Needs: node 22 with Playwright + Chrome, python3 with reportlab and Pillow, Java 17, zip.
+# Needs: node 22 with Playwright + Chrome, python3 with reportlab and Pillow, Java 17, zip. With pdftotext the finished guide is read back too.
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and two private files in android/signing/: the release key cairn-release.p12
 # with its password, and google-client.json for the sign-in with Google (WITHOUT_GOOGLE=1 builds an app without it, on purpose).
 # None of them is in the repo: see README.md.
