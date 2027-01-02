@@ -1,0 +1,2 @@
+# for-claude/files.txt holds a checksum of every file there, so git must never change a line end in them
+for-claude/** -text

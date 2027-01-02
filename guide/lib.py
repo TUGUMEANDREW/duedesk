@@ -18,7 +18,7 @@ ROOT = os.path.dirname(HERE.rstrip('/')) + '/'
 FONTS = HERE + 'fonts/'
 SH = HERE + 'shots/'
 TMP = HERE + 'tmp/'
-VER = '3.9.0'
+VER = '3.9.1'
 APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-' + VER + '.apk')
 os.makedirs(TMP, exist_ok=True)
 
@@ -32,7 +32,17 @@ SLAB, ACC, INK, INK2, INK3, INK4 = HexColor('#183DAA'), HexColor('#1D4ED8'), Hex
 RULE, PAPER, WASH, WASH2, SURF = HexColor('#D5DCEE'), HexColor('#F6F8FD'), HexColor('#EEF2FB'), HexColor('#E1E8F7'), HexColor('#FFFFFF')
 STONE_AMBER = HexColor('#F2B23E')
 MK = json.load(open(SH + 'marks.json')) if os.path.exists(SH + 'marks.json') else {}
-SAY = 'Set up DueDesk for me from this zip, and make its scheduled task.'
+# the sentences people send, the same as in README.md and in the app (tests/t24-guide-buttons.mjs compares them)
+REPO = 'https://github.com/tugumeandrew/duedesk'
+ASK = ': read the README at ' + REPO + ' and do what it says under "For Claude".'
+SAY = 'Set up DueDesk for me and make its scheduled task' + ASK
+SAY_ZIP = 'Set up DueDesk for me from this zip, and make its scheduled task.'
+UPDATE = 'Update my DueDesk' + ASK
+UPDATE_ZIP = 'Update my DueDesk from this zip.'
+# the addresses that always give the newest file (tools/pack.py gives the files these names)
+ZIP, APP, ADDON, GUIDE = (REPO + '/releases/latest/download/' + n for n in ('DueDesk.zip', 'DueDesk.apk', 'DueDesk-Mail.mcpb', 'DueDesk-guide.pdf'))
+# the two marks: whether somebody has used a way to install on a phone, a computer or a Claude account of their own
+TRIED, NOT_YET = 'Tried on a real device', 'Not yet tried on a real device'
 PG = {k: i + 2 for i, k in enumerate(('contents', 'start', 'claude', 'mail', 'pcmail', 'pchelp', 'collect', 'fix', 'windows', 'android', 'link', 'other', 'first', 'accounts', 'today', 'score', 'tasks', 'open', 'layouts', 'screens', 'routines', 'phone', 'yours', 'looks', 'workspace', 'settings', 'keys', 'backup', 'help'))}
 TEAL, PLUM, RUST, FOREST, AMBER, RED = HexColor('#0F766E'), HexColor('#7A2E8E'), HexColor('#B4441B'), HexColor('#1F7A3D'), HexColor('#B45309'), HexColor('#C2261F')
 TINT = {SLAB: HexColor('#EAEFFB'), ACC: HexColor('#EAEFFB'), TEAL: HexColor('#E3F3F1'), PLUM: HexColor('#F3E8F6'), RUST: HexColor('#FBEBE3'), FOREST: HexColor('#E6F3EA'), AMBER: HexColor('#FCF1DF'), INK: WASH}
@@ -152,6 +162,41 @@ def pill(c, text, x, y, fill, color, font='SansM', size=8.4, padx=7):
     txt(c, text, x + padx, y, font, size, color)
     return w
 
+def url(address, show='', size=8.6, color='#1D4ED8'):
+    """An address in running text that can be clicked."""
+    return '<font name="MonoM" size="%s"><a href="%s" color="%s">%s</a></font>' % (size, address, color, show or address.split('//')[1])
+
+def address(c, x, ytop, w, label, link, color, size=8.2):
+    """A download address in a strip: to click, or to type, so it stays on one line. Returns the y below it."""
+    show = link.split('//')[1]; lw = stringWidth(label, 'SansB', 8.8); k = min(size, (w - lw - 30) / stringWidth(show, 'MonoM', 1))
+    if k < 6: raise SystemExit('no room for the address ' + show)
+    box(c, x, ytop, w, 20, SURF, color, 5, 0.9); txt(c, label, x + 10, ytop - 13.2, 'SansB', 8.8, color); txt(c, show, x + 20 + lw, ytop - 13, 'MonoM', k, ACC)
+    c.linkURL(link, (x, ytop - 20, x + w, ytop)); return ytop - 20
+
+def mark(c, tried, x, y, right=False, size=7.2):
+    """One of the two marks, at baseline y. Returns its width."""
+    text = TRIED if tried else NOT_YET; w = stringWidth(text, 'SansB', size) + 20
+    if right: x -= w
+    fill, col = (HexColor('#DDF1E3'), FOREST) if tried else (HexColor('#FBEBCF'), HexColor('#8A4B06'))
+    c.setFillColor(fill); c.roundRect(x, y - 4, w, 13.4, 6.7, stroke=0, fill=1)
+    if tried: tick(c, x + 9, y + 2.6, 2.8, col, 1.3)
+    else: c.setStrokeColor(col); c.setLineWidth(1.1); c.circle(x + 9, y + 2.7, 2.7, stroke=1, fill=0)
+    txt(c, text, x + 15, y, 'SansB', size, col)
+    return w
+
+def head_mark(c, tried, seen=''):
+    """The mark of the way a page is about, in the strip at its top, and under it what was tried and what not. A click shows what the mark means."""
+    x = W - M - 84; w = mark(c, tried, x, H - 33.4, right=True); c.linkAbsolute('', 'p%d' % PG['start'], (x - w, H - 38, x, H - 23))
+    txt(c, seen, W - M, H - 47.5, 'Sans', 7.6, INK3, 'r')
+
+def qr(c, address, x, ytop, s):
+    """A square that a phone's camera reads as an address."""
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+    from reportlab.graphics import renderPDF
+    c.setFillColor(white); c.roundRect(x - 4, ytop - s - 4, s + 8, s + 8, 4, stroke=0, fill=1)
+    q = QrCodeWidget(address, barLevel='M', barBorder=0); b = q.getBounds(); k = s / (b[2] - b[0]); d = Drawing(s, s, transform=[k, 0, 0, k, 0, 0]); d.add(q); renderPDF.draw(d, c, x, ytop - s)
+
 def page(c, n, chapter, color):
     if n != c.getPageNumber(): raise SystemExit('page order: %s is on page %d, not %d' % (chapter, c.getPageNumber(), n))
     c.bookmarkPage('p%d' % n); NOW.update(n=n, chapter=chapter, color=color)
@@ -266,7 +311,7 @@ def file_icon(c, x, y, w, h, color=INK3, label=None, fold=True):
 
 def folder_icon(c, x, y, w, h, color=AMBER):
     c.setFillColor(HexColor('#F3C66B')); c.setStrokeColor(color); c.setLineWidth(1)
-    c.roundRect(x, y + h * 0.72, w * 0.42, h * 0.28, 2, stroke=1, fill=1)
+    c.roundRect(x, y + h * 0.72, w * 0.42, h * 0.28, min(2, h * 0.13), stroke=1, fill=1)
     c.setFillColor(HexColor('#FADB94')); c.roundRect(x, y, w, h * 0.82, 2.5, stroke=1, fill=1)
 
 def app_icon(c, x, y, s):

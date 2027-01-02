@@ -1,11 +1,11 @@
 #!/bin/bash
 # Builds everything that ships, from this folder: the page and helper for Claude, the add-on DueDesk Mail, the Android app, the guide PDF, one zip.
-# Needs: node 22 with Playwright + Chrome, python3 with reportlab and Pillow, Java 17, zip.
+# Needs: node 22 with Playwright + Chrome, python3 with reportlab and Pillow, Java 17, zip. With pdftotext the finished guide is read back too.
 # Android also needs android/tools/ (apktool, android.jar stubs, dx, apksig) and two private files in android/signing/: the release key cairn-release.p12
 # with its password, and google-client.json for the sign-in with Google (WITHOUT_GOOGLE=1 builds an app without it, on purpose).
 # None of them is in the repo: see README.md.
 set -e -o pipefail
-V=3.9.0
+V=3.9.1
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 python3 "$ROOT/tools/check-release.py" versions "$V"
 OUT="$ROOT/dist"; P="$OUT/DueDesk-$V"; F="$P/files"
@@ -22,16 +22,14 @@ grep -q "^Google sign-in: in this app" "$LOG" || [ "$WITHOUT_GOOGLE" = 1 ] || { 
 if grep -q "MISALIGNED" "$LOG"; then echo "STOP: files in the Android app are not aligned, and Android would refuse it."; exit 1; fi
 # the guide prints the APK checksum, so it is built after the APK. Shots need the app served on 127.0.0.1:8765.
 (cd "$ROOT/guide" && node readme-shots.mjs | tail -1 && python3 build.py >/dev/null)
-rm -rf "$P" && mkdir -p "$F/windows" "$F/android-source" "$P/Set up with Claude"
+rm -rf "$P" && mkdir -p "$F/windows" "$F/android-source"
 cp "$ROOT/guide/DueDesk-guide.pdf" "$P/START HERE - DueDesk guide.pdf"
 cp "$ROOT/windows/Install DueDesk on Windows.cmd" "$ROOT/windows/Uninstall DueDesk from Windows.cmd" "$P/"
 cp "$ROOT/mail-tool/build/DueDesk Mail.mcpb" "$P/"
 cp "$ROOT/android/build/DueDesk-$V.apk" "$P/DueDesk for Android.apk"
 C="$P/Set up with Claude"
 cp "$ROOT/claude-setup/CLAUDE.md" "$P/CLAUDE.md"
-cp "$ROOT/claude-setup/START HERE.md" "$ROOT/claude-setup/refresh-procedure.md" "$ROOT/claude-setup/by-hand.md" "$ROOT/claude-setup/example-update.json" "$C/"
-cp "$OUT/claude/duedesk-page.html" "$OUT/claude/duedesk-helper.js" "$C/"
-cp -R "$OUT/claude/database" "$C/database"
+python3 "$ROOT/tools/pack.py" setup "$C"
 cp -R "$ROOT/app" "$F/app"
 cp "$ROOT/windows/install.ps1" "$ROOT/windows/uninstall.ps1" "$ROOT/windows/duedesk.ico" "$F/windows/"
 (cd "$ROOT/android" && tar cf - --exclude=tools --exclude=signing --exclude=build --exclude=proj/assets --exclude=proj/build --exclude=proj/classes.dex --exclude='*.class' --exclude='*.p12' .) | (cd "$F/android-source" && tar xf -)
@@ -44,6 +42,15 @@ done
 python3 "$ROOT/tools/check-release.py" private "$OUT/DueDesk-$V.zip"
 rm -rf "/tmp/unz test" && mkdir -p "/tmp/unz test" && (cd "/tmp/unz test" && unzip -q "$OUT/DueDesk-$V.zip")
 step "The test of the unzipped package" "" env PKG_DIR="/tmp/unz test/DueDesk-$V/files" node "$ROOT/tests/pkg-test.mjs"
-step "The test of the guide's buttons" "" env ZIP_LIST="$OUT/zip-list.txt" node "$ROOT/tests/t24-guide-buttons.mjs"
+step "The test of the guide's buttons" "" env ZIP_LIST="$OUT/zip-list.txt" GUIDE="$ROOT/guide/DueDesk-guide.pdf" node "$ROOT/tests/t24-guide-buttons.mjs"
 python3 "$ROOT/tools/check-mcpb.py" "$P/DueDesk Mail.mcpb"
-sha256sum "$OUT/DueDesk-$V.zip" "$P/DueDesk for Android.apk" "$P/DueDesk Mail.mcpb"
+# only now that all of it passed: what somebody gets who sends Claude the link of this repo, and the files for the release on GitHub
+python3 "$ROOT/tools/pack.py" for-claude "$C"
+python3 "$ROOT/tools/check-release.py" for-claude "$V" "$OUT/DueDesk-$V.zip"
+step "The test of the setup from the link" "" env ZIP="$OUT/DueDesk-$V.zip" FOLDER="$ROOT/for-claude" node "$ROOT/tests/t44-from-link.mjs"
+A="$OUT/attach-to-release"
+python3 "$ROOT/tools/pack.py" attach "$V" "$P" "$OUT/DueDesk-$V.zip" "$A"
+(cd "$A" && sha256sum *)
+echo "DueDesk $V is built. Two things are left, and they belong together:"
+[ -z "$(git -C "$ROOT" status --porcelain -- for-claude 2>&1)" ] && echo "1. for-claude/ is committed already. Get it on main." || echo "1. Commit the folder for-claude/ and get it on main. Until then the link of this repo sets up the version before."
+echo "2. Publish the release v$V on GitHub, and attach every file in $A"

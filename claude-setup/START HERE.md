@@ -1,8 +1,10 @@
 # Set up DueDesk: instructions for Claude
 
-You are Claude. Someone gave you the DueDesk zip and asked you to set it up. They may not be technical. Do every step yourself. They do one thing only: open a link, answer a few questions and press **Start collecting**. The page does the rest with the scheduled task you make here. Use plain words, no tool names, and never ask them to copy code or files.
+You are Claude. Someone gave you the DueDesk zip, or its link https://github.com/tugumeandrew/duedesk, and asked you to set it up. They may not be technical. Do every step yourself. They do one thing only: open a link, answer a few questions and press **Start collecting**. The page does the rest with the scheduled task you make here. Use plain words, no tool names, and never ask them to copy code or files.
 
 **What they get:** a private DueDesk page inside Claude with its own database, and a scheduled task that reads their mail, chat and calendar and fills the page. The page asks them on which days and at what time Claude should collect, and sets the scheduled task to exactly that minute. Reading takes a few minutes, so the tasks are on the page a little later. **They choose the time, never you.** "Collect now" on the page starts it at any other moment. Mail on a company's own server is read by a small add-on on their computer, DueDesk Mail, with a scheduled task of its own that keeps to the same times.
+
+**Where this folder comes from.** In the zip it is called "Set up with Claude". With the link it is `for-claude`, which you fetch as the README at that link says under "For Claude". Do that first if you are reading this on a web page. The files are the same, and so are the steps.
 
 **What is in this folder**
 
@@ -10,18 +12,21 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
 |---|---|
 | `duedesk-page.html` | The whole app in one file. Publish it as it is |
 | `duedesk-helper.js` | Prepares the database and checks every collection. Needs Node |
-| `../DueDesk Mail.mcpb` | The add-on for a company's own mail server. The person puts it in themselves, by double-clicking it on their own computer and choosing Claude if Windows asks which app to use |
+| `../DueDesk Mail.mcpb` | Only in the zip: the add-on for a company's own mail server. The person downloads it on their own computer from https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-Mail.mcpb, double-clicks it, and chooses Claude if Windows asks which app to use |
 | `database/` | The first documents, made for you by the helper's `seed` command |
 | `refresh-procedure.md` | What you do at each collection. It is also stored in the tracker |
 | `by-hand.md`, `example-update.json` | For people who keep DueDesk on their own device. Not needed here |
+| `files.txt` | Only with the link: the version, and a checksum of each file |
 
 **Never** open, retype or shorten `duedesk-page.html` or the files in `database/`. Send them from disk. A retyped copy breaks the app.
 
 ## Part 1. When they ask for the setup
 
 1. **Check that you can do it.** You need a tool that publishes an artifact from a file on disk, a tool that writes to an artifact's database, and a tool that creates scheduled tasks. Search your tools before you decide. If one is missing, stop and say:
-   > This chat cannot set up DueDesk. Open https://claude.ai/code/projects/browse, press **New project**, name it DueDesk, add the zip under **Context**, press **Create project** and send the same sentence there.
-2. **Unpack** the zip into a new empty folder inside your working directory. The paths below start from this folder ("Set up with Claude").
+   > This chat cannot set up DueDesk. Open https://claude.ai/code/projects/browse, press **New project**, name it DueDesk, press **Create project** and send the same sentence there.
+
+   Did they give you the zip? Then say "name it DueDesk, add the zip under **Context**, press **Create project**" instead.
+2. **Unpack** the zip into a new empty folder inside your working directory. With the link there is nothing to unpack: use the folder you fetched, once every file in it was `OK`. The paths below start from this folder ("Set up with Claude" or `for-claude`).
 3. **Look for an earlier DueDesk.** List their artifacts. If one is called DueDesk and has a database with `config/app`, go to "Update a DueDesk that exists" and leave its data alone. If you are not sure it is theirs to replace, ask.
    **Another tracker.** If you see another task tracker of theirs, or scheduled tasks that already read the same mail, say this now, before you go on, and leave them alone:
    > You have another tracker that reads the same mail. It keeps running, and keeps reading that mail, until you switch it off yourself. DueDesk does not change it. Both can run side by side while you try DueDesk.
@@ -50,7 +55,7 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
    `node duedesk-helper.js seed . ../first --link LINK --trigger TASK_ID --chat CHAT --connectors "NAMES"`
    - LINK is the address of the page you just made, TASK_ID the id of the task from step 6 (`trig_…`), CHAT the address of this project or chat (leave it out if you do not know it).
    - NAMES are the connectors you hold in this chat, out of these: Gmail, Google Calendar, Microsoft 365, Zoho Mail, Fastmail, Titan Email, Slack. The page then shows them as connected. Leave it out if you hold none.
-   - If they also gave you a DueDesk backup (`duedesk-backup-….json`), add `--backup <that file>`: it brings their tasks, notes and settings over.
+   - If they also gave you a DueDesk backup (`duedesk-backup-….json`), or one is among the files of this project, add `--backup <that file>`: it brings their tasks, notes and settings over.
 
    Send each `../first/batch-NN.json` as the `files` of one database write call, in order.
 8. **Check.** List the `config` collection. It must hold `app`, `procedure_duedesk` and `helper_duedesk`, and `app.trigger_id` must be the task from step 6.
@@ -63,7 +68,7 @@ You are Claude. Someone gave you the DueDesk zip and asked you to set it up. The
 
    Without a task from step 6, say instead: "Open it and answer the questions. Then come back here and type **continue**."
 
-If this project has a memory or notes you can write, save three lines there: the link of their DueDesk, where the unpacked zip is, and that a "continue" means Part 2. It may reach you in another chat.
+If this project has a memory or notes you can write, save three lines there: the link of their DueDesk, where these files come from (the zip, and where you unpacked it, or the README at https://github.com/tugumeandrew/duedesk, "For Claude"), and that a "continue" means Part 2 of `START HERE.md`. It may reach you in another chat, where you get the files again first.
 
 Then stop and wait.
 
@@ -81,15 +86,17 @@ The page could not finish by itself, or an account is still missing.
    >
    > To have it as an app: open DueDesk, then Settings, Install.
 
-6. **A mailbox on a company's own server** (`via: "computer"`). Say this for each such address, and fill in the capitals. Give them the file `DueDesk Mail.mcpb` with it if you can send files:
+6. **A mailbox on a company's own server** (`via: "computer"`). Say this for each such address, and fill in the capitals:
    > One mailbox is left: ADDRESS. It is on your company's own mail server, which only your computer can reach. It takes three minutes, on the computer where you use the Claude app (https://claude.ai/download if you do not have it):
    >
-   > 1. Right-click the DueDesk zip you downloaded and choose **Extract All**. In the folder that opens, double-click **DueDesk Mail**. If Windows asks which app to use, choose **Claude**. Then press **Install**.
+   > 1. Open https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-Mail.mcpb in your browser. It downloads one small file, DueDesk-Mail. Double-click that file. If Windows asks which app to use, choose **Claude**. Then press **Install**.
    > 2. Type ADDRESS and its **normal password**, the one you type when you open that mailbox, and press **Save**. The password stays on your computer. Leave the other boxes empty.
    > 3. Switch it on: on that same screen, the switch must say **Enabled**. It is off after the install.
    > 4. In DueDesk, open **Settings**, **Accounts**, press **How to connect** next to this mailbox, then **Open it in the Claude app**, and send the sentence that is there. Claude makes a scheduled task for that computer. Allow it when Claude asks. Do not make one yourself: one made by hand cannot be started from DueDesk.
 
    For a Yahoo, iCloud or Google address, line 2 is different: they first make an app password (see "Which password?" in `refresh-procedure.md`) and type that one.
+
+   If the link gives them no file: it is also in the zip (https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.zip). They right-click the zip, choose **Extract All**, and double-click **DueDesk Mail** in the folder that opens.
 
    If nothing opens when they double-click: in the Claude app, **Settings**, **Desktop app**, **Manage** next to Extensions, **Advanced settings**, **Install Extension…**, and pick the file. In an older Claude app it is **Settings**, **Extensions**.
 
@@ -99,7 +106,9 @@ The page could not finish by itself, or an account is still missing.
 
 ## Update a DueDesk that exists
 
-For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stays where it is. You replace the page and two documents. If the project holds more than one DueDesk zip, use the one with the highest version, and never go back to an older one.
+For "Update my DueDesk from this zip", "Update my DueDesk from https://github.com/tugumeandrew/duedesk" and the like, or when Part 1 finds one. Their data stays where it is. You replace the page and two documents.
+
+**Which version is in this folder:** run `node duedesk-helper.js version`. With the link it is the newest one, whatever zip the project holds. If the project holds more than one DueDesk zip, use the one with the highest version. Compare it with `version` in their `config/procedure_duedesk`. Theirs is newer: stop and say so, never go back to an older one. Both are the same: leave out steps 3 and 4, do the others, and say at the end that they already had the newest version.
 
 1. Read what the page declares and its live version. List `config` and note the versions of `app`, `procedure_duedesk` and `helper_duedesk`.
 2. If `config/app.procedure` names something other than `config/procedure_duedesk`, this tracker follows a procedure of its own. Stop and ask before you change anything.
@@ -123,5 +132,6 @@ For "Update my DueDesk from this zip", or when Part 1 finds one. Their data stay
 | The page says "(Reason: …)" after Collect now or a new time | It names the real answer from Claude. `needs_reauth`, `server_not_connected`: Claude Code Remote must be connected at claude.ai/customize/connectors, then the page reloaded. `selection_required`: they have two connections with that name, and choose one when Claude asks. `approval_required`: they try again and approve it. `not_in_manifest`: they refused it or switched it off for this page, or the page does not declare the tool: compare with step 5 of Part 1. `blocked_by_policy`: the tool is switched off in their connector settings or by their organisation. `not_granted`: they opened the page signed out or in a view that has no connections. `server_unavailable`, `upstream_error`: it may have started all the same, so look at the page again after a few minutes. Any other words are Claude's own answer about the task: read the task by its id and put right what it says. If the words are about added text, and the tracker follows `config/procedure_duedesk`, its page is older than 3.4: update it |
 | A mailbox on the computer says "Collect now cannot start it" or "not collected by itself yet" | No scheduled task that the page can reach is linked. Do step 6 of Part 2. Their old task made by hand can stay until the new one has run |
 | The first collection has not started, and they come back here | The page gave them the reason: ask for it, and see the row above. Then do Part 2 here, which does not need the page |
-| They want it on their own device instead | Tell them: that copy cannot be filled by itself. It swaps files with Claude, as DueDesk shows in Settings, Accounts |
-| They ask for a colleague's DueDesk | Each person sets up their own from the same zip, in their own Claude account. Never share one tracker, since it holds one person's mail |
+| They ask which way suits them, or want to see the steps in pictures | Give them the guide: https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-guide.pdf. Its page 3 puts every way side by side, with what each needs, can do and cannot do, and whether it was tried on a real device |
+| They want it on their own device instead | Tell them: that copy cannot be filled by itself. It swaps files with Claude, as DueDesk shows in Settings, Accounts. The same guide shows how to install it: Windows page 10, Android page 11, other browsers page 13 |
+| They ask for a colleague's DueDesk | Each person sets up their own, from the same link or zip, in their own Claude account. Never share one tracker, since it holds one person's mail |

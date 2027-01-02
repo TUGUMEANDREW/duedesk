@@ -23,7 +23,7 @@ for i, fn in enumerate(PAGES):
     if n in TITLES:
         chapter, title, _ = TITLES[n]
         if chapter != last:
-            c.addOutlineEntry(chapter, 'p%d' % n, 0, closed=False); last = chapter
+            c.bookmarkPage('c%d' % n); c.addOutlineEntry(chapter, 'c%d' % n, 0, closed=False); last = chapter  # a key of its own, or the chapter takes the name of its first page
         c.addOutlineEntry(title, 'p%d' % n, 1)
     fn(c)
 c.showOutline()

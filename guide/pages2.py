@@ -390,7 +390,7 @@ def backup(c):
     yy = P(c, '<b>Add it</b> brings in what is new and updates what is newer in the file. What you changed or deleted here stays that way. '
               'An update file from Claude always works like this. You can press <b>Undo</b> afterwards.', x2, yy - 6, w2, 'cell')
     yy = P(c, '<b>Replace what is here</b> puts the backup in the place of everything. Use it to restore, or to make a second device identical to the first.', x2, yy - 7, w2, 'cell')
-    yy = note(c, 'Each device has its own copy', 'After a move, the two devices drift apart again as you use them. For the same tasks everywhere, use DueDesk inside Claude (%s): add the backup under Context, next to the zip.' % pg('claude'), x2, yy - 14, w2, AMBER)
+    yy = note(c, 'Each device has its own copy', 'After a move, the two devices drift apart again as you use them. For the same tasks everywhere, use DueDesk inside Claude (%s), and bring the backup in there, as on this page.' % pg('claude'), x2, yy - 14, w2, AMBER)
 
     y = min(y, yy) - 22
     cw3 = (CW - 24) / 3
@@ -425,6 +425,7 @@ def help_page(c):
         ('I see no tasks, but I know I have some.', 'Look at the space beside the screen name. If it says Personal, only personal tasks show. Click it and choose Everything. Also check that no slicer is on: <b>Clear all</b> resets them.'),
         ('No tasks arrive by themselves.', 'Claude cannot reach a copy on your computer or phone. Set DueDesk up inside Claude (%s). If you did, open Settings, Accounts: it says when each mailbox was last read, and why not.' % pg('claude')),
         ('Claude says it cannot set up DueDesk.', 'That chat cannot publish a page. Make a project at claude.ai/code/projects/browse and send the sentence in its chat (%s).' % pg('claude')),
+        ('Claude says it cannot fetch DueDesk.', 'Give it the zip yourself: the second way on %s. Your project stays as it is.' % pg('claude')),
         ('I pressed Collect now and nothing came.', 'Look at the bar at the top of DueDesk: it says what is happening, or why it did not start (%s).' % pg('fix')),
         ('How do I start again from nothing?', 'Settings, Data and backup, Erase everything. Save a backup first if you may want it back. To put only the look back, use <b>Reset this section</b> under Settings, Appearance.'),
     ]
@@ -444,7 +445,7 @@ def help_page(c):
     table(c, M, y, [128, CW - 128], [
         ['<b>Version</b>', 'DueDesk %s, %s. It updates every earlier version and keeps your tasks. Before 3.0 it was called Cairn and Docket.' % (VER, datetime.date.today().strftime('%B %Y'))],
         ['<b>Privacy</b>', 'No analytics, no advertising. Your data stays on your device or in your own Claude account. DueDesk asks github.com for the newest version, and open-meteo.com for the weather if you switch it on.'],
-        ['<b>Works on</b>', 'Windows 10 and 11 (Edge or Chrome), Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox.'],
+        ['<b>Works on</b>', 'Made for Windows 10 and 11, Android 7 and newer, and current versions of Chrome, Edge, Safari and Firefox. What was tried is on %s.' % pg('start')],
         ['<b>Android app</b>', 'Package app.cairn.tracker. Online for updates (GitHub) and one file in your Google Drive.<br/>'
                                'SHA-256 of the app file: <font name="Mono" size="7.2">%s</font>' % (sha[:32] + ' ' + sha[32:])],
         ['<b>Fonts</b>', '19 families, all under the SIL Open Font License 1.1 (files, LICENSES.txt).'],

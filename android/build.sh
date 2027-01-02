@@ -5,7 +5,7 @@
 # The package id stays app.cairn.tracker and the key stays the 2.1 one, so every DueDesk installs over Cairn 2.1/2.2 and keeps its data.
 set -e
 cd "$(dirname "$0")"
-V=${V:-3.9.0}
+V=${V:-3.9.1}
 APP=${1:-../app}
 PASS=${DUEDESK_KEY_PASSWORD:-$(cat signing/key-password.txt 2>/dev/null | tr -d '\r\n' || true)}
 [ -f signing/cairn-release.p12 ] || { echo "STOP: the release key is not there. Put cairn-release.p12 in android/signing/." >&2; exit 1; }

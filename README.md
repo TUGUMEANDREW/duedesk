@@ -19,8 +19,9 @@ every update installs in place and keeps everyone's data.
 
 ## Contents
 
-- [Set it up](#set-it-up)
-- [What is new in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [Set it up](#set-it-up): with this link, or [with the zip](#the-second-way-with-the-zip). Also: [the guide](#the-guide), [an earlier version](#you-have-an-earlier-version), [downloads](#downloads)
+- [For Claude](#for-claude): what Claude does when somebody sends it this link
+- [What is new in 3.9.1](#what-is-new-in-391), [in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -29,27 +30,133 @@ every update installs in place and keeps everyone's data.
 
 ## Set it up
 
-You need `DueDesk-3.9.0.zip`, from the
-[latest release](https://github.com/tugumeandrew/duedesk/releases/latest), and a
-paid Claude plan. Set it up inside Claude in three steps:
+You need a paid Claude plan. There is nothing to download:
 
 1. Open https://claude.ai/code/projects/browse and press **New project** (or
-   **New**). Type DueDesk under **Name**, press the **+** next to **Context** and
-   choose the zip, then press **Create project**. Do not unzip it first.
-2. In the message box of that project, send: *Set up DueDesk for me from this zip, and make its scheduled task.*
+   **New**). Type DueDesk under **Name** and press **Create project**.
+2. In the message box of that project, send this sentence. If Claude wrote something
+   there first, send it all the same:
+
+   ```
+   Set up DueDesk for me and make its scheduled task: read the README at https://github.com/tugumeandrew/duedesk and do what it says under "For Claude".
+   ```
+
 3. Open the link Claude gives you, answer the questions and press **Start
    collecting**. One of the questions is on which days, and at what time, Claude
    should collect your tasks.
 
-The guide in the zip (**START HERE - DueDesk guide.pdf**) has a table of contents,
-shows each step with a picture, and explains how to install DueDesk on Windows,
-Android or in a browser.
+### The second way: with the zip
 
-**You have an earlier version?** Inside Claude: open your DueDesk project, add the
-new zip in its **Context** tab and send *Update my DueDesk from this zip.* On
+For when Claude says that it cannot fetch DueDesk, or when you want the files yourself:
+
+1. Download [DueDesk.zip](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.zip).
+   Do not unzip it.
+2. Make the project as in step 1 above, and before you press **Create project**, press the
+   **+** next to **Context** and choose the zip. If you have the project already, add the
+   zip in its **Context** tab.
+3. Send: *Set up DueDesk for me from this zip, and make its scheduled task.* Then go on
+   with step 3 above.
+
+### The guide
+
+[DueDesk-guide.pdf](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-guide.pdf)
+shows each step with a picture. Its page 3, **Choose your way**, puts every way to install
+side by side: inside Claude, on Windows, on Android, on an iPhone, in a browser. For each it
+says what you need, what it can do, its limits, and whether it was tried on a real device.
+The zip holds the same guide, as **START HERE - DueDesk guide.pdf**.
+
+### You have an earlier version?
+
+Inside Claude: open your DueDesk project and send this sentence:
+
+```
+Update my DueDesk: read the README at https://github.com/tugumeandrew/duedesk and do what it says under "For Claude".
+```
+
+Or add the new zip in the **Context** tab and send *Update my DueDesk from this zip.* On
 Windows, run the installer of the new zip. On Android, press **Update** under
 **Settings**, **About** (before 3.6: open the new app file). Your tasks, notes, settings
 and colours stay as they are.
+
+### Downloads
+
+These links always give the newest version.
+
+| For | File |
+|---|---|
+| Windows, or any browser | [DueDesk.zip](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.zip), with the guide and the installer. For these you do unzip it |
+| An Android phone | [DueDesk.apk](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.apk) |
+| A mailbox on a company's own mail server, or at Yahoo or iCloud | [DueDesk-Mail.mcpb](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-Mail.mcpb), for the computer where you use the Claude app. Claude says when you need it |
+| Each step with a picture, and every way to install side by side | [DueDesk-guide.pdf](https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk-guide.pdf), the guide by itself |
+
+## For Claude
+
+You are here because somebody sent you this link and asked you to set up their DueDesk, or
+to update it. They may not be technical. You do the work.
+
+**Do not clone or build this repository, and do not ask them to add it to their project.**
+That needs rights to it that they do not have. Everything you need is ready in the folder
+`for-claude/`, and its files can be fetched one by one without a sign-in.
+
+No way to run commands in this chat? Then it cannot set up DueDesk. Say this, and stop:
+
+> This chat cannot set up DueDesk. Open https://claude.ai/code/projects/browse, press **New project**, name it DueDesk, press **Create project** and send the same sentence there.
+
+**1. Fetch the folder.** Run this with bash in your working directory, not under `/tmp`:
+
+```bash
+(
+  set -e
+  from=https://raw.githubusercontent.com/tugumeandrew/duedesk/main/for-claude
+  mkdir -p duedesk/for-claude; cd duedesk/for-claude; rm -f files.txt
+  curl -fsSL --retry 3 -O "$from/files.txt"
+  sed -n 's/^[0-9a-f]\{64\}  //p' files.txt | while read -r f; do curl -fsSL --retry 3 --create-dirs -o "$f" "$from/${f// /%20}" || true; done
+  sha256sum -c files.txt
+)
+```
+
+It is right when every file says `OK`. The first line of `files.txt` names the version.
+Does a file say `FAILED`? Wait five minutes and run it once more: just after a new release,
+GitHub can still hand out an older copy for that long.
+
+**2. Follow `duedesk/for-claude/START HERE.md`** from its first line. For an update, go to
+its part "Update a DueDesk that exists". (For one file by itself, a space in a name is `%20`
+in the address: `…/for-claude/START%20HERE.md`.)
+
+**If that address cannot be reached,** or a file still says `FAILED`, take the same files
+from the zip of the latest release:
+
+```bash
+curl -fsSL --retry 3 -o DueDesk.zip https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.zip && unzip -qo DueDesk.zip -d duedesk
+```
+
+Then follow `START HERE.md` in `duedesk/DueDesk-<version>/Set up with Claude/`.
+
+**If neither works,** say this, and stop:
+
+> I cannot fetch DueDesk from GitHub here, so please give me the file. Download https://github.com/tugumeandrew/duedesk/releases/latest/download/DueDesk.zip and do not unzip it. Add it in the **Context** tab of this project. Then send: Set up DueDesk for me from this zip, and make its scheduled task.
+
+For an update, the sentence to send is: Update my DueDesk from this zip.
+
+Never write a page of your own in its place. Never take the files with a tool that gives you
+their text, such as one that reads web pages: a retyped or shortened copy does not work.
+
+## What is new in 3.9.1
+
+Setting up is shorter, and the guide says of every way what it needs and whether it was
+tried. No new screens.
+
+- **Set up from the link.** Somebody new makes a project in Claude and sends one sentence
+  with the link of this repository. Claude fetches the rest. There is nothing to download.
+  The zip stays as the second way. An update works in the same two ways.
+- **Download addresses that never change**, for the zip, the Android app, DueDesk Mail and the
+  guide (see [Downloads](#downloads)). DueDesk Mail and the guide no longer have to be taken
+  out of the zip.
+- **The guide has a new page, Choose your way.** For every way to install and set up, it says
+  what you need, what it can do, its limits, and whether it was tried on a real device.
+- **The app says where to get a file.** Its steps sent everybody to the zip, also somebody who
+  has none. They now give the address of the file itself. Inside Claude, **Update** gives the
+  sentence with the link first.
 
 ## What is new in 3.9
 
@@ -294,10 +401,11 @@ the same file).
 | `windows/` | `Install DueDesk on Windows.cmd`, `install.ps1`, the uninstaller and the icon |
 | `android/` | The Android app: `MainActivity.java` (a WebView around `app/`, and the bridge), `Links.java` (which addresses are allowed), `Updater.java` and `ApkProvider.java` (updates), `LinkActivity.java` (`duedesk://link`), its build script and signer, and its tests (`test/`, `jvm-test/`) |
 | `claude-setup/` | What Claude follows: `START HERE.md` (set up and update), `refresh-procedure.md` (each collection), `by-hand.md` (swapping files), `helper-cli.js` (plans and checks every write), `CLAUDE.md` (goes to the top of the zip) |
+| `for-claude/` | What Claude fetches when somebody sends it the link of this repository: the folder "Set up with Claude" of the last release, with `files.txt` (its version, and a checksum of each file). `release.sh` makes it. Do not edit it by hand: change `claude-setup/` or `app/` instead |
 | `mail-tool/` | DueDesk Mail: `src/` (`boxes.js` finds the server and knows which password it wants, `mailbox.js` reads, `files.js` opens attachments, `names.js` names conversations), `manifest.json` (the form people fill in), `build.mjs`, `test/` |
 | `guide/` | The PDF guide: `build.py` draws it (contents page, links and bookmarks included) and stops if text runs off a page, `readme-shots.mjs` takes its screenshots |
 | `tests/` | Playwright tests (see below) |
-| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `check-release.py` (the version is the same everywhere, and nothing private is in the zip), `mkicons.py` |
+| `tools/` | `build-page.py` (the app in one file, for Claude to publish), `build-helper.mjs` (the helper script, the first database documents and `app/js/14-procedure.js`), `check-mcpb.py` (the add-on opens in every Claude app version), `pack.py` (puts together the setup folder of the zip, `for-claude/` and the files to attach to a release), `check-release.py` (the version is the same everywhere, nothing private is in the zip, and `for-claude/` is the same as in the zip), `mkicons.py` |
 
 ## Run it locally
 
@@ -338,7 +446,9 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node mail-tool/test/pretend.mjs` | Long conversations and long lists, with a pretend mail server that answers like Gmail |
 | `node mail-tool/test/quotes.mjs` | What is new in a mail that answers another one |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
-| `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own |
+| `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own. The sentences to send and the download addresses are the same in the guide, in this README and in the app, and each way to install has one of the two marks. `GUIDE=<the PDF>` also reads the finished guide (needs `pdftotext`) |
+| `node tests/t44-from-link.mjs` | Setup from the link of this repository: runs the commands under [For Claude](#for-claude) against a small server in place of GitHub, notices a missing or damaged file, compares what came with the zip, and makes the first documents from it (build the page and the helper first). `LINK=<address of a for-claude folder>` fetches from there instead |
+| `node tests/t45-release-files.mjs` | The files to attach to a release, and which of them a phone takes: with this version, and with 3.6 to 3.9.0 as they are in the git history |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |
 | `node tests/apk-web-test.mjs` | The Android build's web layer with a fake Android bridge |
 | `node tests/pkg-test.mjs` | The app run from the unzipped package. It stops a release when a value is wrong |
@@ -354,7 +464,16 @@ After a change to `claude-setup/`, `app/js/05-merge.js` or `app/js/06-sync-rules
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
-Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.0.zip`, then tests the unzipped package.
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.1.zip`, then tests the unzipped package.
+
+When all of it passed, two things are ready, and they belong together:
+
+- `for-claude/`, now of this version. Commit it and get it on `main`: from then on the link of
+  this repository sets up this version.
+- `dist/attach-to-release/`. Attach every file in it to the release on GitHub:
+  `DueDesk-3.9.1.zip`, `DueDesk-3.9.1.apk`, and the same two as `DueDesk.zip` and `DueDesk.apk`,
+  with `DueDesk-Mail.mcpb` and `DueDesk-guide.pdf`. The names without a version never change, so
+  the download links above stay right. They work only when the latest release has these files.
 
 Three things are not in this repo and must be put back by hand before building the
 Android app:
@@ -368,22 +487,40 @@ Android app:
 
 ## What has not been tested
 
-- The Windows installer on a real Windows PC.
-- Version 3.9.0 of the Android app on a real phone. 3.8.1 was used on one with a real DueDesk
-  inside Claude: the tasks came over, and a note typed there reached the database.
-- The new parts of the Android app on a real phone. An earlier version was installed
-  and opened on one. Its web layer is tested in Chrome and its Java on the Android
-  classes, but nobody has yet seen on a phone: a DueDesk inside Claude in
-  the phone's browser, the tab that opens from the app, **Link the app on this phone**
-  from the page, **Paste**, and an update from the download to Android's installer.
+The guide puts one of two marks on each way to install, "Tried on a real device" or "Not yet
+tried on a real device" (page 3, **Choose your way**). They say the same as this list.
+
+**What has been seen**, in one real Claude account and on real devices: DueDesk inside Claude as
+a page with its database; Claude collecting from Gmail and Google Calendar into it, at chosen
+times and with **Collect now**; an update of that DueDesk to 3.9.0, done by Claude with the files
+of the release; DueDesk Mail 1.0.0 on a Windows PC; the Android app, by itself in an earlier
+version and with the Claude tasks in 3.8.1; the app from its folder, in Chrome on a computer.
+
+**What has not:**
+
+- The setup by a new person in their own Claude account: neither from the link nor from the
+  zip. What was tested here, with a small server in place of GitHub, is that the commands for
+  Claude fetch every file whole and notice a damaged one, and that the first documents can be
+  made from what they fetch.
+- An update sentence sent by a person: neither the one with the link nor the one for the zip.
+- Claude's connectors other than Gmail and Google Calendar: Microsoft 365, Zoho, Fastmail, Titan
+  and Slack.
+- DueDesk Mail: version 1.0.4, its download link, a Mac, a draft saved on a real mail server, and
+  its scheduled run on somebody's computer. Version 1.0.0 was installed on Windows from the zip
+  and read a company mailbox and a Google school mailbox.
+- The Android app by itself: 3.9 and 3.9.1. An earlier version was installed and opened on a
+  phone. Its web layer is tested in Chrome and its Java on the Android classes.
+- The Android app with the Claude tasks: 3.9 and 3.9.1. With 3.8.1 and a real DueDesk inside
+  Claude the tasks came over, and a note typed on the phone reached the database. Not seen to the
+  end on a phone: an update, from the download to Android's installer. Not seen at all: a
+  DueDesk inside Claude in the phone's browser, the tab that opens from the app, **Link the app
+  on this phone** from the page, and **Paste**.
+- The Windows installer on a real Windows PC. It is tested with PowerShell on Linux and made-up
+  folders.
+- The app from its folder in a browser other than Chrome.
+- An online copy on real web space. The tests serve it from this machine.
+- DueDesk inside Claude on an iPhone or iPad, in Safari.
+- Inside Claude: the page of this very version, an update of a 3.3 DueDesk, a change of the
+  collection time from the page, Undo against the real database, and the bar during a real
+  collection. The tests use a stand-in for Claude.
 - Live weather.
-- The three-step setup by a second person in their own Claude account.
-- DueDesk Mail on a Mac. On Windows it was installed and read a company mailbox
-  and a Google school mailbox.
-- The scheduled run of DueDesk Mail on somebody's computer.
-- The page of this package in a real Claude account. Starting both collections with
-  Collect now worked there on 30 December 2026, on a page with the same calls; the
-  tests here use a stand-in for Claude.
-- Updating a 3.3 DueDesk, a change of the collection time from the page, and Undo
-  against the real database, in a real Claude account.
-- The bar during a real collection.
