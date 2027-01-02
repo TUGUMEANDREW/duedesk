@@ -1,5 +1,5 @@
 from lib import *
-import math
+from pages1 import MARKS
 
 pg = lambda k: 'page %d' % PG[k]
 Pg = lambda k: 'Page %d' % PG[k]
@@ -22,6 +22,15 @@ def chat(c, x, ytop, w, text, h=30):
     arrow(c, x + w - 15, ytop - h / 2 - 4, x + w - 15, ytop - h / 2 + 4.6, white, 1.2, 5.6)
 
 
+def say(c, x, ytop, w, text, size=10, color=PLUM):
+    """A sentence to copy and send, in a message box. The address in it has to stay on one line: a copy of it with a line break inside does not work."""
+    st = style('SansB', size, size * 1.45, color); hh = ph(text, w - 52, st) + 17
+    if stringWidth(REPO, 'SansB', size) > w - 52: raise SystemExit('the address does not fit on one line: ' + text[:40])
+    box(c, x, ytop, w, hh, SURF, color, 9, 1.1); P(c, text, x + 12, ytop - 8, w - 52, st)
+    c.setFillColor(color); c.circle(x + w - 17, ytop - hh / 2, 8.5, stroke=0, fill=1); arrow(c, x + w - 17, ytop - hh / 2 - 4, x + w - 17, ytop - hh / 2 + 4.6, white, 1.2, 5.6)
+    return ytop - hh
+
+
 def big(c, n, title, y):
     c.setFillColor(PLUM); c.circle(M + 13, y - 13, 13, stroke=0, fill=1)
     txt(c, str(n), M + 13, y - 17.6, 'SansB', 13, white, 'c')
@@ -30,45 +39,50 @@ def big(c, n, title, y):
 
 
 def setup(c):
-    page(c, PG['claude'], 'Let Claude collect your tasks', PLUM)
+    page(c, PG['claude'], 'Let Claude collect your tasks', PLUM); head_mark(c, *MARKS['link'])
     y = h1(c, 'Set it up in Claude, in three steps', H - 62,
-           'DueDesk becomes a private page in your own Claude account. Claude fills it from your mail, chat and calendar.')
-    y -= 16
-    lw = 268; ix = M + lw + 24; iw = CW - lw - 24; tx = M + 36; tw = lw - 36
+           'You need a paid Claude plan, and there is nothing to download. DueDesk becomes a private page in your own account.')
+    y -= 13
+    lw = 268; ix = M + lw + 24; iw = CW - lw - 24; tx = M + 36; tw = lw - 36; st = style(size=9.8, lead=14.6)
     # 1
     top = y; y = big(c, 1, 'Make a project', y)
-    y = P(c, '<b>a.</b> On a computer, sign in to Claude and open <font name="MonoM" size="8.6" color="#7A2E8E">claude.ai/code/projects/browse</font>.<br/>'
+    y = P(c, '<b>a.</b> On a computer, sign in to Claude and open %s.<br/>'
              '<b>b.</b> Press <b>New project</b> (or <b>New</b>).<br/>'
              '<b>c.</b> In the box <b>Name</b>, type DueDesk.<br/>'
-             '<b>d.</b> Next to <b>Context</b>, press the <b>+</b> and choose the file <b>DueDesk-%s.zip</b>. Do not unzip it.<br/>'
-             '<b>e.</b> Press <b>Create project</b>.' % VER, tx, y - 2, tw, style(size=9.8, lead=15))
-    fh = 128; ill_frame(c, ix, top, iw, fh, PLUM)
-    box(c, ix + 14, top - 11, iw - 28, fh - 22, SURF, RULE, 6)
-    txt(c, 'New project', ix + 25, top - 27, 'SansB', 9, INK)
-    field_(c, ix + 25, top - 33, iw - 50, 'Name', 'DueDesk')
-    txt(c, 'Context', ix + 25, top - 72, 'SansM', 6.6, INK3)
-    txt(c, '+', ix + iw - 30, top - 72, 'SansB', 11, PLUM, 'c'); box(c, ix + 25, top - 76, 112, 17, TINT[PLUM], PLUM, 3.5, 0.9); file_icon(c, ix + 31, top - 90.5, 8.5, 11, PLUM); txt(c, 'DueDesk-%s.zip' % VER, ix + 45, top - 87.4, 'SansM', 7.6, PLUM)
-    c.setFillColor(PLUM); c.roundRect(ix + iw - 98, top - 112, 73, 15, 4, stroke=0, fill=1); txt(c, 'Create project', ix + iw - 61.5, top - 107.4, 'SansB', 7.4, white, 'c')
-    y = min(y, top - fh) - 17
+             '<b>d.</b> Press <b>Create project</b>.' % url('https://claude.ai/code/projects/browse', color='#7A2E8E'), tx, y - 2, tw, st)
+    fh = 102; ill_frame(c, ix, top, iw, fh, PLUM)
+    box(c, ix + 14, top - 10, iw - 28, fh - 20, SURF, RULE, 6)
+    txt(c, 'New project', ix + 25, top - 25, 'SansB', 9, INK)
+    field_(c, ix + 25, top - 31, iw - 50, 'Name', 'DueDesk', hot=True)
+    txt(c, 'Context', ix + 25, top - 71, 'SansM', 6.6, INK3); txt(c, '+', ix + 58, top - 71.6, 'SansB', 9.4, INK3, 'c')
+    c.setFillColor(PLUM); c.roundRect(ix + iw - 98, top - 85, 73, 15, 4, stroke=0, fill=1); txt(c, 'Create project', ix + iw - 61.5, top - 80.4, 'SansB', 7.4, white, 'c')
+    y = min(y, top - fh) - 10
     # 2
-    top = y; y = big(c, 2, 'Send one sentence', y)
-    y = P(c, 'The project opens with a message box at the bottom. Type this in it and send it:<br/><font name="SansB" color="#7A2E8E">%s</font>' % SAY, tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude builds your page and answers with a link, in a few minutes. If it asks whether it may go on, use a tool or make a scheduled task, say yes. Leave a message about "Setup recommendations" alone.', tx, y - 6, tw, 'cell')
-    fh = 94; ill_frame(c, ix, top, iw, fh, PLUM); chat(c, ix + 14, top - 12, iw - 28, SAY, 40)
-    box(c, ix + 14, top - 59, iw - 60, 25, SURF, RULE, 7); txt(c, 'Your DueDesk is ready:', ix + 25, top - 74.6, 'Sans', 8, INK2); txt(c, 'open it', ix + 25 + stringWidth('Your DueDesk is ready: ', 'Sans', 8), top - 74.6, 'SansB', 8, ACC)
-    y = min(y, top - fh) - 17
+    y = big(c, 2, 'Send one sentence', y)
+    y = P(c, 'Copy this sentence, paste it in the message box at the bottom of the project, and send it:', tx, y - 2, CW - 36, st) - 6
+    y = say(c, tx, y, CW - 36, SAY) - 7
+    y = P(c, 'Did Claude write something there first? Send it all the same. Claude builds your page and answers with a link, in a few minutes. If it asks whether it may go on, use a tool or make a scheduled task, say yes. Leave a message about "Setup recommendations" alone.', tx, y, CW - 36, 'cell') - 10
     # 3
     top = y; y = big(c, 3, 'Answer the questions, then press Start collecting', y)
     y = P(c, '<b>a.</b> Open the link. DueDesk asks for its name, your areas of life, your accounts, <b>when Claude should collect your tasks</b>, and what you track. Press <b>Continue</b> after each.<br/>'
              '<b>b.</b> The last step shows your accounts. Press the button beside one that is not connected yet, such as <b>Connect Gmail</b> (%s). A company\'s own mailbox has none there: do %s later.<br/>'
-             '<b>c.</b> Press <b>Start collecting</b>. If Claude asks whether DueDesk may use "Claude Code Remote", approve it.' % (pg('mail'), pg('pcmail')), tx, y - 2, tw, style(size=9.8, lead=15))
-    y = P(c, 'Claude now reads your mail, and from then on at your time. You do not go back to the chat. If it did not start, the page says why, with <b>Try again</b> (%s).' % pg('fix') + '', tx, y - 6, tw, 'cell')
-    sh = shot(c, 'ob-when', ix, top - 30, iw, crop=WHEN_CROP)
-    y = min(y, top - 30 - sh) - 18
-    half = (CW - 16) / 2
-    a = note(c, 'You are done when', 'Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. '
-             'To have it as an app: Settings, Install.', M, y, half, FOREST)
-    b = note(c, 'What you need', 'A paid Claude plan, and the address of each mailbox you want read. Every kind can be connected (%s). "Page not found" in step 1? Your account has no Projects yet.' % pg('mail'), M + half + 16, y, half, AMBER)
+             '<b>c.</b> Press <b>Start collecting</b>. If Claude asks whether DueDesk may use "Claude Code Remote", approve it.' % (pg('mail'), pg('pcmail')), tx, y - 2, tw, style(size=9.6, lead=13.8))
+    sh = shot(c, 'ob-when', ix + 8, top - 27, iw - 16, crop=WHEN_CROP)
+    y = min(y, top - 27 - sh) - 11
+    y = P(c, '<b>You are done when</b> Today shows tasks you did not type, and the foot of the sidebar says when Claude last read your mail. From then on it reads at your time, and you do not go back to the chat. If it did not start, the page says why, with <b>Try again</b> (%s).' % pg('fix'), M, y, CW, 'cell') - 11
+    # the second way
+    inner = CW - 28; w3 = (inner - 32) / 3; cols = ('Download %s (its address is on %s). Do not unzip it.' % (url(ZIP, 'DueDesk.zip', 8.4), pg('other')),
+        'In step 1, before you press <b>Create project</b>, press the <b>+</b> next to <b>Context</b> and choose the zip. Is the project there already? Add it in its tab <b>Context</b>.',
+        'In step 2, send this sentence: <font name="SansB" color="#8A4B06">%s</font> Then go on with step 3.' % SAY_ZIP)
+    about = 'For when Claude says that it cannot fetch DueDesk, or when you want the files yourself. The same steps, and one file:'
+    ha = ph(about, inner, 'cap'); hh = 23 + ha + 8 + max(ph(t, w3 - 20, 'cap') for t in cols) + 11
+    c.setFillColor(TINT[AMBER]); c.roundRect(M, y - hh, CW, hh, 7, stroke=0, fill=1); c.setFillColor(AMBER); c.roundRect(M, y - hh, 3.2, hh, 1.6, stroke=0, fill=1)
+    txt(c, 'The second way: with the zip', M + 14, y - 17, 'SansB', 10.8, INK)
+    P(c, about, M + 14, y - 22, inner, 'cap')
+    for i, t in enumerate(cols):
+        x = M + 14 + i * (w3 + 16); marker(c, x + 7.5, y - 37.5 - ha, 'abc'[i], AMBER, 6.6); P(c, t, x + 20, y - 31 - ha, w3 - 20, 'cap')
+    y -= hh + 9
+    P(c, '<b>"Page not found" in step 1?</b> Your account has no Projects yet. At work, ask the person who runs your company\'s Claude to turn Projects on. <b>Tasks in a DueDesk on another device?</b> Take them along (%s).' % pg('backup'), M, y, CW, 'cap')
     c.showPage()
 
 
@@ -78,7 +92,7 @@ IT_NOTE = ('Hello, please allow the Microsoft 365 connector of Claude (by Anthro
 
 def mail(c):
     """Which way a mailbox goes, and the way that most of them go."""
-    page(c, PG['mail'], 'Let Claude collect your tasks', PLUM)
+    page(c, PG['mail'], 'Let Claude collect your tasks', PLUM); head_mark(c, *MARKS['mail'])
     y = h1(c, 'Connect your mailboxes', H - 62, 'As many as you like. Look at how you open each one today.')
     y -= 18
     A, B = '<font color="#7A2E8E"><b>A.</b> Claude, directly</font>', '<font color="#0F766E"><b>B.</b> DueDesk Mail</font>'
@@ -90,15 +104,15 @@ def mail(c):
         ["Your <b>company's own mail</b>, such as mail.company.com, or a program that your IT person set up", B + '<br/>%s' % pg('pcmail'), 'Your <b>normal</b> work mail password, in the form of DueDesk Mail'],
         ['<b>Yahoo</b> or <b>iCloud</b>', B + '<br/>%s' % pg('pcmail'), 'An <b>app password</b>, see %s' % pg('pchelp')],
         ['You do not know', 'Choose <b>Not sure</b>', 'Claude finds out and tells you'],
-    ], color=PLUM)
-    y -= 18
+    ], color=PLUM, pad=4.2)
+    y -= 15
     lw = 262; ix = M + lw + 24; iw = CW - lw - 24
     caps(c, 'A. Claude, directly', M, y, color=PLUM); rule(c, M, y - 7, CW, PLUM, 1.1)
-    y -= 20; top = y
-    y = P(c, 'Your computer can be off. Do this once for each mailbox:', M, y, lw, 'cell') - 8
+    y -= 16; top = y
+    y = P(c, 'Do this once for each mailbox. Your computer can be off. Gmail and Google Calendar were tried, the others not yet.', M, y, lw, 'cell') - 8
     y = step(c, 1, 'Open the list of connectors', 'Go to <font name="MonoM" size="8.6" color="#7A2E8E">claude.ai/customize/connectors</font>.', M, y, lw, PLUM, 9)
-    y = step(c, 2, 'Press Connect', 'It is next to <b>Gmail</b>, <b>Microsoft 365</b>, <b>Zoho Mail</b>, <b>Fastmail</b> or <b>Titan Email</b>. No <b>Connect</b> there? Then it is connected already.', M, y, lw, PLUM, 9)
-    y = step(c, 3, 'Sign in as that mailbox', 'Type your normal password on the page of Google, Microsoft or the other company. Claude and DueDesk never see it. Microsoft may ask first: choose <b>Work or school account</b> if it is one.', M, y, lw, PLUM, 9)
+    y = step(c, 2, 'Press Connect', 'It is next to <b>Gmail</b>, <b>Microsoft 365</b>, <b>Zoho Mail</b>, <b>Fastmail</b> or <b>Titan Email</b>. Not in the list? Press <b>Discover</b>, search for it, open it and press <b>Connect to Claude</b>. Is there a button <b>Disconnect</b>? Then it is connected already.', M, y, lw, PLUM, 9)
+    y = step(c, 3, 'Sign in as that mailbox', 'Type your normal password on the page of Google, Microsoft or the other company. Claude and DueDesk never see it. Microsoft may ask first: <b>Work or school account</b>, or <b>Personal account</b>.', M, y, lw, PLUM, 9)
     y = step(c, 4, 'Go back to DueDesk', 'Press <b>Start collecting</b>, or later <b>Collect now</b> under Settings, Accounts.', M, y, lw, PLUM, 9)
     # the drawn list of connectors
     fh = 172; ill_frame(c, ix, top, iw, fh, PLUM); box(c, ix + 12, top - 11, iw - 24, fh - 22, SURF, RULE, 6)
@@ -114,7 +128,7 @@ def mail(c):
         btn(label, ix + iw - 24, yy - 1.4, hot); rule(c, ix + 24, yy - 13, iw - 48, WASH2, 0.7); yy -= 28
     txt(c, 'Drawing. The real page may look a little different.', ix + iw / 2, top - fh - 10, 'Sans', 7, INK4, 'c')
     b = P(c, '<b>A second Gmail, or a school address at Google.</b> Open <b>Gmail</b> on that same page, press <b>Add another account</b> and sign in with the other address. Still only one address there? Then DueDesk reads the second one on your computer, with an app password (%s and %s).' % (pg('pcmail'), pg('pchelp')), ix, top - fh - 18, iw, 'cell')
-    y = min(y, b) - 14
+    y = min(y, b) - 10
     # Microsoft at work
     ih = ph('"' + IT_NOTE + '"', CW - 28, style('SansI', 8.6, 12.4, INK2)) + 64
     c.setFillColor(TINT[AMBER]); c.roundRect(M, y - ih, CW, ih, 7, stroke=0, fill=1)
@@ -126,8 +140,8 @@ def mail(c):
 
 def company(c):
     """DueDesk Mail, for a company's own mail server."""
-    page(c, PG['pcmail'], 'Let Claude collect your tasks', TEAL)
-    y = h1(c, "Your company's own mail server", H - 62, 'Only your own computer can reach such a mailbox. A small add-on, DueDesk Mail, lets Claude read it there. Setting it up takes about three minutes, once.')
+    page(c, PG['pcmail'], 'Let Claude collect your tasks', TEAL); head_mark(c, *MARKS['pcmail'])
+    y = h1(c, "Your company's own mail server", H - 62, 'Only your own computer can reach such a mailbox. A small add-on, DueDesk Mail, lets Claude read it there. It takes about three minutes, once.')
     y -= 16
     lw = 268; ix = M + lw + 24; iw = CW - lw - 24; tx = M + 36; tw = lw - 36
     say_ = lambda t: '<font name="SansB" color="#0F766E">%s</font>' % t
@@ -136,17 +150,19 @@ def company(c):
         P(c, title, M + 36, yy - 3, CW - 40, style('SerifB', 15, 19, INK)); return yy - 30
     # 1
     top = y; y = big_(1, 'Install DueDesk Mail', y)
-    y = P(c, '<b>a.</b> Use the computer where you have the Claude app (<font name="MonoM" size="8.6">claude.ai/download</font>).<br/>'
-             '<b>b.</b> Right-click <b>DueDesk-%s.zip</b> and choose <b>Extract All...</b> (on a Mac, double-click it).<br/>'
-             '<b>c.</b> In the folder that opens, double-click <b>DueDesk Mail</b>.<br/>'
+    top = y = address(c, tx, y - 1, CW - 36, 'Get the file', ADDON, TEAL) - 9
+    y = P(c, '<b>a.</b> Use the computer where you have the Claude app (%s).<br/>'
+             '<b>b.</b> Open the address above in its browser. One small file downloads.<br/>'
+             '<b>c.</b> Double-click that file.<br/>'
              '<b>d.</b> If Windows asks which app to use, choose <b>Claude</b>.<br/>'
-             '<b>e.</b> The Claude app shows DueDesk Mail. Press <b>Install</b>, and confirm.' % VER, tx, y - 2, tw, style(size=9.8, lead=15))
+             '<b>e.</b> The Claude app shows DueDesk Mail. Press <b>Install</b>, and confirm.' % url('https://claude.ai/download', color='#0F766E'), tx, y, tw, style(size=9.8, lead=14.6))
+    y = P(c, 'You have the DueDesk zip? After <b>Extract All...</b> the same file is in its folder, with the name <b>DueDesk Mail</b>.', tx, y - 4, tw, 'cap')
     fh = 150; ill_frame(c, ix, top, iw, fh, TEAL)
-    box(c, ix + 12, top - 11, 98, 74, SURF, RULE, 5)
-    for i, nm in enumerate(('START HERE - DueD...', 'DueDesk Mail', 'Set up with Claude')):
-        ry = top - 27 - i * 19
-        if i == 1: c.setFillColor(HexColor('#CDEBE7')); c.rect(ix + 13, ry - 6, 96, 18, stroke=0, fill=1)
-        (folder_icon(c, ix + 18, ry - 2, 9, 7) if i == 2 else file_icon(c, ix + 18.6, ry - 3.4, 8, 10.4, TEAL if i == 1 else RED)); txt(c, nm, ix + 33, ry, 'SansB' if i == 1 else 'Sans', 7.2, INK if i == 1 else INK3)
+    box(c, ix + 12, top - 11, 98, 74, SURF, RULE, 5); txt(c, 'Downloads', ix + 20, top - 26, 'SansB', 7.4, INK)
+    for i, nm in enumerate(('DueDesk-Mail', 'photo', 'report')[:2]):
+        ry = top - 45 - i * 19
+        if i == 0: c.setFillColor(HexColor('#CDEBE7')); c.rect(ix + 13, ry - 6, 96, 18, stroke=0, fill=1)
+        file_icon(c, ix + 18.6, ry - 3.4, 8, 10.4, TEAL if i == 0 else INK4); txt(c, nm, ix + 33, ry, 'SansB' if i == 0 else 'Sans', 7.2, INK if i == 0 else INK4)
     arrow(c, ix + 114, top - 46, ix + 128, top - 46, TEAL, 1.5, 5.5)
     bx = ix + 133; bw = iw - 145; box(c, bx, top - 11, bw, 128, SURF, RULE, 5)
     txt(c, 'Select an app', bx + 8, top - 25, 'SansB', 7, INK); txt(c, 'to open this file', bx + 8, top - 34, 'SansB', 7, INK)
@@ -172,7 +188,7 @@ def company(c):
     y = P(c, 'Claude checks the mailbox, makes a scheduled task for this computer and collects your tasks. Allow it when it asks. Do not make the task yourself under Scheduled: DueDesk cannot start a task made by hand.', tx, y - 6, tw, 'cell')
     sh = shot(c, 'mail-connect', ix, top, iw, crop=CONNECT_CROP)
     y = min(y, top - sh) - 16
-    note(c, 'That is all', 'From now on Claude reads this mailbox on your days and at your time. %s shows how to read it at once, and what to do if one of these steps does not work.' % Pg('pchelp'), M, y, CW, TEAL)
+    rule(c, M, y, CW, TEAL, 1.1); P(c, '<b>That is all.</b> From now on Claude reads this mailbox on your days and at your time. %s shows how to read it at once, and what to do if one of these steps does not work.' % Pg('pchelp'), M, y - 7, CW, 'cell')
     c.showPage()
 
 
@@ -192,7 +208,7 @@ def company_help(c):
     caps(c, 'If something is in the way', M, y, color=TEAL); y -= 6
     y = table(c, M, y, [190, CW - 190], [
         ['What you see', 'Do this'],
-        ['Nothing opens when you double-click', 'In the Claude app open <b>Settings</b>, <b>Desktop app</b>, then <b>Manage</b> next to Extensions. (Older versions: <b>Settings</b>, <b>Extensions</b>.) Drag the file DueDesk Mail onto that page and press <b>Install</b>. Or press <b>Advanced settings</b>, <b>Install Extension</b>, and pick the file.'],
+        ['Nothing opens when you double-click', 'In the Claude app open <b>Settings</b>, <b>Desktop app</b>, then <b>Manage</b> next to Extensions. (Older versions: <b>Settings</b>, <b>Extensions</b>.) Drag the file you downloaded onto that page and press <b>Install</b>. Or press <b>Advanced settings</b>, <b>Install Extension</b>, and pick the file.'],
         ['Claude says it does not find DueDesk Mail', 'It is still switched off. In the same place, open DueDesk Mail and set the switch to <b>Enabled</b>. Then start a <b>new chat</b>.'],
         ['The password is not accepted, or you changed it at work', 'Open DueDesk Mail in the same place, type the password again and press <b>Save</b>. Then quit the Claude app (right-click its icon near the clock, <b>Quit</b>) and open it again.'],
         ['Claude says it is a Google or Microsoft mailbox', 'Connect it the easy way instead, with your normal password (%s, way A). Then empty its boxes in DueDesk Mail.' % pg('mail')],
@@ -290,21 +306,19 @@ def fix(c):
     y = table(c, M, y, [214, CW - 214], [
         ['On the bar', 'What it means'],
         ['Claude has started it. Waiting for the first sign.', 'All is well. The first sign takes a minute or two.'],
-        ['Starts at 11:09 on your computer.', "Your company's own mail: leave that computer on, with the Claude app open."],
-        ['Has not started yet. Your computer must be on.', 'Open the Claude app on that computer. DueDesk waits 20 minutes for it.'],
+        ['Starts at 11:09 on your computer.', "Company mail: leave that computer on, with the Claude app open."],
+        ['Has not started yet. Your computer must be on.', 'Open the Claude app on that computer. DueDesk waits 20 minutes.'],
         ['Not started, with a reason', 'The sentence tells you what to do. Do that, then press <b>Try again</b>.'],
         ['This never started.  /  No news since 10:40.', 'Press <b>Try again</b>. Nothing is doubled, and nothing is lost.'],
-        ['Work mail: not started. Did not start at 11:09.', 'Your computer was off, or the Claude app was closed. Open the app, then press <b>Try again</b>.'],
+        ['Work mail: not started. Did not start at 11:09.', 'Your computer or the Claude app was off. Open it, press <b>Try again</b>.'],
         ['Stopped, with a reason', 'What was read before that is saved. Press <b>Try again</b>. The same reason again? Tell Claude in the chat of your project.'],
-    ], color=PLUM, pad=4)
+    ], color=PLUM, pad=3.6)
     y -= 16
+    caps(c, 'A new version, inside Claude', M, y, color=PLUM); rule(c, M, y - 7, CW, PLUM, 1.1)
+    y = P(c, 'Send this sentence in your DueDesk project in Claude. The button <b>Update</b> under <b>Settings</b>, <b>About</b> has it ready to copy.', M, y - 12, CW, 'cell') - 5
+    y = say(c, M, y, CW, UPDATE, 9) - 6
+    y = P(c, 'When Claude says it is done, open DueDesk again. Your tasks, notes, times and colours stay as they were. <b>Does Claude say that it cannot fetch DueDesk?</b> Download %s, add it in the tab <b>Context</b> of that project, and send: <font name="SansB" color="#7A2E8E">%s</font>' % (url(ZIP, 'DueDesk.zip', 8.4), UPDATE_ZIP), M, y, CW, 'cell') - 12
     half = (CW - 22) / 2; x2 = M + half + 22
-    caps(c, 'A new version, inside Claude', M, y, color=PLUM); rule(c, M, y - 7, half, PLUM, 1.1)
-    yl = y - 14
-    for n, t in enumerate(('Open your DueDesk project in Claude.', 'Press the tab <b>Context</b> and add the new zip there. Claude uses the newest one.', 'In the message box, send:<br/><font name="SansB" color="#7A2E8E">Update my DueDesk from this zip.</font>', 'When Claude says it is done, open DueDesk again. Your tasks, notes, times and colours stay as they were.')):
-        c.setFillColor(PLUM); c.circle(M + 7, yl - 7.4, 7, stroke=0, fill=1); txt(c, str(n + 1), M + 7, yl - 10.3, 'SansB', 8, white, 'c'); yl = P(c, t, M + 21, yl, half - 21, 'cell') - 5
-    caps(c, 'Good to know', x2, y, color=PLUM); rule(c, x2, y - 7, half, PLUM, 1.1)
-    yr = P(c, '<b>On Windows or Android,</b> the button <b>Update</b> under <b>Settings</b>, <b>About</b> puts in the new version (%s). Your tasks stay.' % pg('link'), x2, y - 14, half, 'cell') - 5
-    yr = P(c, '<b>Do you have an older tracker that Claude fills?</b> It goes on reading the same mail beside your new DueDesk, until you stop it. When DueDesk works, tell Claude in the old chat to pause its scheduled task.', x2, yr, half, 'cell') - 5
-    P(c, '<b>Two DueDesks</b> for one person are never needed. Updating keeps the one you have.', x2, yr, half, 'cell')
+    yl = P(c, '<b>On Windows or Android,</b> the button <b>Update</b> under <b>Settings</b>, <b>About</b> leads to the new version (%s). <b>Two DueDesks</b> for one person are never needed: an update keeps the one you have.' % pg('link'), M, y, half, 'cap')
+    P(c, '<b>Do you have an older tracker that Claude fills?</b> It goes on reading the same mail until you stop it. When DueDesk works, tell Claude in the old chat to pause its scheduled task.', x2, y, half, 'cap')
     c.showPage()
