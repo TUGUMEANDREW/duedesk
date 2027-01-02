@@ -235,7 +235,7 @@
     out.push(row('Windows', 'On the PC, download ' + D.fileUrl('DueDesk.zip') + '. Right-click the file and choose Extract All. Open the DueDesk folder you get, and double-click "Install DueDesk on Windows.cmd". It adds DueDesk to the Start menu and the desktop, in its own window.', null),
       S.mode === 'claude' ? D.linkShare() : row('Android phone', 'On the phone, open ' + D.fileUrl('DueDesk.apk') + ' and open the file it downloads. The same app is in the zip, as "DueDesk for Android.apk". The guide shows each screen.', null),
       row('iPhone and iPad', 'There is no app to install. Use DueDesk inside Claude and open its link in Safari or in the Claude app.', null),
-      h('p', { style: 'color:var(--ink-4);font-size:var(--fs-sm);margin-top:12px', text: 'The illustrated guide shows each way step by step. It is in DueDesk.zip, as "START HERE".' }));
+      h('p', { style: 'color:var(--ink-4);font-size:var(--fs-sm);margin-top:12px', id: 'ins-guide' }, D.withLink('The illustrated guide shows each way step by step. Open it at ' + D.fileUrl('DueDesk-guide.pdf') + '. It is also in the zip, as "START HERE".')));
     return out;
   };
 

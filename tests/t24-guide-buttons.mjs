@@ -36,7 +36,7 @@ const form = JSON.parse(rd('mail-tool/manifest.json')); ok('the add-on is called
 ok('the add-on cannot send, delete or move', !form.tools.some((x) => /send|delete|move|mark|forward/.test(x.name)));
 // the app
 const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
-let hay = ''; const APP = {};
+let hay = ''; const APP = {}, INS = [];
 async function grab(p) { hay += '\n' + await p.evaluate(() => { const o = [document.body.innerText, document.body.textContent]; document.querySelectorAll('[aria-label],[title],[placeholder]').forEach((e) => o.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('placeholder') || '')); document.querySelectorAll('option').forEach((e) => o.push(e.textContent)); return o.join('\n'); }); }
 const wait = (p, t) => p.waitForTimeout(t || 350);
 await Promise.all([{ width: 1400, height: 900 }, { width: 390, height: 844 }].map(async (vp) => {
@@ -52,7 +52,7 @@ await Promise.all([{ width: 1400, height: 900 }, { width: 390, height: 844 }].ma
   for (const sub of ['open', 'waiting', 'upcoming', 'done']) { await p.evaluate((s) => { D.prefs.sub.tasks = s; D.go('tasks'); D.render(); }, sub); await wait(p); await grab(p); }
   await p.evaluate(() => { D.prefs.sub.setup = 'index'; D.go('setup'); }); await wait(p, 400);
   const secs = await p.evaluate(() => [...document.querySelectorAll('.sidx-i[data-sec]')].map((e) => e.dataset.sec));
-  for (const s of secs) { await p.evaluate((s) => { D.closePanel && D.closePanel({ stay: 1 }); D.openSetting(s); }, s); await wait(p, 450); await grab(p); }
+  for (const s of secs) { await p.evaluate((s) => { D.closePanel && D.closePanel({ stay: 1 }); D.openSetting(s); }, s); await wait(p, 450); await grab(p); if (s === 'install') INS.push(await p.evaluate(() => { const e = document.querySelector('#ins-guide'), a = e && e.querySelector('a'); return a ? [a.href, a.textContent, e.scrollWidth <= e.clientWidth + 1] : []; })); }
   await p.evaluate(() => { D.closePanel && D.closePanel({ stay: 1 }); D.go('tasks'); }); await wait(p);
   // task panel and its menu
   await p.locator('#pane .row[data-type="task"]').first().click(); await wait(p, 500); await grab(p);
@@ -67,7 +67,7 @@ await Promise.all([{ width: 1400, height: 900 }, { width: 390, height: 844 }].ma
   const fc = p.waitForEvent('filechooser'); await p.getByRole('button', { name: 'Choose a file' }).first().click();
   await (await fc).setFiles(path.join(ROOT, 'claude-setup/example-update.json')); await wait(p, 600); await grab(p); await p.evaluate(() => D.closeDlg()); await wait(p);
   await p.evaluate(async () => { const b = await D.exportAll(); b.data.tasks['t24-new'] = { title: 'New in the backup', status: 'open' }; D.importText('duedesk-backup.json', JSON.stringify(b)); }); await wait(p, 500); await grab(p); await p.locator('#imp-add').click(); await wait(p, 500); await grab(p);
-  Object.assign(APP, await p.evaluate(() => ({ SAY: D.SETUP_LINE, UPDATE: D.UPDATE_LINE, ZIP: D.fileUrl('DueDesk.zip'), APP: D.fileUrl('DueDesk.apk'), ADDON: D.fileUrl('DueDesk-Mail.mcpb') })));
+  Object.assign(APP, await p.evaluate(() => ({ SAY: D.SETUP_LINE, UPDATE: D.UPDATE_LINE, ZIP: D.fileUrl('DueDesk.zip'), APP: D.fileUrl('DueDesk.apk'), ADDON: D.fileUrl('DueDesk-Mail.mcpb'), GUIDE: D.fileUrl('DueDesk-guide.pdf') })));
   // backlog, save view, accounts, tour
   await p.evaluate(() => D.backlog()); await wait(p, 500); await grab(p); await p.evaluate(() => D.closeDlg()); await wait(p);
   await p.evaluate(() => D.saveViewDialog()); await wait(p); await grab(p); await p.evaluate(() => D.closeDlg()); await wait(p);
@@ -111,13 +111,13 @@ for (const [inGuide, inApp] of [['Claude has started it. Waiting for the first s
 ok('the sentence that updates DueDesk is in the setup text too', /[Uu]pdate my DueDesk from this zip/.test(rd('claude-setup/CLAUDE.md') + rd('claude-setup/START HERE.md')));
 const PG = Object.fromEntries([.../^PG = .*?enumerate\(\((.*?)\)\)/ms.exec(rd('guide/lib.py'))[1].matchAll(/'(\w+)'/g)].map((m, i) => [m[1], i + 2]));
 // What people send and what they download: one wording and one address in the guide, in the README, in the app and in tools/pack.py, which gives the files their names.
-const G = JSON.parse(execFileSync('python3', ['-B', '-c', 'import json, lib, pages1; print(json.dumps(dict({k: getattr(lib, k) for k in ("SAY", "SAY_ZIP", "UPDATE", "UPDATE_ZIP", "ZIP", "APP", "ADDON", "TRIED", "NOT_YET")}, ways=[list(w) for g in pages1.WAYS for w in g[3]])))'], { cwd: path.join(ROOT, 'guide'), encoding: 'utf8' }));
+const G = JSON.parse(execFileSync('python3', ['-B', '-c', 'import json, lib, pages1; print(json.dumps(dict({k: getattr(lib, k) for k in ("SAY", "SAY_ZIP", "UPDATE", "UPDATE_ZIP", "ZIP", "APP", "ADDON", "GUIDE", "TRIED", "NOT_YET")}, ways=[list(w) for g in pages1.WAYS for w in g[3]])))'], { cwd: path.join(ROOT, 'guide'), encoding: 'utf8' }));
 const readme = rd('README.md'), prose = readme.replace(/\s+/g, ' ');
-for (const k of ['SAY', 'UPDATE', 'ZIP', 'APP', 'ADDON']) ok('the guide and the app say the same: ' + k, G[k] === APP[k], [G[k], APP[k]]);
+for (const k of ['SAY', 'UPDATE', 'ZIP', 'APP', 'ADDON', 'GUIDE']) ok('the guide and the app say the same: ' + k, G[k] === APP[k], [G[k], APP[k]]);
 for (const k of ['SAY', 'UPDATE']) ok('the README has the sentence, alone on its line: ' + k, readme.split('\n').some((l) => l.trim() === G[k]), G[k]);
 for (const k of ['SAY_ZIP', 'UPDATE_ZIP']) ok('the README has the sentence for the zip: ' + k, prose.includes(G[k]), G[k]);
 ok('the app has the sentence for an update from the zip', rd('app/js/55-settings.js').includes(G.UPDATE_ZIP)); const attach = /def attach[\s\S]*?\n\n/.exec(rd('tools/pack.py'))[0];
-for (const k of ['ZIP', 'APP', 'ADDON']) { ok('the README has the address: ' + k, readme.includes('(' + G[k] + ')'), G[k]); ok('a release gets that file: ' + k, attach.includes("'" + G[k].split('/').pop() + "'"), G[k]); }
+for (const k of ['ZIP', 'APP', 'ADDON', 'GUIDE']) { ok('the README has the address: ' + k, readme.includes('(' + G[k] + ')'), G[k]); ok('a release gets that file: ' + k, attach.includes("'" + G[k].split('/').pop() + "'"), G[k]); }
 // Every way to install, with its mark. A mark changes here only when somebody has used that way on a phone, a computer or a Claude account of their own.
 const MARK = { link: false, zip: false, mail: true, pcmail: true, linked: true, iphone: false, android: true, windows: false, folder: true, online: false };
 ok('the page Choose your way has every way, and no other', G.ways.map((w) => w[0]).sort().join() === Object.keys(MARK).sort().join(), G.ways.map((w) => w[0]));
@@ -128,10 +128,13 @@ if (process.env.GUIDE) { let pages = null; try { pages = execFileSync('pdftotext
     const pn = (k) => PG[k]; ok('the finished guide: its page of choices names every way', G.ways.every((w) => P(pn('start')).includes(w[1])), P(pn('start')).slice(0, 300));
     ok('the finished guide: one mark for each way, and the two explained', count(P(pn('start')), G.NOT_YET) === no + 1 && count(P(pn('start')), G.TRIED) === G.ways.length - no + 1, [count(P(pn('start')), G.NOT_YET), count(P(pn('start')), G.TRIED)]);
     ok('the finished guide: a copy of the sentence to set up is whole', P(pn('claude')).includes(G.SAY), P(pn('claude')).slice(0, 900)); ok('the finished guide: and of the sentence to update', P(pn('fix')).includes(G.UPDATE));
-    for (const [k, page] of [['ZIP', 'windows'], ['APP', 'android'], ['ADDON', 'pcmail'], ['ZIP', 'other'], ['APP', 'other'], ['ADDON', 'other']]) ok('the finished guide: the address is whole on the page ' + page, P(pn(page)).includes(G[k].split('//')[1]), G[k]); } }
+    for (const [k, page] of [['ZIP', 'windows'], ['APP', 'android'], ['ADDON', 'pcmail'], ['ZIP', 'other'], ['APP', 'other'], ['ADDON', 'other'], ['GUIDE', 'other']]) ok('the finished guide: the address is whole on the page ' + page, P(pn(page)).includes(G[k].split('//')[1]), G[k]); } }
 // Every "page N" of the package's own note is the page of that chapter.
 const cm = rd('claude-setup/CLAUDE.md');
 ok('CLAUDE.md names the right pages', cm.includes('Windows page ' + PG.windows) && cm.includes('Android page ' + PG.android) && cm.includes('other browsers page ' + PG.other) && cm.includes('guide page ' + PG.link) && cm.includes('guide.pdf`, page ' + PG.start) && readme.includes('Its page ' + PG.start + ', **Choose your') && readme.includes('(page ' + PG.start + ', **Choose your way**)'), PG);
+// Somebody who set up from the link has no zip, so the guide is given by its address: in the app, and in both notes for Claude. START HERE names its pages too.
+const sh = rd('claude-setup/START HERE.md'); ok('the Install window links to the guide, and the address fits, also on a phone', INS.length === 2 && INS.every((x) => x.join() === [G.GUIDE, G.GUIDE.split('//')[1], true].join()), INS); for (const [f, t] of [['START HERE.md', sh], ['CLAUDE.md', cm]]) ok(f + ' gives the address of the guide', t.includes(G.GUIDE));
+ok('START HERE.md names the right pages', sh.includes(G.GUIDE + '. Its page ' + PG.start + ' ') && sh.includes('Windows page ' + PG.windows + ', Android page ' + PG.android + ', other browsers page ' + PG.other), PG);
 const norm = (s) => s.replace(/\s+/g, ' ');
 const H = norm(hay);
 const missing = [];
