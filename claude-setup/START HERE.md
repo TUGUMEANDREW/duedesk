@@ -55,7 +55,7 @@ You are Claude. Someone gave you the DueDesk zip, or its link https://github.com
    `node duedesk-helper.js seed . ../first --link LINK --trigger TASK_ID --chat CHAT --connectors "NAMES"`
    - LINK is the address of the page you just made, TASK_ID the id of the task from step 6 (`trig_…`), CHAT the address of this project or chat (leave it out if you do not know it).
    - NAMES are the connectors you hold in this chat, out of these: Gmail, Google Calendar, Microsoft 365, Zoho Mail, Fastmail, Titan Email, Slack. The page then shows them as connected. Leave it out if you hold none.
-   - If they also gave you a DueDesk backup (`duedesk-backup-….json`), add `--backup <that file>`: it brings their tasks, notes and settings over.
+   - If they also gave you a DueDesk backup (`duedesk-backup-….json`), or one is among the files of this project, add `--backup <that file>`: it brings their tasks, notes and settings over.
 
    Send each `../first/batch-NN.json` as the `files` of one database write call, in order.
 8. **Check.** List the `config` collection. It must hold `app`, `procedure_duedesk` and `helper_duedesk`, and `app.trigger_id` must be the task from step 6.
