@@ -1,0 +1,11 @@
+# DueDesk 3.9.1
+# The setup folder of this release, for a Claude that was sent the link of the repository. tools/pack.py makes it: do not edit it by hand.
+a5b9310ebf5ab75058f8401aa5228147e16727c6b4d789196e035d8af007fa58  START HERE.md
+dfcb201d02adbe7758c749e79517794fad1adcd9c0c4d3a0586e02da10af4b0f  by-hand.md
+654965b2060496be6d6226ab849ca150af7c5b99890d2d279f805facc616b9fd  database/app.json
+0ccf546559d05ed499e8ea01a150ee909c540a606b2d98d1668d1f6514b7fe9d  database/helper_duedesk.json
+6c1542e6793bb18a491feeadd76733157b41d8b5d27b149c721595c41652c2ab  database/procedure_duedesk.json
+87d1971e85d0112ceb981dce9e11e7c7917a3d77075e662464ec43a993f5a8ee  duedesk-helper.js
+bc36c76e05db52d8f56f08b59e2082c3ac7a7a11f26700c0cb3accf3e007047d  duedesk-page.html
+13af8b4e0704362e3cbd34954df75b8e3692b3008cd46e00fe1eff90880b99f2  example-update.json
+2d23d0ebf64f5df916131ccd4f578e7651c5b07a4f86fc143c9a8496061ae3fa  refresh-procedure.md
