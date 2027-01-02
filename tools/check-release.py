@@ -25,7 +25,7 @@ def private(path):
     z = zipfile.ZipFile(path)
     for i in z.infolist():
         if KEY.search(i.filename): bad.append(i.filename + ' is in the zip, and it is private')
-        elif not i.is_dir() and re.search(rb'PRIVATE KEY-----|GOCSPX-[\w-]{10}|"client_secret"\s*:\s*"[^"]', z.read(i)): bad.append(i.filename + ' is in the zip and holds a key')
+        elif not i.is_dir() and re.search(rb'PRIVATE KEY-{5}|GOCSPX-[\w-]{10}|"client_secret"\s*:\s*"[^"]', z.read(i)): bad.append(i.filename + ' is in the zip and holds a key')
 
 def for_claude(v, path, folder=os.path.join(ROOT, 'for-claude')):
     z = zipfile.ZipFile(path); top = 'DueDesk-%s/Set up with Claude/' % v; want = {i.filename[len(top):]: z.read(i) for i in z.infolist() if i.filename.startswith(top) and not i.is_dir()}
