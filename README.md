@@ -21,7 +21,7 @@ every update installs in place and keeps everyone's data.
 
 - [Set it up](#set-it-up): with this link, or [with the zip](#the-second-way-with-the-zip). Also: [an earlier version](#you-have-an-earlier-version), [downloads](#downloads)
 - [For Claude](#for-claude): what Claude does when somebody sends it this link
-- [What is new in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
+- [What is new in 3.9.1](#what-is-new-in-391), [in 3.9](#what-is-new-in-39), [in 3.8](#what-is-new-in-38), [in 3.7](#what-is-new-in-37), [in 3.6](#what-is-new-in-36), [in 3.5](#what-is-new-in-35), [in 3.4.1](#what-is-new-in-341) and [in 3.4](#what-is-new-in-34)
 - [Work, school and personal mail](#work-school-and-personal-mail)
 - [When it collects, and Collect now](#when-it-collects-and-collect-now)
 - [How doubles and lost edits are prevented](#how-doubles-and-lost-edits-are-prevented)
@@ -135,6 +135,22 @@ For an update, the sentence to send is: Update my DueDesk from this zip.
 
 Never write a page of your own in its place. Never take the files with a tool that gives you
 their text, such as one that reads web pages: a retyped or shortened copy does not work.
+
+## What is new in 3.9.1
+
+Setting up is shorter, and the guide says of every way what it needs and whether it was
+tried. No new screens.
+
+- **Set up from the link.** Somebody new makes a project in Claude and sends one sentence
+  with the link of this repository. Claude fetches the rest. There is nothing to download.
+  The zip stays as the second way. An update works in the same two ways.
+- **Download addresses that never change**, for the zip, the Android app and DueDesk Mail
+  (see [Downloads](#downloads)). DueDesk Mail no longer has to be taken out of the zip.
+- **The guide has a new page, Choose your way.** For every way to install and set up, it says
+  what you need, what it can do, its limits, and whether it was tried on a real device.
+- **The app says where to get a file.** Its steps sent everybody to the zip, also somebody who
+  has none. They now give the address of the file itself. Inside Claude, **Update** gives the
+  sentence with the link first.
 
 ## What is new in 3.9
 
@@ -442,14 +458,14 @@ After a change to `claude-setup/`, `app/js/05-merge.js` or `app/js/06-sync-rules
 ## Build a release
 
 `./release.sh` checks the code, builds the page and helper for Claude, DueDesk
-Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.0.zip`, then tests the unzipped package.
+Mail (`npm ci` fetches its parts the first time), the Android app, the guide and `dist/DueDesk-3.9.1.zip`, then tests the unzipped package.
 
 When all of it passed, two things are ready, and they belong together:
 
 - `for-claude/`, now of this version. Commit it and get it on `main`: from then on the link of
   this repository sets up this version.
 - `dist/attach-to-release/`. Attach every file in it to the release on GitHub:
-  `DueDesk-3.9.0.zip`, `DueDesk-3.9.0.apk`, and the same two as `DueDesk.zip` and `DueDesk.apk`,
+  `DueDesk-3.9.1.zip`, `DueDesk-3.9.1.apk`, and the same two as `DueDesk.zip` and `DueDesk.apk`,
   with `DueDesk-Mail.mcpb`. The names without a version never change, so the download links
   above stay right. They work only when the latest release has these files.
 

@@ -18,7 +18,7 @@ ROOT = os.path.dirname(HERE.rstrip('/')) + '/'
 FONTS = HERE + 'fonts/'
 SH = HERE + 'shots/'
 TMP = HERE + 'tmp/'
-VER = '3.9.0'
+VER = '3.9.1'
 APK = os.environ.get('APK', ROOT + 'android/build/DueDesk-' + VER + '.apk')
 os.makedirs(TMP, exist_ok=True)
 

@@ -5,7 +5,7 @@
 # with its password, and google-client.json for the sign-in with Google (WITHOUT_GOOGLE=1 builds an app without it, on purpose).
 # None of them is in the repo: see README.md.
 set -e -o pipefail
-V=3.9.0
+V=3.9.1
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 python3 "$ROOT/tools/check-release.py" versions "$V"
 OUT="$ROOT/dist"; P="$OUT/DueDesk-$V"; F="$P/files"
