@@ -57,9 +57,10 @@ For when Claude says that it cannot fetch DueDesk, or when you want the files yo
 3. Send: *Set up DueDesk for me from this zip, and make its scheduled task.* Then go on
    with step 3 above.
 
-The guide in the zip (**START HERE - DueDesk guide.pdf**) has a table of contents,
-shows each step of this second way with a picture, and explains how to install DueDesk on
-Windows, Android or in a browser.
+The zip also holds the guide, **START HERE - DueDesk guide.pdf**. Its page 3, **Choose your
+way**, puts every way to install side by side: inside Claude, on Windows, on Android, on an
+iPhone, in a browser. For each it says what you need, what it can do, its limits, and whether
+it was tried on a real device. The pages after it show each step with a picture.
 
 ### You have an earlier version?
 
@@ -440,7 +441,7 @@ The tests use Playwright with Chrome and expect the app on 127.0.0.1:8765.
 | `node mail-tool/test/pretend.mjs` | Long conversations and long lists, with a pretend mail server that answers like Gmail |
 | `node mail-tool/test/quotes.mjs` | What is new in a mail that answers another one |
 | `node mail-tool/test/files.mjs <folder>` | Every kind of attachment it opens (`test/fixtures.py` makes the files) |
-| `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own |
+| `node tests/t24-guide-buttons.mjs` | Every button the guide names really exists in the app, and the messages it quotes are the app's own. The sentences to send and the download addresses are the same in the guide, in this README and in the app, and each way to install has one of the two marks. `GUIDE=<the PDF>` also reads the finished guide (needs `pdftotext`) |
 | `node tests/t44-from-link.mjs` | Setup from the link of this repository: runs the commands under [For Claude](#for-claude) against a small server in place of GitHub, notices a missing or damaged file, compares what came with the zip, and makes the first documents from it (build the page and the helper first). `LINK=<address of a for-claude folder>` fetches from there instead |
 | `node tests/t45-release-files.mjs` | The files to attach to a release, and which of them a phone takes: with this version, and with 3.6 to 3.9.0 as they are in the git history |
 | `node tests/sweep.mjs demo <out> light 1400x900,390x844` | Screenshots of every screen, plus text spill and tap-size checks |
@@ -481,26 +482,40 @@ Android app:
 
 ## What has not been tested
 
-- The Windows installer on a real Windows PC.
-- Version 3.9.0 of the Android app on a real phone. 3.8.1 was used on one with a real DueDesk
-  inside Claude: the tasks came over, and a note typed there reached the database.
-- The new parts of the Android app on a real phone. An earlier version was installed
-  and opened on one. Its web layer is tested in Chrome and its Java on the Android
-  classes, but nobody has yet seen on a phone: a DueDesk inside Claude in
-  the phone's browser, the tab that opens from the app, **Link the app on this phone**
-  from the page, **Paste**, and an update from the download to Android's installer.
+The guide puts one of two marks on each way to install, "Tried on a real device" or "Not yet
+tried on a real device" (page 3, **Choose your way**). They say the same as this list.
+
+**What has been seen**, in one real Claude account and on real devices: DueDesk inside Claude as
+a page with its database; Claude collecting from Gmail and Google Calendar into it, at chosen
+times and with **Collect now**; an update of that DueDesk to 3.9.0, done by Claude with the files
+of the release; DueDesk Mail 1.0.0 on a Windows PC; the Android app, by itself in an earlier
+version and with the Claude tasks in 3.8.1; the app from its folder, in Chrome on a computer.
+
+**What has not:**
+
+- The setup by a new person in their own Claude account: neither from the link nor from the
+  zip. What was tested here, with a small server in place of GitHub, is that the commands for
+  Claude fetch every file whole and notice a damaged one, and that the first documents can be
+  made from what they fetch.
+- An update sentence sent by a person: neither the one with the link nor the one for the zip.
+- Claude's connectors other than Gmail and Google Calendar: Microsoft 365, Zoho, Fastmail, Titan
+  and Slack.
+- DueDesk Mail: version 1.0.4, its download link, a Mac, a draft saved on a real mail server, and
+  its scheduled run on somebody's computer. Version 1.0.0 was installed on Windows from the zip
+  and read a company mailbox and a Google school mailbox.
+- The Android app by itself: 3.9 and 3.9.1. An earlier version was installed and opened on a
+  phone. Its web layer is tested in Chrome and its Java on the Android classes.
+- The Android app with the Claude tasks: 3.9 and 3.9.1. With 3.8.1 and a real DueDesk inside
+  Claude the tasks came over, and a note typed on the phone reached the database. Not seen to the
+  end on a phone: an update, from the download to Android's installer. Not seen at all: a
+  DueDesk inside Claude in the phone's browser, the tab that opens from the app, **Link the app
+  on this phone** from the page, and **Paste**.
+- The Windows installer on a real Windows PC. It is tested with PowerShell on Linux and made-up
+  folders.
+- The app from its folder in a browser other than Chrome.
+- An online copy on real web space. The tests serve it from this machine.
+- DueDesk inside Claude on an iPhone or iPad, in Safari.
+- Inside Claude: the page of this very version, an update of a 3.3 DueDesk, a change of the
+  collection time from the page, Undo against the real database, and the bar during a real
+  collection. The tests use a stand-in for Claude.
 - Live weather.
-- The setup by a second person in their own Claude account: neither from the link nor from
-  the zip. What was tested here, with a small server in place of GitHub, is that the commands
-  for Claude fetch every file whole and notice a damaged one, and that the first documents
-  can be made from what they fetch.
-- DueDesk Mail from its download link. On Windows it was installed from the zip.
-- DueDesk Mail on a Mac. On Windows it was installed and read a company mailbox
-  and a Google school mailbox.
-- The scheduled run of DueDesk Mail on somebody's computer.
-- The page of this package in a real Claude account. Starting both collections with
-  Collect now worked there on 30 December 2026, on a page with the same calls; the
-  tests here use a stand-in for Claude.
-- Updating a 3.3 DueDesk, a change of the collection time from the page, and Undo
-  against the real database, in a real Claude account.
-- The bar during a real collection.
